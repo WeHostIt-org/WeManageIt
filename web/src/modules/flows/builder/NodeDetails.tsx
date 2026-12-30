@@ -11,6 +11,8 @@ import {
   type DragEvent,
   type ReactNode,
 } from "react";
+import { InTenant } from "../../../lib/in-tenant";
+import { WebhookAddress } from "./WebhookAddress";
 import {
   ChevronDown,
   ChevronLeft,
@@ -27,6 +29,7 @@ import { api, message } from "../../../lib/api";
 import { wikiHash } from "../../../lib/wiki";
 import { CredentialPicker } from "../../connections/Credentials";
 import {
+  AGENT,
   docsSlug,
   handleLabel,
   shownParams as paramsShown,
@@ -45,9 +48,12 @@ import {
 import { NeverBanNotice } from "./NeverBanNotice";
 import { NodeIcon } from "./icons";
 import { AISections } from "./AINodeDetails";
+import { LibrarySelect, libraryParam } from "../../agentlib/library";
+import { SaveToLibrary } from "../../agentlib/SaveToLibrary";
 import { ScheduleSettings } from "./ScheduleSettings";
 import { SCHEDULE } from "./schedule";
 import { FixWithAI } from "./AIBuild";
+import { COUNTED_TYPES, itemsUsage } from "./proposal";
 import {
   ConnectionPicker,
   HookInfo,
@@ -297,7 +303,8 @@ export default function NodeDetails({
     </div>
   );
   // Webhook and Form nodes listen for a test event (TestListen.tsx).
-  const listens = LISTENING_TYPES.includes(node.type);
+  const inTenant = useContext(InTenant);
+  const listens = !inTenant && LISTENING_TYPES.includes(node.type);
   const listenButton = listens && !readOnly && (
     <ListenButton
       flowId={flowId}
@@ -319,7 +326,7 @@ export default function NodeDetails({
     </span>
   );
   // A node that failed can ask a model for a fix.
-  const fixer = !readOnly && record?.state === "failed" && (
+  const fixer = !inTenant && !readOnly && record?.state === "failed" && (
     <FixWithAI
       graph={graph}
       node={node}
@@ -775,6 +782,7 @@ export function ItemsView({
   empty,
   hint,
   actions,
+  counted = false,
 }: {
   job: string;
   path: string;
@@ -792,6 +800,8 @@ export function ItemsView({
   empty: ReactNode;
   hint?: string;
   actions?: ReactNode;
+  // counted items carry what their AI requests used: show it.
+  counted?: boolean;
 }) {
   const [view, setView] = useState<View>(initialView);
   const [limit, setLimit] = useState(PAGE);
@@ -844,9 +854,11 @@ export function ItemsView({
         )}
       </>
     );
+  const used = counted ? itemsUsage(items) : "";
   return (
     <>
       {bar}
+      {used && <p className="nd-used muted small">{used}</p>}
       {view === "schema" && (
         <>
           <div className="nd-stepper muted small">
@@ -1244,6 +1256,7 @@ function OutputPane({
         fallback={pinned}
         flowId={flowId}
         actions={pinButton}
+        counted={!pinned && COUNTED_TYPES.includes(node.type)}
         empty={
           <div className="nd-empty">
             <strong>No output yet</strong>
@@ -1262,7 +1275,7 @@ function OutputPane({
 
 // ---- settings ----
 
-function SettingsPane({
+export function SettingsPane({
   graph,
   node,
   spec,
@@ -1289,6 +1302,7 @@ function SettingsPane({
   onChange: (n: GraphNode, key?: string) => void;
   onDelete: () => void;
 }) {
+  const inTenant = useContext(InTenant);
   const [name, setName] = useState(node.name);
   const [more, setMore] = useState(false);
   useEffect(() => setName(node.name), [node.id, node.name]);
@@ -1344,7 +1358,7 @@ function SettingsPane({
       value={params[p.name]}
       actions={actions}
       flows={flows}
-      load={spec?.plugin || p.load ? load : undefined}
+      load={spec?.plugin || p.load || libraryParam[p.type] ? load : undefined}
       preview={flowId ? { flowId, node: node.id, job, graph } : undefined}
       onChange={(v) => setParam(p.name, v)}
     />
@@ -1391,7 +1405,10 @@ function SettingsPane({
           {problem || "Expressions refer to the node by this name."}
         </HelpTip>
       </div>
-      {(spec?.credentials ?? []).map((slot) => {
+      {(node.type === AGENT && params.configuration
+        ? []
+        : (spec?.credentials ?? [])
+      ).map((slot) => {
         const value = node.credentials?.[slot.name] ?? "";
         const conns = (slot.types ?? []).filter((t) =>
           t.startsWith("plugin-connection:"),
@@ -1431,6 +1448,14 @@ function SettingsPane({
           </Fragment>
         );
       })}
+      {inTenant && node.type === "trigger.webhook" && (
+        <WebhookAddress
+          flowId={flowId}
+          node={node.id}
+          signed={(params.auth ?? "signature") !== "none"}
+          readOnly={readOnly}
+        />
+      )}
       {spec?.plugin && spec.trigger && flowId && (
         <HookInfo flowId={flowId} node={node.id} />
       )}
@@ -1492,6 +1517,9 @@ function SettingsPane({
         onChange={onChange}
         readOnly={readOnly}
       />
+      {node.type === AGENT && !params.configuration && !readOnly && flowId && (
+        <SaveToLibrary graph={graph} node={node} workspaceId={workspaceId} />
+      )}
       <button
         type="button"
         className="nd-group"
@@ -1599,7 +1627,7 @@ function SettingsPane({
 
 // shown says whether a parameter applies: its showWhen parameters each
 // have one of the listed values (or their default does).
-function shown(
+export function shown(
   p: ParamSpec,
   params: Record<string, unknown>,
   all: ParamSpec[],
@@ -1630,7 +1658,7 @@ const fixedTypes = new Set([
 
 type PreviewAt = { flowId: string; node: string; job: string; graph: Graph };
 
-function Param({
+export function Param({
   id,
   spec,
   value,
@@ -1885,6 +1913,19 @@ function Param({
         </select>,
       );
     }
+    case "agentConfig":
+    case "sandboxTemplate":
+    case "agentVolume":
+      return wrap(
+        <LibrarySelect
+          id={id}
+          kind={libraryParam[spec.type]}
+          workspaceId={load?.workspaceId}
+          required={spec.required}
+          value={asText(value)}
+          onChange={(v) => onChange(v || undefined)}
+        />,
+      );
     case "string":
       return wrap(
         <input

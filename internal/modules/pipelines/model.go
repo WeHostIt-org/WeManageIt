@@ -23,6 +23,8 @@ import (
 //	-- @contract id bigint, total numeric
 //	-- @requires analytics.customers(id, name)
 //	-- @freshness 1h
+//	-- @engine duckdb                     (for DuckDB scripts)
+//	-- @use time_helpers                  (DuckDB macro libraries)
 //
 // The rest is one SELECT. Partitioned models use {{partition_start}} and
 // {{partition_end}} (or {{partition}} for key partitions), which become
@@ -34,7 +36,13 @@ type Model struct {
 	Action   string `json:"action"`
 	Version  int    `json:"version"`
 	// Name is the table or view it builds, schema.table.
-	Name        string        `json:"name"`
+	Name string `json:"name"`
+	// Engine runs the SQL: postgresql in the data tables, or duckdb in a
+	// container. Lake says that it builds a DuckLake table.
+	Engine string `json:"engine"`
+	Lake   bool   `json:"lake"`
+	// Uses are the macro libraries its SQL uses.
+	Uses        []string      `json:"uses"`
 	Materialize string        `json:"materialize"`
 	Key         []string      `json:"key"`
 	Partition   *Partition    `json:"partition"`
@@ -115,9 +123,13 @@ func columns(s string) ([]string, error) {
 	return out, nil
 }
 
-// Parse reads a model's annotations and SQL. schema qualifies bare names.
-func Parse(script, schema string) (Model, error) {
-	m := Model{Materialize: "table", Key: []string{}, Tests: []Test{}, Contract: []Column{}, Requires: []Requirement{}, Lineage: map[string][]string{}}
+// lakeSchema is the schema of DuckLake tables in models.
+const lakeSchema = "lake"
+
+// Parse reads a model's annotations and SQL. engine is the one its script
+// runs on, and schema qualifies bare names.
+func Parse(script, engine, schema string) (Model, error) {
+	m := Model{Engine: engine, Uses: []string{}, Materialize: "table", Key: []string{}, Tests: []Test{}, Contract: []Column{}, Requires: []Requirement{}, Lineage: map[string][]string{}}
 	var body []string
 	header := true
 	for _, line := range strings.Split(strings.ReplaceAll(script, "\r\n", "\n"), "\n") {
@@ -184,6 +196,17 @@ func Parse(script, schema string) (Model, error) {
 				return m, errors.New("@requires is a table and its columns: schema.table(a, b)")
 			}
 			m.Requires = append(m.Requires, Requirement{Table: name, Columns: list})
+		case "engine":
+			if value != engine {
+				return m, fmt.Errorf("this script runs on %s; choose the language of the script to change that", engine)
+			}
+		case "use":
+			if engine != "duckdb" {
+				return m, errors.New("@use names DuckDB macro libraries, which DuckDB SQL scripts use")
+			}
+			m.Uses = append(m.Uses, list(strings.ReplaceAll(value, " ", ","))...)
+		case "attach":
+			// A DuckDB model has the workspace's data attached.
 		case "freshness":
 			d, err := time.ParseDuration(value)
 			if err != nil || d < time.Minute {
@@ -204,6 +227,12 @@ func Parse(script, schema string) (Model, error) {
 	if (m.Materialize == "merge" || m.Materialize == "scd2") && len(m.Key) == 0 {
 		return m, fmt.Errorf("@materialize %s needs key=…", m.Materialize)
 	}
+	if engine == "duckdb" {
+		m.Lake = strings.HasPrefix(m.Name, lakeSchema+".")
+		if m.Materialize == "view" || m.Lake && m.Materialize == "scd2" {
+			return m, errors.New("DuckDB models are tables: @materialize table, append or merge (and scd2 in the data tables)")
+		}
+	}
 	if m.Partition != nil && m.Materialize != "table" && m.Materialize != "append" {
 		return m, errors.New("partitioned models materialize as table (a partition is replaced) or append")
 	}
@@ -211,6 +240,10 @@ func Parse(script, schema string) (Model, error) {
 		return m, errors.New("a partitioned model's SQL filters by {{partition_start}} and {{partition_end}}, or {{partition}}")
 	}
 	m.Reads = reads(m.SQL, schema)
+	if engine == "duckdb" {
+		// DuckDB reads files by their path: FROM 'storage://…'.
+		m.Reads = append(files(m.SQL), reads(filePath.ReplaceAllString(m.SQL, "$1 ()"), schema)...)
+	}
 	m.Lineage = lineage(m.SQL, schema)
 	return m, nil
 }
@@ -275,6 +308,10 @@ func sources(text string) []source {
 		}
 		s := source{table: t}
 		j := i + 2
+		if j < len(words) && words[j] == "(" {
+			// A function, such as read_csv(…).
+			continue
+		}
 		if j < len(words) && strings.ToLower(words[j]) == "as" {
 			j++
 		}
@@ -347,6 +384,21 @@ func reads(sql, schema string) []string {
 		}
 	}
 	sort.Strings(out)
+	return out
+}
+
+var filePath = regexp.MustCompile(`(?i)\b(from|join)\s+'[^']*'`)
+
+var storedFile = regexp.MustCompile(`'(?:storage://|s3:///)([^']+)'`)
+
+// files are the storage files a DuckDB model reads, storage://path.
+func files(sql string) []string {
+	out := []string{}
+	for _, x := range storedFile.FindAllStringSubmatch(sql, -1) {
+		if f := "storage://" + x[1]; !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
 	return out
 }
 
@@ -475,6 +527,9 @@ func Graph(models []Model) ([]Model, error) {
 		models[i].Upstream = []string{}
 		for _, r := range models[i].Reads {
 			if _, ok := byName[r]; ok && r != models[i].Name {
+				if models[byName[r]].Lake && models[i].Engine != "duckdb" {
+					return nil, fmt.Errorf("%s reads %s, a DuckLake table; only DuckDB models read those", models[i].Action, r)
+				}
 				models[i].Upstream = append(models[i].Upstream, r)
 			}
 		}

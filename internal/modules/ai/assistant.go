@@ -643,8 +643,10 @@ type ChatMessage struct {
 	// memories, and what it saved, by ID: their text stays in one place.
 	Memories []MemoryUse `json:"memories,omitempty"`
 	// Masked counts values redaction replaced in this turn.
-	Masked    int       `json:"masked,omitempty"`
-	Tokens    int64     `json:"tokens,omitempty"`
+	Masked int   `json:"masked,omitempty"`
+	Tokens int64 `json:"tokens,omitempty"`
+	// CostUSD is what a reply's calls cost, when its model has a price.
+	CostUSD   *float64  `json:"costUsd,omitempty"`
 	CreatedAt time.Time `json:"createdAt"`
 }
 

@@ -15,6 +15,7 @@ import {
   type SourceKind,
   type Window,
 } from "./model";
+import OwnerReviewers from "./OwnerReviewers";
 
 type Named = { id: string; name: string; kind?: string };
 const lists: Record<SourceKind, string> = {
@@ -411,6 +412,10 @@ export default function SourceDialog({
                 />
               </Field>
             </div>
+            <OwnerReviewers
+              value={policy.ownerReviewers}
+              onChange={(ownerReviewers) => set({ ownerReviewers })}
+            />
             <Field
               label="Commit Message"
               hint="{title} is the request's title."

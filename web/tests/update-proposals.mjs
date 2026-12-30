@@ -43,6 +43,7 @@ const policy = {
   message: "{title}",
   labels: ["updates"],
   reviewers: [],
+  ownerReviewers: [],
   autoRebase: true,
   auto: false,
   autoReach: "patch",
@@ -107,6 +108,12 @@ const proposal = (id, title, s, updates, over = {}, evidence = {}) => ({
       after: { ...none, medium: 3 },
       source: "https://git.example.com/team/web",
       policy: "",
+      notes: {
+        version: "v1.4.0",
+        url: "https://github.com/team/web/releases/tag/v1",
+        text: "## Faster checkout\n<img src=x>",
+        cut: true,
+      },
     })),
     affected: [
       {
@@ -115,6 +122,9 @@ const proposal = (id, title, s, updates, over = {}, evidence = {}) => ({
         name: "shop",
         environmentId: "e1",
         alerts: 0,
+        owner: "Shop Team",
+        rules: [{ mode: "warn", message: "Baseline: web has no memory limit" }],
+        readiness: [{ service: "Checkout", level: "Silver", score: 71 }],
       },
     ],
     monitors: [{ kind: "monitor", id: "m1", name: "Shop Checkout" }],
@@ -463,6 +473,13 @@ try {
     .click();
   const review = page.getByRole("dialog", { name: "Update web to 1.4.0" });
   await review.getByText("Shop Checkout").waitFor();
+  // Who owns it, what the deploy policies find, and the release notes as
+  // they were written.
+  await review.getByText("Owned by Shop Team").waitFor();
+  await review.getByText("Readiness of Checkout: Silver (71%)").waitFor();
+  await review.getByText("shop: Baseline: web has no memory limit").waitFor();
+  await review.locator("summary").click();
+  await review.getByText("<img src=x>").waitFor();
   await shoot(page, "review-dark");
   await review.getByRole("button", { name: "Merge", exact: true }).click();
   const ask = page.getByRole("alertdialog");

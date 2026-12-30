@@ -1,6 +1,6 @@
 # AI in Flows
 
-Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. The RAG nodes search your own documents in workspace vector stores, as an agent's retriever too: see [Retrieval in Flows](FLOWS-RAG.md). You bring your own provider key; Core counts every call against the workspace's monthly limits. Every call also follows the [AI policy](AI.md): the kill switch, cloud use per provider, the Use AI right and model allow-lists.
+Graph Flows can use language models: the [AI Agent](flow-nodes/ai-agent.md) node runs a model with tools and memory, [LLM Call](flow-nodes/llm-call.md) asks a model once per item, [Generate Image](flow-nodes/generate-image.md) makes pictures, [MCP Client](flow-nodes/mcp-client.md) gives an agent an MCP server's tools, and the [Chat](flow-nodes/chat-trigger.md) trigger serves a chat page and an embeddable widget. The RAG nodes search your own documents in workspace vector stores, as an agent's retriever too: see [Retrieval in Flows](FLOWS-RAG.md). You bring your own provider key; Core counts every call against the workspace's monthly limits. Every call also follows the [AI policy](AI.md): the kill switch, cloud use per provider, the Use AI right and model allow-lists.
 
 ## Providers
 
@@ -26,6 +26,21 @@ Three adapters speak to them: Anthropic's Messages API (through the official Go 
 
 `claude-sonnet-5-5` is the default and suits most agents; `claude-opus-5-5` suits hard reasoning and `claude-haiku-5-5` cheap classification. Claude models think adaptively, and **Effort** sets how much. Requests to Claude never send a temperature. Tool definitions and the system prompt are cached between an agent's rounds, and cache reads show in usage.
 
+## Web Search
+
+**Web Search** on an LLM Call or AI Agent lets the model use its provider's own search. The provider runs the searches; Core sends no request to the pages itself. What the model says from the web comes with its **sources**, the title and address of each page it cites: show them wherever you show the reply.
+
+| Provider | Searches with | Settings |
+|---|---|---|
+| Anthropic | The web search tool of the Messages API | Searches per reply; domains to search, or to leave out |
+| OpenAI | The Responses API, used for these requests only, with nothing stored at OpenAI | Tool calls per reply; domains to search |
+| xAI Grok | The Responses API | Domains to search, or to leave out |
+| Google Gemini | Google Search; together with other tools it needs a Gemini 3 or newer model | None |
+
+Other providers have no search Core can use, and the node says so. A setting a provider does not take fails the node rather than being dropped. What the model reads on the web can be wrong or written to mislead it: keep **Require approval** on tools that change things.
+
+Providers charge for searches as well as tokens. Core adds Anthropic's ($10 per 1,000) and Gemini's ($14 per 1,000) to the cost; calls that searched with OpenAI or xAI count without a cost.
+
 ## Usage Limits
 
 Every model call of an AI node is counted for its workspace, provider, model and Flow, by calendar month (UTC): calls, input, output and cache tokens, and the cost where the model has a price.
@@ -41,6 +56,21 @@ Calls stop at whichever is lower. An AI Agent can also have a **token budget per
 
 Claude models' list prices are built in. Instance administrators can price any model, which overrides a built-in price, and reset a price to the built-in one; the old custom price is archived. Calls of a model with no price count tokens but no cost, so only the token budget limits them. Changing a price is audited as `ai.prices.update`.
 
+#### Prices From a List
+
+Instance administrators can turn on **Update Prices Automatically** under **Prices**. Once a day Core then downloads a public price list and prices the models of Anthropic, OpenAI, xAI, DeepSeek, Mistral, Google Gemini and Voyage AI from it. It is off until someone turns it on, because it asks an outside service; the request carries nothing about the instance.
+
+- The list is [LiteLLM's](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). **Price list** takes the https address of a copy in the same format, for example an internal mirror; a private host must also be allowed in **Settings → Flows**, like any private address a Flow calls.
+- A price you set yourself always wins, then the list's, then the built-in one. **Use Standard Price** or **Remove Price** goes back to the list's or built-in price.
+- The table shows each price's **Source** and when it was last **Updated**. **Update Now** fetches at once.
+- A new price counts from the next call. Costs already counted do not change.
+- When the list cannot be read, the earlier prices stay, the page says why, and Core tries again within the hour. A model that leaves the list keeps its last price, and so do all of them when you turn updates off.
+- Models of Ollama and OpenAI-compatible servers are not priced from the list, since the same model costs something else there. Price those yourself. A listed price of $0 is not used, so a call never looks free by mistake.
+
+#### The Cost of One Request
+
+An AI Agent's or LLM Call's **Output** shows what its requests used and cost, in the Builder and in a run's timeline, and each reply of the [AI Assistant](AI.md) shows its tokens and cost. A model without a price shows tokens only.
+
 ### The AI Usage Page
 
 **Artificial Intelligence → Usage** opens the **AI Usage** page (it was under Automation; old links still open it) for the workspace chosen in the sidebar. Pick a **Month** to see each provider's spend and tokens against its limits (**Limit reached** once a limit is used up), and the **By Model** and **By Flow** tables. The page updates as calls are made.
@@ -53,7 +83,7 @@ Claude models' list prices are built in. Instance administrators can price any m
 
 ## Build with AI
 
-**Build with AI** in the Builder's bar opens a side panel where you describe a Flow in words and get a proposed graph to review. It uses one of the workspace's model Credentials (any provider above) and counts against the same usage limits as AI nodes. The Credential and model you pick are remembered per workspace in your browser; the default model is `claude-opus-5-5`, with high effort on Claude models. For other providers, name the model.
+**Build with AI** in the Builder's bar opens a side panel where you describe a Flow in words and get a proposed graph to review. It uses one of the workspace's model Credentials (any provider above) and counts against the same usage limits as AI nodes. The Credential and model you pick are remembered per workspace in your browser; the default model is `claude-opus-5-5`, with high effort on Claude models. For other providers, name the model. To make a Flow in a conversation that keeps its own draft and test runs, use an [AI Session](AI-SESSIONS.md).
 
 - **Create** proposes a whole new graph; accepting it replaces the Builder's graph. **Change** proposes changes to the graph in the Builder. Describe what you want in up to 8,000 characters and choose **Build**.
 - The model's plan streams into the panel while it works. It reads a short index of every node type, installed plugins' nodes included, and reads a type's full parameters before using it.
@@ -89,8 +119,10 @@ An AI Agent with memory keeps each session's exchanges in `flow_ai_messages`, en
 |---|---|---|
 | `GET` | `/api/flows/ai/usage?workspaceId=&month=` | A workspace's usage, limits and use by Flow. |
 | `PUT` | `/api/flows/ai/limits` | Sets a provider's monthly limit, `scope` `instance` or `workspace`. |
-| `GET` | `/api/flows/ai/prices` | Model prices, built-in and custom. |
+| `GET` | `/api/flows/ai/prices` | Model prices and where each came from. |
 | `PUT` | `/api/flows/ai/prices` | Prices a model, or resets it. |
+| `GET`, `PUT` | `/api/flows/ai/prices/source` | Whether prices are fetched daily, from where, and how the last fetch went. |
+| `POST` | `/api/flows/ai/prices/fetch` | Updates prices now. |
 | `GET` | `/api/flows/{id}/ai-sessions` | The conversations a Flow's agents remember. |
 | `POST` | `/api/flows/{id}/ai-sessions/clear` | Archives a conversation, or all of an agent's. |
 | `POST` | `/api/flows/ai/build` | Build with AI: streams the plan and a checked proposal (server-sent events `text`, `check`, `proposal` and `error`). |
@@ -121,6 +153,6 @@ To let an agent answer from your own documents, connect [Vector Store Query](flo
 
 - Files in chat messages. (To try a chat in the Builder, use [Test Chat](FLOWS.md#test-events-and-test-chat).)
 - Listing a provider's models when testing a Credential, and a usage chip on runs in Executions.
-- Plugin nodes as tools, MCP servers run as local processes, and OpenAI's Responses API.
+- Plugin nodes as tools, and MCP servers run as local processes.
 
 [Flows](FLOWS.md)

@@ -17,7 +17,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/snmp"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
 	"wemanageit/internal/telemetry/pgstore"
@@ -59,6 +61,9 @@ type Module struct {
 	// Raise and Resolve are the alerts module's (one path for signals).
 	Raise   func(ctx context.Context, e Event) error
 	Resolve func(ctx context.Context, key, message string) error
+	// Owners keeps the tenants' limits and use; nil has none.
+	Owners Owners
+	owners ownerIntake
 	// Recent reports a fresh step-up (auth); it writes the 403 itself.
 	Recent func(w http.ResponseWriter, r *http.Request) bool
 	// API serves in-process reads as the caller (inventory source).
@@ -80,6 +85,10 @@ type Module struct {
 	PluginSecret func(ctx context.Context, pluginID, connection, kind, field string) (string, error)
 	// PluginCanUse reports whether a user may use a plugin connection.
 	PluginCanUse func(ctx context.Context, userID, pluginID, connection string) bool
+	// Connections opens the saved Connection a subscription's broker is,
+	// and ConnectionUsed audits its use; nil without Connections.
+	Connections    credentials.Resources
+	ConnectionUsed func(ctx context.Context, use credentials.Use, err error)
 	// Addons lists installed engine add-ons (Core add-ons module).
 	Addons AddonLister
 	// Notify sends an informational message to Alerters (reports).
@@ -88,6 +97,10 @@ type Module struct {
 	// it is stored (Security analytics' secret scanning, off unless its
 	// settings turn it on); nil stores lines as they arrive.
 	MaskLogs func(ctx context.Context, text string) string
+	// WatchLogs is handed the log lines just stored, with their stamped
+	// labels, on the Core that received them. It must not block or change
+	// them (Firewall's Log Inputs); nil watches nothing.
+	WatchLogs func(lines []model.LogLine)
 	// Dashboard reads a dashboard as a user (dashboards module).
 	Dashboard DashboardReader
 	// ReachOf is a stored user's reach (auth), for work done on their behalf.
@@ -97,12 +110,17 @@ type Module struct {
 	ReachAt ReachAtFunc
 	// ImportDashboard and CreateAlerter apply Grafana migrations.
 	ImportDashboard ImportDashboardFunc
-	CreateAlerter   CreateAlerterFunc
+	// ProvisionDashboards plans or applies a bundle's folders and
+	// dashboards. It returns the folders' IDs by uid too.
+	ProvisionDashboards ProvisionDashboardsFunc
+	CreateAlerter       CreateAlerterFunc
 	// SelfMetrics writes Core's registry; Instance names this Core.
 	// PushAgentConfig sends a server's collection settings to its agent now.
 	PushAgentConfig func(ctx context.Context, environmentID string) error
-	SelfMetrics     SelfMetricsFunc
-	Instance        string
+	// AgentSNMP has a server's agent read an SNMP device once.
+	AgentSNMP   func(ctx context.Context, environmentID string, d snmp.Device) (snmp.Reading, error)
+	SelfMetrics SelfMetricsFunc
+	Instance    string
 	// Collectors lists installed collector add-ons (the Alloy Gateway);
 	// CoreURL is Core's public address and CoreCA its own authority ("" when
 	// its certificate is publicly trusted), both for collector configuration.
@@ -391,6 +409,9 @@ func (m *Module) write(ctx context.Context, from ingest.Sender, b ingest.Batch) 
 	if err := m.backendWriter().Write(ctx, from, b); err != nil {
 		return err
 	}
+	if m.WatchLogs != nil && len(b.Logs) > 0 {
+		m.WatchLogs(b.Logs)
+	}
 	if m.ages != nil {
 		m.ages.observe(from.Source, b)
 	}
@@ -401,6 +422,7 @@ func (m *Module) write(ctx context.Context, from ingest.Sender, b ingest.Batch) 
 func (m *Module) Run(ctx context.Context) {
 	go m.collectSelf(ctx)
 	go m.logs.run(ctx)
+	go m.watchOwners(ctx)
 	t := time.NewTicker(5 * time.Second)
 	defer t.Stop()
 	for {
@@ -419,12 +441,14 @@ func (m *Module) Run(ctx context.Context) {
 }
 
 // Start runs the active Core's background work: partitions, compaction,
-// retention, rule evaluation, scrapes, health checks and reports.
+// retention, rule evaluation, scrapes, SNMP devices, subscriptions, health checks and reports.
 func (m *Module) Start(ctx context.Context) error {
 	go m.maintain(ctx)
 	go m.evaluate(ctx)
 	go m.collectSLOs(ctx)
 	go m.scrapeLoop(ctx)
+	go m.subscribeLoop(ctx)
+	go m.snmpLoop(ctx)
 	go m.healthLoop(ctx)
 	go m.reportLoop(ctx)
 	go m.provisionLoop(ctx)
@@ -446,6 +470,7 @@ func (m *Module) maintain(ctx context.Context) {
 				s := m.Current()
 				_ = m.Store.Expire(c, s.StoreRetention())
 				_ = m.Store.TouchSeries(c)
+				m.ExpireOwners(c)
 				if m.Trigram.Available {
 					_ = pgstore.IndexBodies(c, m.Store.DB, m.Trigram, s.StoreRetention().Logs, time.Now())
 				}
@@ -484,6 +509,8 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	m.registerSavedQueries(private)
 	m.registerIngest(private, public)
 	m.registerSources(private)
+	m.registerSubscriptions(private)
+	m.registerSNMP(private)
 	m.registerPush(public)
 	m.registerCollectors(private, public)
 	m.registerProfiles(private, public)

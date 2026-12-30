@@ -2,6 +2,7 @@ package startpage
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -40,6 +41,29 @@ type WidgetItem struct {
 	At     *time.Time `json:"at"`
 }
 
+// WidgetMeters is how full one server is.
+type WidgetMeters struct {
+	Name   string  `json:"name"`
+	Meters []Meter `json:"meters"`
+}
+
+// Meter is a value from 0 to 100 percent, with the server's own thresholds.
+type Meter struct {
+	Label    string  `json:"label"`
+	Value    float64 `json:"value"`
+	Warning  float64 `json:"warning"`
+	Critical float64 `json:"critical"`
+}
+
+// WidgetEvent is something in the calendar widget. The browser puts it on
+// its day, in the viewer's own time zone.
+type WidgetEvent struct {
+	Label  string    `json:"label"`
+	From   time.Time `json:"from"`
+	To     time.Time `json:"to"`
+	Freeze bool      `json:"freeze"`
+}
+
 // WidgetView is what a widget shows now.
 type WidgetView struct {
 	Kind  string `json:"kind"`
@@ -50,6 +74,9 @@ type WidgetView struct {
 	Tone    string       `json:"tone"`
 	Summary string       `json:"summary"`
 	Items   []WidgetItem `json:"items"`
+	// Servers is filled for gauges, and Events for the calendar.
+	Servers []WidgetMeters `json:"servers"`
+	Events  []WidgetEvent  `json:"events"`
 }
 
 // Live is the part of a page that changes by itself.
@@ -222,10 +249,14 @@ func (m *Module) auto(ctx context.Context, p Page, read reader) []Tile {
 	return out
 }
 
-const widgetItems = 6
+const (
+	widgetItems   = 6
+	widgetServers = 4
+	widgetEvents  = 300
+)
 
 func view(w Widget, read reader, monitors []monitor, known bool) WidgetView {
-	v := WidgetView{Kind: w.Kind, Title: w.Title, State: "ok", Tone: "neutral", Items: []WidgetItem{}}
+	v := WidgetView{Kind: w.Kind, Title: w.Title, State: "ok", Tone: "neutral", Items: []WidgetItem{}, Servers: []WidgetMeters{}, Events: []WidgetEvent{}}
 	add := func(i WidgetItem) {
 		if len(v.Items) < widgetItems {
 			v.Items = append(v.Items, i)
@@ -332,6 +363,135 @@ func view(w Widget, read reader, monitors []monitor, known bool) WidgetView {
 		}
 		for _, i := range items {
 			add(i)
+		}
+	case "calendar":
+		// A month with the days around it, in any time zone.
+		now := time.Now().UTC()
+		first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+		from, to := first.AddDate(0, 0, -8), first.AddDate(0, 1, 15)
+		var cal struct {
+			Planned []struct {
+				Label string
+				At    time.Time
+				Until *time.Time
+			}
+			Freezes []struct {
+				Title    string
+				From, To time.Time
+			}
+		}
+		if read("/api/changes/calendar?sources=planned&from="+from.Format(time.RFC3339)+"&to="+to.Format(time.RFC3339), &cal) != nil {
+			return missing()
+		}
+		coming := 0
+		for _, f := range cal.Freezes {
+			v.Events = append(v.Events, WidgetEvent{f.Title, f.From, f.To, true})
+		}
+		for _, c := range cal.Planned {
+			e := WidgetEvent{Label: c.Label, From: c.At, To: c.At}
+			if c.Until != nil {
+				e.To = *c.Until
+			}
+			v.Events = append(v.Events, e)
+		}
+		slices.SortStableFunc(v.Events, func(a, b WidgetEvent) int { return a.From.Compare(b.From) })
+		for _, e := range v.Events {
+			if !e.To.Before(now) {
+				coming++
+			}
+		}
+		// The nearest ones are kept when there are too many.
+		if over := len(v.Events) - widgetEvents; over > 0 {
+			past := slices.IndexFunc(v.Events, func(e WidgetEvent) bool { return !e.To.Before(now) })
+			if past < 0 {
+				past = len(v.Events)
+			}
+			v.Events = v.Events[min(over, past):]
+			v.Events = v.Events[:min(widgetEvents, len(v.Events))]
+		}
+		v.Summary = plural(coming, "change planned", "changes planned")
+		if coming == 0 {
+			v.Summary = "Nothing planned"
+		}
+	case "gauges":
+		var list []struct {
+			Name   string
+			Latest *struct {
+				CPU                                          float64
+				MemoryUsed, MemoryTotal, DiskUsed, DiskTotal int64
+			}
+			Thresholds struct {
+				CPUWarning, CPUCritical, MemoryWarning, MemoryCritical, DiskWarning, DiskCritical float64
+			}
+		}
+		if read("/api/monitoring", &list) != nil {
+			return missing()
+		}
+		share := func(used, total int64) float64 {
+			if total <= 0 {
+				return 0
+			}
+			return min(100, 100*float64(used)/float64(total))
+		}
+		// How near the fullest part of a server is to its limit.
+		near := map[string]float64{}
+		full := 0
+		for _, s := range list {
+			if s.Latest == nil {
+				continue
+			}
+			t := s.Thresholds
+			x := WidgetMeters{s.Name, []Meter{
+				{"Processor", min(100, max(0, s.Latest.CPU)), t.CPUWarning, t.CPUCritical},
+				{"Memory", share(s.Latest.MemoryUsed, s.Latest.MemoryTotal), t.MemoryWarning, t.MemoryCritical},
+				{"Disk", share(s.Latest.DiskUsed, s.Latest.DiskTotal), t.DiskWarning, t.DiskCritical},
+			}}
+			warned := false
+			for _, m := range x.Meters {
+				if m.Critical > 0 {
+					near[x.Name] = max(near[x.Name], m.Value/m.Critical)
+				}
+				if m.Critical > 0 && m.Value >= m.Critical {
+					v.Tone, warned = "bad", true
+				} else if m.Warning > 0 && m.Value >= m.Warning {
+					warned = true
+					if v.Tone != "bad" {
+						v.Tone = "warn"
+					}
+				}
+			}
+			if warned {
+				full++
+			}
+			v.Servers = append(v.Servers, x)
+		}
+		slices.SortStableFunc(v.Servers, func(a, b WidgetMeters) int { return cmp.Compare(near[b.Name], near[a.Name]) })
+		count := len(v.Servers)
+		v.Servers = v.Servers[:min(widgetServers, count)]
+		switch {
+		case count == 0:
+			v.Summary = "No server has sent measurements"
+		case full == 0:
+			v.Summary, v.Tone = "No server is above its warning level", "good"
+		default:
+			v.Summary = plural(full, "server is", "servers are") + " above the warning level"
+		}
+	case "news":
+		var news struct {
+			Version string
+			Entries []struct {
+				Area, Title string
+			}
+		}
+		if read("/api/me/onboarding/whats-new", &news) != nil {
+			return missing()
+		}
+		v.Summary = "The latest changes"
+		if len(news.Version) > 0 && news.Version[0] >= '0' && news.Version[0] <= '9' {
+			v.Summary = "You run version " + news.Version
+		}
+		for _, e := range news.Entries {
+			add(WidgetItem{Label: e.Title, Detail: e.Area, Tone: "neutral"})
 		}
 	case "backups":
 		var list []struct {

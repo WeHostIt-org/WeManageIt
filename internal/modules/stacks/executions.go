@@ -693,6 +693,14 @@ func deploymentOf(in execution, script bool) Deployment {
 	return d
 }
 
+// PlannedDeployment is what deploying a stack with these files would be,
+// for checks before anything changes.
+func PlannedDeployment(name string, c Configuration, files []string) Deployment {
+	d := deploymentOf(execution{Name: name, Options: &ExecutionOptions{Configuration: c}}, false)
+	d.Files = files
+	return d
+}
+
 // dockerConfig returns registry credentials for this run: resolved on Core,
 // or as received from Core when running on an agent.
 func (m *Module) dockerConfig(ctx context.Context, in execution) ([]byte, error) {

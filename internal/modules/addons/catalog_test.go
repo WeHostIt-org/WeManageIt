@@ -17,7 +17,7 @@ func TestCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "alloy-profiler", "pyroscope", "renderer", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey", "openbao", "step-ca", "suricata", "zeek"}
+	want := []string{"victoriametrics", "victorialogs", "victoriatraces", "jaeger", "alloy-gateway", "alloy-profiler", "pyroscope", "renderer", "ntfy", "apprise", "garage", "pgbouncer", "guacd", "ollama", "crowdsec", "meilisearch", "valkey", "openbao", "step-ca", "suricata", "zeek", "registry"}
 	got := []string{}
 	for _, a := range c.Addons {
 		got = append(got, a.ID)
@@ -48,6 +48,22 @@ func TestCatalog(t *testing.T) {
 		for _, p := range tpl.Parameters {
 			if strings.Contains(out, "${"+p.Name+"}") {
 				t.Errorf("%s: %s not substituted", a.ID, p.Name)
+			}
+		}
+		// Compose copies configs with content into the container's files,
+		// and refuses to when the service is read-only.
+		var doc struct {
+			Services map[string]struct {
+				ReadOnly bool  `yaml:"read_only"`
+				Configs  []any `yaml:"configs"`
+			} `yaml:"services"`
+		}
+		if err := yaml.Unmarshal([]byte(out), &doc); err != nil {
+			t.Fatalf("%s: %v", a.ID, err)
+		}
+		for name, s := range doc.Services {
+			if s.ReadOnly && len(s.Configs) > 0 {
+				t.Errorf("%s: service %s is read-only and has configs, so Compose cannot start it", a.ID, name)
 			}
 		}
 		// Planned integrations name their design or the features that

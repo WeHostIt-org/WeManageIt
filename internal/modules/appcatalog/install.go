@@ -19,7 +19,8 @@ import (
 
 // Step is one thing set up for an app, and how it went.
 type Step struct {
-	// Key is secrets, deploy, health, domain, monitor, backup, tile or sso.
+	// Key is secrets, deploy, health, domain, monitor, backup, tile, sso or
+	// database.
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	// State is pending, done, failed, skipped or manual.
@@ -30,13 +31,15 @@ type Step struct {
 	At  time.Time `json:"at"`
 }
 
-var stepLabels = map[string]string{"secrets": "Secrets", "deploy": "Containers", "health": "Health", "domain": "Domain", "monitor": "Monitor", "backup": "Backup", "tile": "Start Page", "sso": "Single Sign-On"}
+var stepLabels = map[string]string{"secrets": "Secrets", "deploy": "Containers", "health": "Health", "domain": "Domain", "monitor": "Monitor", "backup": "Backup", "tile": "Start Page", "database": "Database", "sso": "Single Sign-On"}
 
 // sealed is what an installation keeps sealed.
 type sealed struct {
 	Values    map[string]string `json:"values"`
 	Generated []string          `json:"generated"`
 	Rendered  string            `json:"rendered"`
+	// SSO is the client an identity provider made for the app.
+	SSO *Client `json:"sso,omitempty"`
 }
 
 // next is an update waiting for its execution.
@@ -66,6 +69,9 @@ func (i *install) secrets() []string {
 			if v := s.Values[n]; len(v) >= 4 {
 				out = append(out, v)
 			}
+		}
+		if s.SSO != nil {
+			out = append(out, s.SSO.ClientSecret)
 		}
 	}
 	add(i.manifest, i.sealed)
@@ -133,6 +139,7 @@ func (m *Module) installs(ctx context.Context, where string, args ...any) ([]*in
 		if err := errors.Join(open(secret, &i.sealed), json.Unmarshal(options, &i.options), json.Unmarshal(steps, &i.steps)); err != nil {
 			return nil, err
 		}
+		i.manifest = i.options.shared(i.manifest)
 		if pending != "" {
 			i.next = &next{}
 			if err := open(pending, i.next); err != nil {
@@ -200,6 +207,9 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	if len(m.manifestSecrets(b)) > 0 {
 		i.mark("secrets", "done", fmt.Sprintf("%d kept sealed, %d of them generated", len(m.manifestSecrets(b)), len(b.generated)), "")
 	}
+	if in.Options.Database.Install != "" {
+		i.step("database")
+	}
 	i.step("deploy")
 	i.step("health")
 	if in.Options.Domain.Mode != "none" {
@@ -214,18 +224,17 @@ func (m *Module) install(w http.ResponseWriter, r *http.Request) {
 	if in.Options.Tile {
 		i.step("tile")
 	}
-	if s := f.manifest.SSO; s != nil {
-		uris := []string{}
-		for _, x := range s.RedirectURIs {
-			uris = append(uris, strings.ReplaceAll(x, "${APP_URL}", b.url))
-		}
+	if in.Options.SSO.Provider != "" {
+		i.step("sso")
+	} else if s := f.manifest.SSO; s != nil {
+		uris := redirects(f.manifest, b.url)
 		i.mark("sso", "manual", "Register an application with your identity provider, with the redirect address "+strings.Join(uris, " and ")+". "+s.Note, "")
 	}
 	steps, _ := json.Marshal(i.steps)
 	options, _ := json.Marshal(in.Options)
 	if _, err := m.DB.Exec(ctx, `INSERT INTO appcat_installs(id,source,app,environment_id,name,state,manifest,app_version,revision,sealed,options,url,steps,created_by,created_by_name)
  VALUES($1,$2,$3,$4,$5,'installing',$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, f.source, f.manifest.ID, in.EnvironmentID, in.Name, f.raw, f.manifest.Version, f.manifest.Revision,
-		m.seal(sealed{b.values, b.generated, b.rendered}), options, b.url, steps, u.ID, u.Username); err != nil {
+		m.seal(sealed{Values: b.values, Generated: b.generated, Rendered: b.rendered}), options, b.url, steps, u.ID, u.Username); err != nil {
 		platform.Error(w, 409, "An app named "+in.Name+" is already on this server")
 		return
 	}
@@ -373,6 +382,16 @@ func (m *Module) runInstall(ctx context.Context, x *run) error {
 	if err := m.owns(ctx, i); err != nil {
 		i.state, i.message = "failed", err.Error()
 		i.mark("deploy", "failed", err.Error(), "")
+		return errors.Join(err, m.save(ctx, i))
+	}
+	if err := m.provideDatabase(ctx, x); err != nil {
+		i.state, i.message = "failed", "The app was not started, because its database could not be made: "+err.Error()
+		return errors.Join(err, m.save(ctx, i))
+	}
+	// An app that is configured from its settings starts with its client in
+	// them. For others the client is only shown, so they start without one.
+	if err := m.signOn(ctx, x); err != nil && i.manifest.SSO != nil && i.manifest.SSO.Fills != nil {
+		i.state, i.message = "failed", "The app was not started, because it could not be registered for single sign-on: "+err.Error()
 		return errors.Join(err, m.save(ctx, i))
 	}
 	if err := m.up(ctx, x, i.sealed.Rendered); err != nil {

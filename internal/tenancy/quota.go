@@ -37,16 +37,20 @@ type Kind struct {
 	Label string `json:"label"`
 	// Noun is the lower-case plural the refusal names ("servers").
 	Noun string `json:"-"`
-	// Unit is count, bytes, tokens or requests.
+	// Unit is count, bytes, tokens, days, millicpus or requests.
 	Unit string `json:"unit"`
 	// Period is "" for what exists now, "month" for the calendar month
-	// (UTC) and "minute" for a rate.
+	// (UTC), "day" for the UTC day, "now" for what runs at this moment and
+	// "minute" for a rate.
 	Period string `json:"period"`
 	// Enforced kinds have a hard limit the database enforces on Table.
-	// Others are metered: their limits warn, and a hard limit is reported
-	// as reached but refuses nothing (or, for the API rate, is enforced by
-	// the gate).
+	// Others are metered: the code that makes them refuses at a hard limit
+	// where Refuses says what happens then, and otherwise a hard limit only
+	// warns.
 	Enforced bool `json:"enforced"`
+	// Refuses is what a hard limit of a kind no trigger guards does, as a
+	// sentence for the tenant's Owners.
+	Refuses string `json:"-"`
 	// Table is the table a trigger guards, for enforced kinds; Live is the
 	// predicate (over the row {r}) of rows that count; Watch are the
 	// columns whose change can make a row count again.
@@ -66,7 +70,16 @@ type Kind struct {
 	// reports when the tenant creates or deploys there (workloads.go), not
 	// from rows, so usage pages do not show them.
 	PerServer bool `json:"perServer,omitempty"`
+	// LimitOnly kinds are a setting's upper bound (how long logs are kept),
+	// not something a tenant uses up, so there is nothing to count.
+	LimitOnly bool `json:"limitOnly,omitempty"`
 }
+
+// refuses reports whether a hard limit of this kind stops anything.
+func (k Kind) refuses() bool { return k.Enforced || k.Refuses != "" || k.unmetered() }
+
+// unmetered kinds are not counted from rows.
+func (k Kind) unmetered() bool { return k.PerServer || k.LimitOnly }
 
 // monthStart is the first instant of the current calendar month in UTC.
 const monthStart = `(date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')`
@@ -79,9 +92,11 @@ var Kinds = []Kind{
 	{Key: "members", Label: "Members", Noun: "members", Unit: "count", Enforced: true, Table: "tenant_members", Live: "{r}.removed_at IS NULL", Watch: []string{"removed_at"},
 		Used:  `(SELECT count(*) FROM tenant_members r WHERE r.tenant_id=$T AND r.removed_at IS NULL)`,
 		Group: `SELECT r.tenant_id,count(*) FROM tenant_members r WHERE r.tenant_id<>1 AND r.removed_at IS NULL GROUP BY 1`, Needs: []string{"tenant_members"}},
+	// Servers dedicated to the tenant; the trigger guards rows of its own,
+	// and nodes.go and enrol.go check a dedication (serverRoom).
 	{Key: "servers", Label: "Servers", Noun: "servers", Unit: "count", Enforced: true, Table: "environments", Live: "true",
-		Used:  `(SELECT count(*) FROM environments r WHERE r.tenant_id=$T)`,
-		Group: `SELECT r.tenant_id,count(*) FROM environments r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"environments"}},
+		Used:  `((SELECT count(*) FROM environments r WHERE r.tenant_id=$T)+(SELECT count(*) FROM tenant_nodes r WHERE r.tenant_id=$T))`,
+		Group: `SELECT x.t,sum(x.n)::bigint FROM (SELECT r.tenant_id AS t,count(*) AS n FROM environments r WHERE r.tenant_id<>1 GROUP BY 1 UNION ALL SELECT r.tenant_id,count(*) FROM tenant_nodes r WHERE r.tenant_id IS NOT NULL GROUP BY 1) x GROUP BY 1`, Needs: []string{"environments", "tenant_nodes"}},
 	{Key: "stacks", Label: "Stacks", Noun: "stacks", Unit: "count", Enforced: true, Table: "stacks", Live: "true",
 		Used:  `(SELECT count(*) FROM stacks r WHERE r.tenant_id=$T)`,
 		Group: `SELECT r.tenant_id,count(*) FROM stacks r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"stacks"}},
@@ -96,39 +111,66 @@ var Kinds = []Kind{
 		Used: `GREATEST((SELECT count(*) FROM jobs r WHERE r.tenant_id=$T AND r.kind='flow.run' AND r.created_at>=` + monthStart + `),
  (SELECT COALESCE(sum(u.value),0) FROM tenant_usage_daily u WHERE u.tenant_id=$T AND u.kind='flow_runs' AND u.day>=` + monthDay + `))`,
 		Group: `SELECT r.tenant_id,count(*) FROM jobs r WHERE r.kind='flow.run' AND r.tenant_id<>1 AND r.created_at>=` + monthStart + ` GROUP BY 1`, Needs: []string{"jobs"}},
+	// Runs at once are held back by the queue, never refused
+	// (internal/modules/jobs): they wait their turn.
+	{Key: "flow_runs_at_once", Label: "Flow Runs at Once", Noun: "Flow runs at once", Unit: "count", Period: "now", Refuses: "More runs wait in the queue.",
+		Used:  `(SELECT count(*) FROM jobs r WHERE r.tenant_id=$T AND r.kind='flow.run' AND r.state='running')`,
+		Group: `SELECT r.tenant_id,count(*) FROM jobs r WHERE r.kind='flow.run' AND r.state='running' AND r.tenant_id<>1 GROUP BY 1`, Needs: []string{"jobs"}},
+	{Key: "plugin_connections", Label: "Plugin Connections", Noun: "plugin connections", Unit: "count", Enforced: true, Table: "plugin_tenant_connections", Live: "true",
+		Used:  `(SELECT count(*) FROM plugin_tenant_connections r WHERE r.tenant_id=$T)`,
+		Group: `SELECT r.tenant_id,count(*) FROM plugin_tenant_connections r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"plugin_tenant_connections"}},
+	{Key: "status_services", Label: "Status Page Services", Noun: "services on the status page", Unit: "count", Enforced: true, Table: "uptime_monitors", Live: "true",
+		Used:  `(SELECT count(*) FROM uptime_monitors r WHERE r.tenant_id=$T)`,
+		Group: `SELECT r.tenant_id,count(*) FROM uptime_monitors r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"uptime_monitors"}},
 	{Key: "api_keys", Label: "API Keys", Noun: "API keys", Unit: "count", Enforced: true, Table: "auth_api_keys", Live: "{r}.expires_at>now()", Watch: []string{"expires_at"},
 		Used:  `(SELECT count(*) FROM auth_api_keys r WHERE r.tenant_id=$T AND r.expires_at>now())`,
 		Group: `SELECT r.tenant_id,count(*) FROM auth_api_keys r WHERE r.tenant_id<>1 AND r.expires_at>now() GROUP BY 1`, Needs: []string{"auth_api_keys"}},
 	{Key: "backup_storage", Label: "Backup Storage", Noun: "bytes of backups", Unit: "bytes",
 		Used:  `(SELECT COALESCE(sum(r.bytes),0) FROM backup_snapshots r WHERE r.tenant_id=$T)`,
 		Group: `SELECT r.tenant_id,sum(r.bytes) FROM backup_snapshots r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"backup_snapshots"}},
-	{Key: "ai_tokens", Label: "AI Tokens per Month", Noun: "AI tokens this month", Unit: "tokens", Period: "month",
+	// A Flow's AI step past the hard limit is refused (internal/modules/flows).
+	{Key: "ai_tokens", Label: "AI Tokens per Month", Noun: "AI tokens this month", Unit: "tokens", Period: "month", Refuses: "AI steps of Flows are refused until next month or until the limit is raised.",
 		Used:  `(SELECT COALESCE(sum(r.input_tokens+r.output_tokens),0) FROM ai_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
 		Group: `SELECT r.tenant_id,sum(r.input_tokens+r.output_tokens) FROM ai_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"ai_usage"}},
 	// Web Analytics refuses events past the hard limit itself, for each
 	// Core within a minute (internal/modules/webanalytics).
-	{Key: "web_events", Label: "Web Analytics Events per Month", Noun: "Web Analytics events this month", Unit: "count", Period: "month",
+	{Key: "web_events", Label: "Web Analytics Events per Month", Noun: "Web Analytics events this month", Unit: "count", Period: "month", Refuses: "More visits are not counted until next month or until the limit is raised.",
 		Used:  `(SELECT COALESCE(sum(r.events),0) FROM web_analytics_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
 		Group: `SELECT r.tenant_id,sum(r.events) FROM web_analytics_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"web_analytics_usage"}},
 	// Errors refuses events past the hard limit itself, for each Core within
 	// a minute (internal/modules/errortracking).
-	{Key: "error_events", Label: "Error Events per Month", Noun: "error events this month", Unit: "count", Period: "month",
+	{Key: "error_events", Label: "Error Events per Month", Noun: "error events this month", Unit: "count", Period: "month", Refuses: "More error events are not kept until next month or until the limit is raised.",
 		Used:  `(SELECT COALESCE(sum(r.events),0) FROM error_usage r WHERE r.tenant_id=$T AND r.month=` + monthDay + `)`,
 		Group: `SELECT r.tenant_id,sum(r.events) FROM error_usage r WHERE r.tenant_id<>1 AND r.month=` + monthDay + ` GROUP BY 1`, Needs: []string{"error_usage"}},
 	// What stays until somebody removes it: the modules refuse an import or
 	// an upload that would pass the hard limit, or without one the default of
 	// their settings.
-	{Key: "web_imported_rows", Label: "Imported Web Analytics Rows", Noun: "imported Web Analytics rows", Unit: "count",
+	{Key: "web_imported_rows", Label: "Imported Web Analytics Rows", Noun: "imported Web Analytics rows", Unit: "count", Refuses: "More imports are refused until some are removed or the limit is raised.",
 		Used:  `(SELECT count(*) FROM web_analytics_imported r WHERE r.tenant_id=$T)`,
 		Group: `SELECT r.tenant_id,count(*) FROM web_analytics_imported r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"web_analytics_imported"}},
-	{Key: "error_source_maps", Label: "Source Map Storage", Noun: "bytes of source maps", Unit: "bytes",
+	{Key: "error_source_maps", Label: "Source Map Storage", Noun: "bytes of source maps", Unit: "bytes", Refuses: "More source maps are refused until some are removed or the limit is raised.",
 		Used:  `(SELECT COALESCE(sum(octet_length(r.body)),0) FROM error_sourcemaps r WHERE r.tenant_id=$T)`,
 		Group: `SELECT r.tenant_id,sum(octet_length(r.body)) FROM error_sourcemaps r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"error_sourcemaps"}},
-	{Key: "sessions", Label: "Signed-In Sessions", Noun: "signed-in sessions", Unit: "count",
+	{Key: "docs_files", Label: "Docs File Storage", Noun: "bytes of files in Docs", Unit: "bytes", Refuses: "More files are refused until some are removed or the limit is raised.",
+		Used:  `(SELECT COALESCE(sum(r.size),0) FROM docs_attachments r WHERE r.tenant_id=$T)`,
+		Group: `SELECT r.tenant_id,sum(r.size) FROM docs_attachments r WHERE r.tenant_id<>1 GROUP BY 1`, Needs: []string{"docs_attachments"}},
+	// A sign-in past the hard limit ends the person's own oldest session, or
+	// is refused (sessions.go).
+	{Key: "sessions", Label: "Signed-In Sessions", Noun: "signed-in sessions", Unit: "count", Refuses: "A sign-in now ends the same person's oldest session; someone who has none is refused until another person signs out. Owners can always sign in.",
 		Used:  `(SELECT count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id=$T AND r.removed_at IS NULL AND z.expires_at>now())`,
 		Group: `SELECT r.tenant_id,count(*) FROM sessions z JOIN tenant_members r ON r.user_id=z.user_id WHERE r.tenant_id<>1 AND r.removed_at IS NULL AND z.expires_at>now() GROUP BY 1`, Needs: []string{"sessions", "tenant_members"}},
+	// Logs and metrics of the tenant's containers: Observe drops lines past
+	// the day's limit and refuses new series past theirs (telemetry.go).
+	{Key: "log_ingest", Label: "Logs per Day", Noun: "bytes of logs today", Unit: "bytes", Period: "day", Refuses: "Lines past the limit are not kept until tomorrow (UTC) or until the limit is raised.",
+		Used:  `COALESCE((SELECT r.log_bytes FROM tenant_telemetry_usage r WHERE r.tenant_id=$T AND r.day=` + today + `),0)`,
+		Group: `SELECT r.tenant_id,r.log_bytes FROM tenant_telemetry_usage r WHERE r.day=` + today, Needs: []string{"tenant_telemetry_usage"}},
+	{Key: "metric_series", Label: "Active Metric Series", Noun: "metric series", Unit: "count", Refuses: "New series are not kept until some have been quiet for an hour or the limit is raised. Series already kept go on.",
+		Used:  `COALESCE((SELECT r.series FROM tenant_telemetry_usage r WHERE r.tenant_id=$T AND r.day=` + today + `),0)`,
+		Group: `SELECT r.tenant_id,r.series FROM tenant_telemetry_usage r WHERE r.day=` + today, Needs: []string{"tenant_telemetry_usage"}},
+	{Key: "log_retention", Label: "Days Logs Are Kept", Noun: "days of logs", Unit: "days", LimitOnly: true},
+	{Key: "metric_retention", Label: "Days Metrics Are Kept", Noun: "days of metrics", Unit: "days", LimitOnly: true},
 	// The API rate is enforced by the gate, per Core, per minute.
-	{Key: "api_requests", Label: "API Requests per Minute", Noun: "API requests a minute", Unit: "requests", Period: "minute"},
+	{Key: "api_requests", Label: "API Requests per Minute", Noun: "API requests a minute", Unit: "requests", Period: "minute", Refuses: "More requests are refused until the next minute."},
 	// Caps on a tenant's containers on each offered server (TN5), enforced
 	// by Core when the tenant creates a container or deploys a Stack.
 	{Key: "containers", Label: "Containers per Server", Noun: "containers on this server", Unit: "count", PerServer: true},
@@ -179,7 +221,7 @@ func (l Limits) clean() (Limits, string) {
 		if v.Soft != nil && v.Hard != nil && *v.Soft > *v.Hard {
 			return nil, k.Label + ": the warning level cannot be above the limit"
 		}
-		if (k.Period == "minute" || k.PerServer) && v.Soft != nil {
+		if (k.Period == "minute" || k.Period == "now" || k.unmetered()) && v.Soft != nil {
 			return nil, k.Label + " has a limit only, no warning level"
 		}
 		out[key] = v
@@ -251,14 +293,16 @@ func pinnedPath(schema string) string {
 }
 
 // limitFunction is a tenant's effective limit of one kind ('soft' or
-// 'hard'), NULL for none. The triggers and the gate call it as Core's
+// 'hard'), NULL for none; a reseller's customer has at most its reseller's
+// (resellers.go). The triggers and the gate call it as Core's
 // role; nobody else may (the application role could not read the tables
 // anyway). It runs with schema whoever calls it.
 func limitFunction(schema string) string {
 	return `CREATE OR REPLACE FUNCTION wmi_quota_limit(t bigint, k text, which text) RETURNS bigint
  LANGUAGE sql STABLE ` + pinnedPath(schema) + ` AS $f$
- SELECT CASE WHEN q.overrides ? k THEN (q.overrides->k->>which)::bigint ELSE (p.limits->k->>which)::bigint END
- FROM tenant_quotas q LEFT JOIN tenant_plans p ON p.id=q.plan_id WHERE q.tenant_id=t $f$;
+ SELECT min(CASE WHEN q.overrides ? k THEN (q.overrides->k->>which)::bigint ELSE (p.limits->k->>which)::bigint END)
+ FROM tenant_quotas q LEFT JOIN tenant_plans p ON p.id=q.plan_id
+ WHERE q.tenant_id=t OR (which='hard' AND q.tenant_id=(SELECT x.parent_tenant_id FROM tenants x WHERE x.id=t)) $f$;
 REVOKE EXECUTE ON FUNCTION wmi_quota_limit(bigint,text,text) FROM PUBLIC`
 }
 
@@ -280,17 +324,21 @@ func (k Kind) usedSQL(t string) string { return strings.ReplaceAll(k.Used, "$T",
 // in a read committed transaction (each statement takes a new snapshot), so
 // a limited tenant's row is refused in any other: Core writes in read
 // committed only.
+//
+// What a reseller and its customers use together is then held to the
+// reseller's limit, under the reseller's own lock, always taken second.
 func (k Kind) triggerFunction(schema string) string {
 	name := "wmi_quota_" + k.Key
 	return `CREATE OR REPLACE FUNCTION ` + name + `() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER ` + pinnedPath(schema) + ` AS $f$
-DECLARE lim bigint; used bigint;
+DECLARE lim bigint; used bigint; head bigint;
 BEGIN
  IF NOT (` + k.live("NEW") + `) THEN RETURN NEW; END IF;
  IF TG_OP='UPDATE' THEN
   IF OLD.tenant_id=NEW.tenant_id AND (` + k.live("OLD") + `) THEN RETURN NEW; END IF;
  END IF;
  lim := wmi_quota_limit(NEW.tenant_id,'` + k.Key + `','hard');
- IF lim IS NULL THEN RETURN NEW; END IF;
+ SELECT COALESCE(x.parent_tenant_id,x.id) INTO head FROM tenants x WHERE x.id=NEW.tenant_id AND (x.parent_tenant_id IS NOT NULL OR EXISTS(SELECT 1 FROM tenants c WHERE c.parent_tenant_id=x.id));
+ IF lim IS NULL AND wmi_quota_limit(head,'` + k.Key + `','hard') IS NULL THEN RETURN NEW; END IF;
  IF current_setting('transaction_isolation')<>'read committed' THEN
   RAISE EXCEPTION 'Rows that count against a tenant quota are written in read committed transactions only.' USING ERRCODE='0A000';
  END IF;
@@ -298,6 +346,16 @@ BEGIN
  used := ` + k.usedSQL("NEW.tenant_id") + `;
  IF used+1>lim THEN
   RAISE EXCEPTION 'This tenant has reached its limit of % ` + k.Noun + `.', lim USING ERRCODE='` + platform.QuotaCode + `', CONSTRAINT='` + name + `', DETAIL=lim::text;
+ END IF;
+ lim := wmi_quota_limit(head,'` + k.Key + `','hard');
+ IF lim IS NULL THEN RETURN NEW; END IF;
+ PERFORM pg_advisory_xact_lock(hashtextextended(current_schema()||':wmi.quota:` + k.Key + `:'||head::text,0));
+ SELECT COALESCE(sum(` + k.usedSQL("wmi_g.id") + `),0) INTO used FROM tenants wmi_g WHERE wmi_g.id=head OR wmi_g.parent_tenant_id=head;
+ IF used+1>lim THEN
+  IF head=NEW.tenant_id THEN
+   RAISE EXCEPTION 'This tenant and its customers have reached its limit of % ` + k.Noun + `.', lim USING ERRCODE='` + platform.QuotaCode + `', CONSTRAINT='` + name + `', DETAIL=lim::text;
+  END IF;
+  RAISE EXCEPTION 'Your provider has no room for more ` + k.Noun + ` right now.' USING ERRCODE='` + platform.QuotaCode + `', CONSTRAINT='` + name + `', DETAIL='0';
  END IF;
  RETURN NEW;
 END $f$`

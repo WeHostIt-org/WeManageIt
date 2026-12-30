@@ -7,7 +7,7 @@ import (
 )
 
 // Frameworks are the app templates.
-var Frameworks = []string{"react", "svelte", "vanilla"}
+var Frameworks = []string{"visual", "react", "svelte", "vanilla"}
 
 // Template returns the starting files of a new app.
 func Template(framework, name string) (map[string]string, error) {
@@ -43,6 +43,24 @@ button {
   padding: 6px 14px;
 }
 `,
+	}
+	if framework == "visual" {
+		return map[string]string{
+			VisualFile: `{
+  "version": 1,
+  "components": [],
+  "queries": [],
+  "state": {}
+}
+`,
+			VisualCSS: `/* CSS for the whole app. The colors and corners below are the app's own;
+   #name styles one component. */
+:root {
+  --accent: #1f5fd0;
+  --radius: 8px;
+}
+`,
+		}, nil
 	}
 	deps := map[string]string{}
 	index := func(entry string) string {

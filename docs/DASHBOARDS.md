@@ -4,14 +4,35 @@ The **Dashboard** area, first in the workspace switcher, holds your dashboards. 
 
 ## Your dashboards
 
-- The first time you open Dashboard, pick a template. **Operator home** shows what Overview shows, as widgets you can change. **Flow Insights** charts Flow runs, failures, run time and time saved from the `wmi_flow_*` metrics ([Flow Insights](FLOW-INSIGHTS.md#the-flow-insights-dashboard)). **PostgreSQL** and **Valkey** chart the databases on the Databases page from their recorded history, the wmi_postgres_* and wmi_valkey_* metrics ([Databases](DATABASES.md#starter-dashboards)). **CrowdSec** charts decisions and alerts from CrowdSec reads ([CrowdSec](CROWDSEC.md)). **Host Health** charts disks, temperatures, CPU speed and network errors of your servers ([Host health](HOST-HEALTH.md)). **Blank** starts empty. **New Dashboard** offers the same templates later.
+- The first time you open Dashboard, pick a template. **My Home** shows what Overview shows, for you to arrange. **Operator home** shows the same with more widgets. **Flow Insights** charts Flow runs, failures, run time and time saved from the `wmi_flow_*` metrics ([Flow Insights](FLOW-INSIGHTS.md#the-flow-insights-dashboard)). **PostgreSQL** and **Valkey** chart the databases on the Databases page from their recorded history, the wmi_postgres_* and wmi_valkey_* metrics ([Databases](DATABASES.md#starter-dashboards)). **CrowdSec** charts decisions and alerts from CrowdSec reads ([CrowdSec](CROWDSEC.md)). **Host Health** charts disks, temperatures, CPU speed and network errors of your servers ([Host health](HOST-HEALTH.md)). **Blank** starts empty. **New Dashboard** offers the same templates later.
 - The strip above a dashboard lists your dashboards. Each one has its own link, `#dashboard/<name>`.
-- **Manage Dashboards** (**Manage** above a dashboard) has two tabs:
+- **Manage Dashboards** (**Manage** above a dashboard) has these tabs:
   - **Dashboards** lists dashboards and **folders**. **New Dashboard**, **New Folder** and **Import** (a [Grafana dashboard](#grafana-dashboards)) are at the top. Each dashboard's menu has Open, Make default, Rename, Move to folder…, Duplicate, Move up and Move down, and Delete. A folder's menu has Rename or Move Folder, Permissions, New Folder Inside and Delete Folder.
   - **Library Panels** lists panels kept once and used on many dashboards. Editing a library panel changes it everywhere.
-- **After You Sign In** chooses whether WeManageIt opens on Overview, on your default dashboard or on the [Start page](START-PAGE.md). Until you choose, it opens on Overview, or on the Start page when an administrator set that.
+  - **Playlists** ([Kiosk mode and playlists](#kiosk-mode-and-playlists)).
+  - **Default for Everyone**, for administrators, chooses people's [home page](#your-home-page).
+- **After You Sign In** chooses whether WeManageIt opens on Overview, on your default dashboard or on the [Start page](START-PAGE.md). Until you choose, it opens the home page an administrator chose for you, else Overview, or the Start page when an administrator set that.
 - A dashboard outside a folder is private: only you (and administrators) see it. A dashboard in a folder is also seen, edited or administered by the people and groups the folder's **Permissions** name (View, Edit or Admin). Library panels in a folder follow its permissions too.
 - Each person can keep up to 100 dashboards, with up to 150 widgets each (300 on a 24-column dashboard).
+
+## Your home page
+
+**Customize** on Overview makes a home page of your own: a dashboard named **My Home** that only you see. Choose what it starts from (what Overview shows now, the default your administrator chose, or blank) and whether it opens after you sign in. It then opens ready to edit. Overview itself does not change and stays in the menu. When you already have a home page, **Customize** opens it for editing.
+
+A dashboard's **⋯** menu has:
+
+- **Open After I Sign In**, or **Open on Overview Instead** when it already does.
+- **Reset to the Default…** on your own home page: its widgets and layout become those of the default home page, or what Overview shows when there is none. The version before stays in **Settings**, **Versions**.
+
+### Default for Everyone
+
+Administrators choose the home page people have until they make their own, in **Manage Dashboards**, **Default for Everyone**:
+
+- **For Everyone** is one dashboard for all people. Without one, people start on Overview or the Start page.
+- **For Groups** gives the members of a group another one. Someone in several groups gets the first in the list.
+- **People may make a home page of their own** is on by default. When it is off, everyone but administrators always starts on the chosen page, and **Customize** is hidden. Home pages people made earlier stay as dashboards.
+
+A dashboard chosen here can be viewed by the people it is chosen for, whatever folder it is in. Its widgets still show each person only the data they may read. Widgets that need a higher role are left out of the copy **Customize** makes.
 
 ## Editing
 
@@ -33,7 +54,7 @@ If the dashboard was saved in another window while you were editing, saving fail
 
 ## Widgets
 
-A standalone app offers only the widgets whose data it runs: WeObserveIt has no Monitor list, Verdict, My approvals, Delivery metrics or Servers widget. A dashboard brought from the full WeManageIt keeps them, marked as not included ([Editions](EDITIONS.md)).
+A standalone app offers only the widgets whose data it runs: WeObserveIt has no Monitor list, Verdict, My approvals, Delivery metrics, Servers, AI Usage and Spending, Costs, Open Incidents, My Work, Flow Runs, Backups or Estate Health widget. A dashboard brought from the full WeManageIt keeps them, marked as not included ([Editions](EDITIONS.md)).
 
 | Widget | Shows |
 |---|---|
@@ -50,6 +71,14 @@ A standalone app offers only the widgets whose data it runs: WeObserveIt has no 
 | Readiness | Services with their [readiness](READINESS.md) score, level and heaviest gap, the least ready first, with what a score counts and when it was evaluated. Choose a tier, or only services below a rule. |
 | Error budgets | [Service Level Objectives](OBSERVABILITY.md#slos) with their target, result and the error budget left, those nearest to running out first. Choose a service or states to show. |
 | Monitor list | Uptime monitors with their state, recent checks, 24-hour uptime and response time. |
+| AI Usage and Spending | What your own AI use cost this month, against your limit, and the models it went to. |
+| Costs | For administrators: this month's spend, the forecast, last month, budgets and the Servers that cost most ([Costs](COST.md)). |
+| Open Incidents | Open incidents, newest first, and who is on call now ([Incidents](INCIDENTS.md)). |
+| My Work | Open issues assigned to you, with their status and due date ([Work](WORK.md)). |
+| Flow Runs | For administrators: the newest Flow runs, or only the failed ones ([Flows](FLOWS.md)). |
+| Upcoming Schedules | For administrators: what runs next, over the hours you choose ([Schedules](SCHEDULES.md)). |
+| Backups | For administrators: backup policies with their last and next run, failed ones first ([Backup policies](BACKUP-POLICIES.md)). |
+| Estate Health | Your environments: whether each answers and how many workloads run, unreachable ones first. |
 | Clock | The time and date, optionally in up to six other time zones. |
 | Text | Markdown you write in the widget's settings. |
 | Notes | Markdown notes you edit in place with **Edit Notes**, without entering edit mode. |

@@ -501,6 +501,9 @@ var ErrNotTenantScoped = errors.New("This query cannot be limited to your tenant
 
 // ownStoreOnly refuses while an external metrics or logs backend answers
 // queries: it cannot be shown to filter by the owner label.
+// OwnStore reports whether Core's own store keeps logs and metrics.
+func (e *Engine) OwnStore() bool { return e.Store != nil && e.ownStoreOnly() == nil }
+
 func (e *Engine) ownStoreOnly() error {
 	if mb, lb, _ := e.backends(); mb != nil || lb != nil {
 		return ErrNotTenantScoped

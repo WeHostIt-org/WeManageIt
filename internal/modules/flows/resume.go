@@ -312,7 +312,7 @@ func (m *Module) resume(ctx context.Context, id string) error {
 	if err != nil {
 		return stop(err.Error())
 	}
-	if err = subFlowsAllowed(ctx, tx, ownRole(octx, u), p); err != nil {
+	if err = m.subFlowsAllowed(ctx, tx, ownRole(octx, u), p); err != nil {
 		return stop(err.Error())
 	}
 	p.RunID = id

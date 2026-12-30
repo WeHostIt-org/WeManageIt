@@ -16,11 +16,13 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/imageref"
 	"wemanageit/internal/modules/containers"
 	"wemanageit/internal/modules/environments"
@@ -72,7 +74,14 @@ type Module struct {
 	Bypassed func(ctx context.Context) bool
 	// Audit writes what a check decided to the audit log.
 	Audit func(ctx context.Context, e platform.AuditEntry) error
-	hand  handedIn
+	// Environment reads a Server, and Tell gives its agent the rules for
+	// what starts there; nil sends nothing.
+	Environment func(ctx context.Context, id string) (environments.Environment, error)
+	Tell        func(ctx context.Context, id string, rules agentprotocol.ImageRules) error
+	hand        handedIn
+	// asking has one entry for each agent, so that its questions wait for
+	// one another.
+	asking sync.Map
 }
 
 func (m *Module) now() time.Time {
@@ -132,7 +141,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM module_migrations WHERE module='supplychain'`).Scan(&applied); err != nil {
 		return nil, err
 	}
-	for i, step := range []string{schema, schemaV2} {
+	for i, step := range []string{schema, schemaV2, schemaV3} {
 		if i < applied {
 			continue
 		}
@@ -164,6 +173,9 @@ type Settings struct {
 	// OtherImages is what happens to an image no rule covers: allow, warn or
 	// block. Each is recorded under Decisions.
 	OtherImages string `json:"otherImages"`
+	// Starts is what agents do about containers that start outside a
+	// deployment from images the rules do not accept: allow, warn or stop.
+	Starts string `json:"starts"`
 	// SBOMLimitMiB is the largest component list taken in, and SBOMPerHour
 	// how many one person or API key's owner may hand in.
 	SBOMLimitMiB int `json:"sbomLimitMib"`
@@ -173,8 +185,8 @@ type Settings struct {
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT public_hosts,recheck_hours,allow_licences,deny_licences,releases,other_images,sbom_limit_mib,sbom_per_hour,version FROM supply_settings`).
-		Scan(&s.PublicHosts, &s.RecheckHours, &s.AllowLicences, &s.DenyLicences, &s.Releases, &s.OtherImages, &s.SBOMLimitMiB, &s.SBOMPerHour, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT public_hosts,recheck_hours,allow_licences,deny_licences,releases,other_images,sbom_limit_mib,sbom_per_hour,starts,version FROM supply_settings`).
+		Scan(&s.PublicHosts, &s.RecheckHours, &s.AllowLicences, &s.DenyLicences, &s.Releases, &s.OtherImages, &s.SBOMLimitMiB, &s.SBOMPerHour, &s.Starts, &s.Version)
 	return s, err
 }
 
@@ -214,6 +226,12 @@ func (s *Settings) validate() error {
 	}
 	if s.OtherImages != "allow" && s.OtherImages != "warn" && s.OtherImages != "block" {
 		return errors.New("Allow, warn about or block images without a rule")
+	}
+	if s.Starts == "" {
+		s.Starts = agentprotocol.ImageStartsAllow
+	}
+	if s.Starts != agentprotocol.ImageStartsAllow && s.Starts != agentprotocol.ImageStartsWarn && s.Starts != agentprotocol.ImageStartsStop {
+		return errors.New("Allow, warn about or stop containers that start outside a deployment")
 	}
 	if s.SBOMLimitMiB < 1 || s.SBOMLimitMiB > 64 || s.SBOMPerHour < 1 || s.SBOMPerHour > 10000 {
 		return errors.New("Take component lists of 1 to 64 MiB, and 1 to 10000 an hour")

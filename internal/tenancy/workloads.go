@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -184,6 +185,8 @@ func work(w http.ResponseWriter, err error) {
 		platform.Error(w, 400, err.Error())
 	case errors.As(err, &ce):
 		platform.JSON(w, 409, map[string]any{"error": ce.Message, "quota": platform.QuotaHit{Kind: ce.Kind, Limit: ce.Limit, Message: ce.Message}})
+	case errors.Is(err, errPullsBusy), errors.Is(err, errPullsMany):
+		platform.Error(w, 409, err.Error())
 	case policyRefused(err):
 		// The agent's own refusals arrive as text.
 		platform.Error(w, 400, err.Error())
@@ -352,11 +355,15 @@ func (m *Module) OwnStacks(w http.ResponseWriter, r *http.Request) {
 	}
 	defer rows.Close()
 	out := []TenantStack{}
+	only, limited := tenant.Servers(r.Context())
 	for rows.Next() {
 		s, err := m.scanStack(rows, a.Tenant, false)
 		if err != nil {
 			platform.Error(w, 500, "Could not load your Stacks")
 			return
+		}
+		if limited && !slices.Contains(only, s.ServerID) {
+			continue
 		}
 		out = append(out, s)
 	}
@@ -375,6 +382,9 @@ func (m *Module) ownStack(ctx context.Context, t tenant.ID, id string) (TenantSt
 	s, err := m.scanStack(m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT `+stackColumns+stackFrom+stackWhere+` AND s.id::text=$3`, int64(t), workload.Prefix(int64(t)), id), t, true)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, errStackNotFound
+	}
+	if only, limited := tenant.Servers(ctx); err == nil && limited && !slices.Contains(only, s.ServerID) {
+		return TenantStack{}, errStackNotFound
 	}
 	return s, err
 }
@@ -474,6 +484,10 @@ func (m *Module) createStack(w http.ResponseWriter, r *http.Request, a Access, i
 		return
 	}
 	defer release()
+	if err := m.ensureImages(ctx, platform.CurrentUser(r).Username, a.Tenant, in.ServerID, stackImages(ready.definition), false); err != nil {
+		work(w, ready.hidden(err))
+		return
+	}
 	seal := func(s string) string { return s }
 	if m.Seal != nil {
 		seal = m.Seal
@@ -558,6 +572,10 @@ func (m *Module) UpdateStack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	if err := m.ensureImages(ctx, platform.CurrentUser(r).Username, a.Tenant, s.ServerID, stackImages(ready.definition), false); err != nil {
+		work(w, ready.hidden(err))
+		return
+	}
 	seal := func(s string) string { return s }
 	if m.Seal != nil {
 		seal = m.Seal
@@ -587,9 +605,12 @@ func (m *Module) StackAction(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	action := r.PathValue("action")
+	action, refresh := r.PathValue("action"), false
 	switch action {
 	case "deploy", "start", "stop", "restart":
+	case "update":
+		// Deploy, once the images its tags name now are there.
+		action, refresh = "deploy", true
 	default:
 		platform.Error(w, 404, "Not found")
 		return
@@ -623,6 +644,10 @@ func (m *Module) StackAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		defer release()
+		if err := m.ensureImages(ctx, platform.CurrentUser(r).Username, a.Tenant, s.ServerID, stackImages(ready.definition), refresh); err != nil {
+			work(w, ready.hidden(err))
+			return
+		}
 		res.Output, err = m.deployReady(ctx, a.Tenant, s.ServerID, s.Name, ready)
 		m.audit(r, a.Tenant, "tenancy.stack.deploy", "server/"+s.ServerID+"/stack/"+s.Name, err, map[string]any{"server": s.ServerID, "name": s.Name})
 		if err != nil {
@@ -1005,6 +1030,10 @@ func (m *Module) CreateContainer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer release()
+	if err := m.ensureImages(ctx, platform.CurrentUser(r).Username, a.Tenant, server, []string{imageOf(raw)}, false); err != nil {
+		work(w, err)
+		return
+	}
 	// The simple form's network and volumes are made for the tenant when
 	// missing (named and labelled by Core, checked by the policy).
 	if network != "" {

@@ -38,6 +38,12 @@ export function Versions({ updates }: { updates: Update[] }) {
   );
 }
 
+const ruleLabels = {
+  block: "Refused",
+  approve: "Needs Approval",
+  warn: "Warning",
+};
+
 // ProposalDialog is everything a reviewer needs to decide on one update.
 export default function ProposalDialog({
   proposal: p,
@@ -175,6 +181,33 @@ export default function ProposalDialog({
             </tbody>
           </table>
         </TableWrap>
+        {e.findings.some((f) => f.notes) && (
+          <>
+            <h3>Release Notes</h3>
+            {e.findings.map(
+              (f) =>
+                f.notes && (
+                  <details key={f.from + f.to}>
+                    <summary>
+                      <span className="mono">{splitRef(f.to).name}</span>{" "}
+                      {f.notes.version}
+                    </summary>
+                    <pre className="update-notes">{f.notes.text}</pre>
+                    {f.notes.url.startsWith("https://") && (
+                      <a
+                        href={f.notes.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        {f.notes.cut ? "Read the Rest" : "Open the Release"}
+                        <span className="sr-only"> (opens in a new tab)</span>
+                      </a>
+                    )}
+                  </details>
+                ),
+            )}
+          </>
+        )}
         <h3>Effect</h3>
         <dl className="facts">
           <div>
@@ -194,10 +227,42 @@ export default function ProposalDialog({
                           </Badge>
                         </>
                       )}
+                      {a.owner && <small>Owned by {a.owner}</small>}
+                      {a.readiness?.map((r) => (
+                        <small key={r.service}>
+                          Readiness of {r.service}:{" "}
+                          {r.level || "below the lowest level"} ({r.score}%)
+                        </small>
+                      ))}
                     </div>
                   ))}
             </dd>
           </div>
+          {e.affected.some((a) => a.rules?.length) && (
+            <div>
+              <dt>Deploy policies</dt>
+              <dd>
+                {e.affected.flatMap((a) =>
+                  (a.rules ?? []).map((r) => (
+                    <div key={a.id + r.message}>
+                      <Badge
+                        tone={
+                          r.mode === "block"
+                            ? "bad"
+                            : r.mode === "approve"
+                              ? "warn"
+                              : "neutral"
+                        }
+                      >
+                        {ruleLabels[r.mode]}
+                      </Badge>{" "}
+                      {a.name}: {r.message}
+                    </div>
+                  )),
+                )}
+              </dd>
+            </div>
+          )}
           <div>
             <dt>Watched by</dt>
             <dd>

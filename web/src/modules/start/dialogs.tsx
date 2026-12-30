@@ -18,7 +18,15 @@ import {
   type WidgetKind,
 } from "./types";
 
-const readKinds: WidgetKind[] = ["services", "alerts", "changes", "backups"];
+const readKinds: WidgetKind[] = [
+  "services",
+  "alerts",
+  "gauges",
+  "changes",
+  "calendar",
+  "backups",
+  "news",
+];
 
 /** widgetsOf is the chosen widgets, the announcement first. */
 export function widgetsOf(

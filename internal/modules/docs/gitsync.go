@@ -259,7 +259,7 @@ func (m *Module) putGitSync(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Git sync")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.git.update", wd.space.ID, "success")
+	m.audit(r, "docs.git.update", wd.space.ID)
 	g, err := m.gitSyncRow(ctx, m.DB, wd.space.ID)
 	if err != nil {
 		fail(w, err, "Git sync")
@@ -315,7 +315,7 @@ func (m *Module) syncNow(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !dry {
-		platform.Audit(m.DB, r, "docs.git.sync", wd.space.ID, "success")
+		m.audit(r, "docs.git.sync", wd.space.ID)
 	}
 	platform.JSON(w, 200, report)
 }

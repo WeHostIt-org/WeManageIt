@@ -309,7 +309,8 @@ func TestTenancyRouteIsolation(t *testing.T) {
 		t.Error("no Cloud routes in the API catalog")
 	}
 	// A plugin's live console reaches a plugin's servers with the platform's
-	// connection: its ticket and socket routes stay closed inside tenants.
+	// connection: its ticket and socket routes stay closed inside tenants,
+	// which have their own (TestTenantConsoles).
 	for _, key := range []string{
 		"POST /api/plugins/{id}/consoles/{console}/tickets",
 		"GET /api/plugins/{id}/consoles/{console}/socket/{ticket}",

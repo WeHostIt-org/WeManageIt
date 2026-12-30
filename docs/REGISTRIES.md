@@ -47,6 +47,16 @@ The registry is chosen by the image's host. `nginx` and `team/app` are Docker Hu
   GitHub, GitLab.com and Quay do not list repositories, so enter a repository name to see its tags.
 - **Pull** on a tag queues an image pull on the environment you choose, which you can follow in Executions.
 
+## Vulnerability scans
+
+A registry that scans the images it holds shows what it found beside each tag: the worst counts, **Nothing Found** or
+**Not Scanned Yet**. **Show Findings** lists up to 200, worst first, with the affected packages and the version that fixes
+each. WeManageIt only reads the registry's own scanner; it scans nothing here.
+
+The **Registry** add-on in the Marketplace runs such a registry (zot). It is saved under Registries by itself, and its
+settings hold the clean-up rules and the scans. Other registries that offer zot's search endpoint work too. The hosted
+registries have none, so they show no scans.
+
 ## API
 
 See the [OpenAPI contract](openapi.json):
@@ -55,7 +65,8 @@ See the [OpenAPI contract](openapi.json):
 - `GET/PUT /api/registries/settings` (versioned): the sign-in hosts;
 - `POST /api/registries/{id}/test`;
 - `GET /api/registries/{id}/repositories`;
-- `GET /api/registries/{id}/tags?repository=team/app`.
+- `GET /api/registries/{id}/tags?repository=team/app`;
+- `GET /api/registries/{id}/scans?repository=team/app` and `GET /api/registries/{id}/findings?repository=team/app&tag=1.0`.
 
 Pull with `POST /api/environments/{id}/images/pull`. [Image builds](BUILDS.md) push with the same credentials when **Push** is on.
 

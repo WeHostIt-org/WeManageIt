@@ -103,6 +103,11 @@ func LabelValues(definition, label string) ([]string, error) {
 // Join attaches one service to an existing network of the server, beside
 // the app's own.
 func Join(rendered, service, network string) (string, error) {
+	return join(rendered, service, "wmi-proxy", network)
+}
+
+// join adds a network of the server to a Compose file as key.
+func join(rendered, service, key, network string) (string, error) {
 	if !volumePattern.MatchString(network) {
 		return "", fmt.Errorf("%q is not a network name", clip(network))
 	}
@@ -114,11 +119,11 @@ func Join(rendered, service, network string) (string, error) {
 		switch {
 		case at == nil || empty(at):
 			remove(n, "networks")
-			n.Content = append(n.Content, scalar("networks"), &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{scalar("default"), scalar("wmi-proxy")}})
+			n.Content = append(n.Content, scalar("networks"), &yaml.Node{Kind: yaml.SequenceNode, Content: []*yaml.Node{scalar("default"), scalar(key)}})
 		case at.Kind == yaml.SequenceNode:
-			at.Content = append(at.Content, scalar("wmi-proxy"))
+			at.Content = append(at.Content, scalar(key))
 		default:
-			at.Content = append(at.Content, scalar("wmi-proxy"), &yaml.Node{Kind: yaml.MappingNode})
+			at.Content = append(at.Content, scalar(key), &yaml.Node{Kind: yaml.MappingNode})
 		}
 	})
 	if err != nil {
@@ -135,8 +140,8 @@ func Join(rendered, service, network string) (string, error) {
 		remove(root, "networks")
 		root.Content = append(root.Content, scalar("networks"), nets)
 	}
-	remove(nets, "wmi-proxy")
-	nets.Content = append(nets.Content, scalar("wmi-proxy"), &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("external"), {Kind: yaml.ScalarNode, Value: "true"}, scalar("name"), quoted(network)}})
+	remove(nets, key)
+	nets.Content = append(nets.Content, scalar(key), &yaml.Node{Kind: yaml.MappingNode, Content: []*yaml.Node{scalar("external"), {Kind: yaml.ScalarNode, Value: "true"}, scalar("name"), quoted(network)}})
 	return encode(&doc)
 }
 

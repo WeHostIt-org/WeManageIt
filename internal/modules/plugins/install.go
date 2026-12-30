@@ -362,7 +362,7 @@ func (m *Module) runInstall(ctx context.Context, raw json.RawMessage, out io.Wri
 		// Another source's plugin is another plugin: nothing the old one
 		// kept carries over.
 		for _, table := range []string{"plugin_store", "plugin_secrets", "plugin_connections", "plugin_event_sources", "plugin_events", "plugin_schedule_runs", "plugin_hook_keys", "plugin_environments",
-			"plugin_workspaces", "plugin_scopes", "plugin_sessions", "plugin_connection_links", "plugin_approval_requests", "plugin_reads"} {
+			"plugin_tenants", "plugin_tenant_connections", "plugin_tenant_store", "plugin_tenant_secrets", "plugin_workspaces", "plugin_scopes", "plugin_sessions", "plugin_connection_links", "plugin_approval_requests", "plugin_reads"} {
 			if _, err = tx.Exec(ctx, `DELETE FROM `+table+` WHERE plugin=$1`, p.ID); err != nil {
 				return err
 			}

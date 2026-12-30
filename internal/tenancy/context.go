@@ -22,6 +22,20 @@ type Me struct {
 	// Domain is set on a tenant's verified domain (TN6): the request acts
 	// in that tenant only, and Tenants lists only it.
 	Domain bool `json:"domain"`
+	// SignIn is the current tenant's own identity provider, for its members:
+	// null without one.
+	SignIn *MySignIn `json:"signIn"`
+}
+
+// MySignIn is how the person stands to their tenant's identity provider.
+type MySignIn struct {
+	Name string `json:"name"`
+	// Connected is set once their account signs in with it.
+	Connected bool `json:"connected"`
+	// CanConnect is false for someone who is in other tenants too.
+	CanConnect bool `json:"canConnect"`
+	// Required is set when the tenant lets only it in.
+	Required bool `json:"required"`
 }
 
 func (m *Module) GetMe(w http.ResponseWriter, r *http.Request) {
@@ -48,6 +62,12 @@ func (m *Module) GetMe(w http.ResponseWriter, r *http.Request) {
 	out := Me{Domain: st.pinned.Valid(), Staff: st.staff, Tenants: []Access{}, Choosing: Choosing(r.Context())}
 	if a, ok := AccessOf(r.Context()); ok && !out.Choosing {
 		out.Current = &a
+		if a.Tenant != tenant.Platform && a.Support == nil {
+			if out.SignIn, err = m.mySignIn(tenant.AsPlatform(r.Context()), a, u.ID); err != nil {
+				platform.Error(w, 503, "Could not load your tenants")
+				return
+			}
+		}
 	}
 	if st.staff {
 		out.Tenants = append(out.Tenants, platformAccess())

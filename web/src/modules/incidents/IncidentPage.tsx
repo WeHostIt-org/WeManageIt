@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type FormEvent,
+} from "react";
 import { setPageExtra } from "../ai/assistant/store";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
 import {
@@ -20,6 +26,7 @@ import {
   Tabs,
 } from "../../components/workspace";
 import { api, message } from "../../lib/api";
+import { InTenant } from "../../lib/in-tenant";
 import { useLive } from "../../lib/live";
 import WhatChanged from "../changes/WhatChanged";
 import { incidentObjects } from "../changes/timeline";
@@ -106,6 +113,7 @@ export default function IncidentPage({
 }) {
   const [i, setI] = useState<Incident | null>(null);
   const [error, setError] = useState("");
+  const tenant = useContext(InTenant);
   const load = useCallback(() => {
     api<Incident>("/incidents/" + number)
       .then((x) => {
@@ -160,7 +168,8 @@ export default function IncidentPage({
       label: "Pages",
       badge: i.pages?.failed ? String(i.pages.failed) : undefined,
     },
-    { id: "proposals", label: "Proposals" },
+    // The assistant's proposals and what they act on are the platform's.
+    ...(tenant ? [] : [{ id: "proposals", label: "Proposals" }]),
   ];
   return (
     <div className="workspace-page inc-page">
@@ -179,19 +188,25 @@ export default function IncidentPage({
         }
         actions={
           <div className="inc-actions">
-            <AIHelperButton
-              helper={
-                i.state === "resolved" ? "incident_review" : "incident_summary"
-              }
-              node="incidents/incidents"
-              item={{ kind: "incident", id: number, name: "INC-" + number }}
-            />
-            <AIHelperButton
-              helper="docs_suggest"
-              node="incidents/incidents"
-              item={{ kind: "incident", id: number, name: "INC-" + number }}
-            />
-            {i.state !== "resolved" && (
+            {!tenant && (
+              <>
+                <AIHelperButton
+                  helper={
+                    i.state === "resolved"
+                      ? "incident_review"
+                      : "incident_summary"
+                  }
+                  node="incidents/incidents"
+                  item={{ kind: "incident", id: number, name: "INC-" + number }}
+                />
+                <AIHelperButton
+                  helper="docs_suggest"
+                  node="incidents/incidents"
+                  item={{ kind: "incident", id: number, name: "INC-" + number }}
+                />
+              </>
+            )}
+            {!tenant && i.state !== "resolved" && (
               <AIHelperButton
                 helper="incident_status_update"
                 node="incidents/incidents"
@@ -256,6 +271,7 @@ export default function IncidentPage({
 }
 
 function Overview({ i }: { i: Incident }) {
+  const tenant = useContext(InTenant);
   return (
     <>
       <MetricStrip
@@ -284,17 +300,24 @@ function Overview({ i }: { i: Incident }) {
           <p className="inc-pre">{i.summary}</p>
         </Panel>
       )}
-      <Panel title="Affected" flush>
-        <ul className="inc-list">
-          {i.resources.length === 0 && <li>Nothing named yet</li>}
-          {i.resources.map((r) => (
-            <li key={r.kind + r.id}>
-              <span className="kind-tag">{r.kind}</span> {r.name || r.id}
-            </li>
-          ))}
-        </ul>
-      </Panel>
-      <WhatChanged objects={incidentObjects(i.resources)} at={i.triggeredAt} />
+      {!tenant && (
+        <>
+          <Panel title="Affected" flush>
+            <ul className="inc-list">
+              {i.resources.length === 0 && <li>Nothing named yet</li>}
+              {i.resources.map((r) => (
+                <li key={r.kind + r.id}>
+                  <span className="kind-tag">{r.kind}</span> {r.name || r.id}
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <WhatChanged
+            objects={incidentObjects(i.resources)}
+            at={i.triggeredAt}
+          />
+        </>
+      )}
       {i.notify && (
         <Panel title="From Notifications" flush>
           <ul className="inc-list">
@@ -340,7 +363,7 @@ function Overview({ i }: { i: Incident }) {
           ))}
         </ul>
       </Panel>
-      <RunbooksPanel query={"incident=" + i.id} incident={i.id} />
+      {!tenant && <RunbooksPanel query={"incident=" + i.id} incident={i.id} />}
       {i.runbooks && i.runbooks.length > 0 && (
         <Panel title="Runbook Links" flush>
           <ul className="inc-list">

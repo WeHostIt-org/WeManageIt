@@ -1,0 +1,142 @@
+/* The Component Catalog (ComponentCatalog.tsx). */
+.cc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  margin-bottom: var(--space-20);
+}
+.cc-filters input {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+.cc-filters select {
+  flex: 0 1 13rem;
+  width: auto;
+}
+.cc-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(20rem, 100%), 1fr));
+  gap: var(--space-16);
+  margin: 0 0 var(--space-20);
+  padding: 0;
+  list-style: none;
+}
+.cc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  min-width: 0;
+}
+.panel.cc-card h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+.cc-card h3 svg {
+  flex: none;
+  color: var(--cyan);
+}
+.cc-name {
+  min-width: 0;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--foreground);
+  font: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.cc-name:hover {
+  color: var(--cyan);
+}
+.panel.cc-card p {
+  margin: 0;
+  color: var(--secondary);
+}
+.cc-foot {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-top: auto;
+  min-height: 2.5rem;
+}
+.cc-foot small {
+  color: var(--secondary);
+}
+.cc-done {
+  margin: 0 0 var(--space-16);
+}
+.cc-about,
+.cc-heading {
+  margin: 0;
+}
+.cc-heading {
+  font-size: var(--text-body);
+}
+.cc-list {
+  margin: var(--space-6) 0 0;
+  padding-left: 1.25rem;
+}
+.cc-row,
+.cc-files .field {
+  margin: 0;
+}
+.cc-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+}
+.cc-files {
+  display: grid;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.cc-actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.cc-space {
+  flex: 1;
+}
+.cc-url {
+  overflow-wrap: anywhere;
+}
+.cc-review {
+  display: grid;
+  gap: var(--space-20);
+  align-items: start;
+}
+.cc-panel {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.cc-panel h2,
+.cc-panel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.cc-panel .field {
+  margin: 0;
+}
+@media (min-width: 1200px) {
+  .cc-review.open {
+    grid-template-columns: minmax(0, 3fr) minmax(24rem, 2fr);
+  }
+}
+.cc-form {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+}
+.cc-form > * {
+  min-width: 0;
+}
+.cc-form .field {
+  margin: 0;
+}

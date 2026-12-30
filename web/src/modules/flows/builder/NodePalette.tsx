@@ -1,5 +1,5 @@
 import { forwardRef, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Search } from "lucide-react";
 import {
   groupLabels,
   groupOrder,
@@ -7,6 +7,7 @@ import {
   type NodeSpec,
   type PaletteEntry,
 } from "./graph";
+import { loadFolded, saveFolded, toggled } from "./folded";
 import { NodeIcon } from "./icons";
 import { HelpTip } from "../../../components/HelpTip";
 
@@ -18,6 +19,8 @@ export const DRAG_OPERATION = "application/x-wmi-node-operation";
 // drag onto the canvas, or a click (Enter on the search) adds one. Plugin
 // nodes sit under their plugin's name; a search also lists each of their
 // operations on its own, which adds the node with that operation chosen.
+// Categories fold, and stay as the person left them; a search opens them
+// all.
 const NodePalette = forwardRef<
   HTMLInputElement,
   {
@@ -29,6 +32,12 @@ const NodePalette = forwardRef<
   }
 >(function NodePalette({ specs, onPick, heading, onClose }, ref) {
   const [query, setQuery] = useState("");
+  const [folded, setFolded] = useState(loadFolded);
+  const fold = (group: string) => {
+    const next = toggled(folded, group);
+    setFolded(next);
+    saveFolded(next);
+  };
   const groups = useMemo(() => {
     const hits = paletteEntries(specs, query);
     const sub = (e: PaletteEntry) =>
@@ -82,8 +91,24 @@ const NodePalette = forwardRef<
         )}
         {groups.map(([group, list]) => (
           <section key={group} aria-label={groupLabels[group] ?? group}>
-            <h4>{groupLabels[group] ?? group}</h4>
-            <ul>
+            <h4>
+              <button
+                type="button"
+                className="bn-palette-fold"
+                aria-expanded={!!query || !folded.has(group)}
+                disabled={!!query}
+                onClick={() => fold(group)}
+              >
+                {!query && folded.has(group) ? (
+                  <ChevronRight size={14} aria-hidden="true" />
+                ) : (
+                  <ChevronDown size={14} aria-hidden="true" />
+                )}
+                {groupLabels[group] ?? group}
+                <span className="bn-palette-count">{list.length}</span>
+              </button>
+            </h4>
+            <ul hidden={!query && folded.has(group)}>
               {list.map((e, i) => {
                 const s = e.spec;
                 const heading =

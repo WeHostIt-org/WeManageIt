@@ -266,10 +266,14 @@ func (m *Module) methodsFor(ctx context.Context, q rowsQuerier, userID, urgency 
 // already has a message of this incident waiting gets no second one.
 func (m *Module) pagePerson(ctx context.Context, tx pgx.Tx, id, userID, event string, step, round int, channels []string) (time.Time, error) {
 	var urgency string
-	var hold bool
-	if err := tx.QueryRow(ctx, `SELECT i.urgency,s.hold_low_urgency FROM incidents i,incident_settings s WHERE i.id::text=$1 AND s.id=1`, id).Scan(&urgency, &hold); err != nil {
+	if err := tx.QueryRow(ctx, `SELECT urgency FROM incidents WHERE id::text=$1`, id).Scan(&urgency); err != nil {
 		return time.Time{}, err
 	}
+	set, err := m.settings(ctx, tx)
+	if err != nil {
+		return time.Time{}, err
+	}
+	hold := set.HoldLowUrgency
 	list, err := m.methodsFor(ctx, tx, userID, urgency, channels)
 	if err != nil {
 		return time.Time{}, err

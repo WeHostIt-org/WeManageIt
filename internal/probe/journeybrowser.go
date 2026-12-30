@@ -121,7 +121,7 @@ func checkBrowserJourney(ctx context.Context, s *Spec, env *Env) Result {
 	}
 	defer p.dispose(ctx)
 	r := run.steps(ctx, s, p.do, p.detail)
-	if !r.Up && s.Journey.Screenshot && ctx.Err() == nil {
+	if (!r.Up || s.Journey.ScreenshotAlways) && s.Journey.Screenshot && ctx.Err() == nil {
 		r.Screenshot = p.picture(ctx)
 	}
 	return r

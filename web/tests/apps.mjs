@@ -92,6 +92,7 @@ try {
   await page.getByRole("button", { name: "New app" }).first().click();
   const dialog = page.locator("dialog", { hasText: "New app" });
   await dialog.getByLabel("App name").fill("Orders board");
+  await dialog.getByLabel("Built With", { exact: true }).selectOption("react");
   await dialog.getByRole("button", { name: "Create app" }).first().click();
   const files = page.getByRole("navigation", { name: "Files" });
   await expect(
@@ -115,7 +116,9 @@ try {
   await page.keyboard.insertText("// Edited in the browser.\n");
   await expect(page.getByLabel("App status")).toContainText("unsaved changes");
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("App saved.");
+  await expect(
+    page.getByRole("status").filter({ hasText: "App saved." }),
+  ).toBeVisible();
   await shot(page, "editor");
 
   // Backends and their inputs.
@@ -136,7 +139,9 @@ try {
   ).toBeVisible({ timeout: 30000 });
   await preview.getByRole("button", { name: "Close dialog" }).click();
   await page.getByRole("button", { name: "Deploy", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("Deployed version", {
+  await expect(
+    page.getByRole("status").filter({ hasText: "Deployed version" }),
+  ).toBeVisible({
     timeout: 180000,
   });
   await page.getByRole("tab", { name: "Builds" }).click();
@@ -156,7 +161,7 @@ try {
     .fill("app-member-password-2026");
   await member.getByRole("button", { name: "Sign In", exact: true }).click();
   await member
-    .getByRole("heading", { name: "Operations Overview", exact: true })
+    .getByRole("navigation", { name: "Main navigation", exact: true })
     .waitFor();
   const [invite] = await call(member, "/api/invitations", null, "GET");
   await call(member, `/api/invitations/${invite.id}/accept`);

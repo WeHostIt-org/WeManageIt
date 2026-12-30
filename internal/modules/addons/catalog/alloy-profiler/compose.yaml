@@ -21,7 +21,8 @@ services:
     privileged: true
     pid: host
     network_mode: host
-    read_only: true
+    # Not read_only: Compose copies its configuration into the container's
+    # own files, which it refuses for a read-only one.
     security_opt:
       - no-new-privileges:true
     tmpfs:

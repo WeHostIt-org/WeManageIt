@@ -69,7 +69,8 @@ const app = await mockApp({
     canEdit: true,
   }),
   [P + "/notice-texts"]: { texts: {}, kinds: ["commented"] },
-  [P + "/desk"]: {
+  "/escalation-policies": [{ id: "e1", name: "Support On-Call" }],
+  [P + "/desk"]: ({ method, body }) => ({
     enabled: true,
     name: "Help Desk",
     intro: "",
@@ -81,9 +82,12 @@ const app = await mockApp({
     requestsPerMinute: 10,
     hideAgentNames: false,
     inCalendarFeed: false,
-  },
+    ...(method === "PUT" ? body : {}),
+  }),
   [P + "/desk-access"]: [],
-  [P + "/request-types"]: [],
+  [P + "/request-types"]: [
+    { id: "r1", name: "Outage", typeId: "t1", fields: [], archived: false },
+  ],
   [P + "/slas"]: [],
   [P + "/queues"]: [],
   [P + "/alert-intake"]: {
@@ -101,6 +105,10 @@ const app = await mockApp({
   [P + "/git-sources"]: [],
   [P + "/roles"]: [],
   [P + "/dev-rules"]: [],
+  [P + "/branch-repositories"]: {
+    repositories: [],
+    available: [{ id: "g1", name: "Shop", branch: "main" }],
+  },
   [P + "/chat"]: { alerterId: "", events: [] },
   [P + "/email-in"]: {
     enabled: false,
@@ -186,7 +194,7 @@ const projectMarks = {
     here,
     "This Workspace, in the projects each rule names, or in all",
   ],
-  integrations: [here, here, here, here, here],
+  integrations: [here, here, here, here, here, here],
 };
 const settings = "#work-project/OPS/settings/";
 const views = [
@@ -238,6 +246,33 @@ for (const width of [1440, 390]) {
   }
 }
 
+// A desk's own address, and what pages on-call.
+{
+  const page = await app.open(settings + "desk");
+  await page
+    .getByRole("textbox", { name: "Email Customers From" })
+    .fill("support@example.com");
+  assert.equal(await page.getByText("Page On-Call For").count(), 0);
+  await page
+    .getByRole("combobox", { name: "Escalation Policy" })
+    .selectOption("e1");
+  await page.getByLabel("New Requests: Outage").check();
+  await page.getByLabel("Requests That Miss an SLA").check();
+  await app.shoot(page, "desk-paging");
+  const [put] = await Promise.all([
+    page.waitForRequest(
+      (r) => r.method() === "PUT" && r.url().endsWith("/desk"),
+    ),
+    page.getByRole("button", { name: "Save Service Desk" }).click(),
+  ]);
+  const sent = put.postDataJSON();
+  assert.equal(sent.mailFrom, "support@example.com");
+  assert.equal(sent.escalationPolicy, "e1");
+  assert.deepEqual(sent.pageTypes, ["r1"]);
+  assert.equal(sent.pageOnBreach, true);
+  await page.context().close();
+}
+
 // The sections are the ones the pages list.
 for (const [name, hash, tested] of [
   ["Work Settings", "#Work%20settings", marks],
@@ -246,6 +281,19 @@ for (const [name, hash, tested] of [
   const page = await app.open(hash);
   const links = page.getByRole("navigation", { name }).getByRole("link");
   await links.first().waitFor();
+  if (name === "Project Settings") {
+    // The advanced sections come with the switch. A link to one lists it.
+    const list = page.getByRole("navigation", { name });
+    const security = list.getByRole("link", { name: "Security Levels" });
+    assert.equal(await security.count(), 0);
+    await list.getByRole("switch", { name: "Advanced" }).check();
+    await security.click();
+    await list.getByRole("switch", { name: "Advanced" }).uncheck();
+    assert.equal(await security.count(), 1);
+    assert.equal(await list.getByRole("link", { name: "Fields" }).count(), 0);
+    await list.getByRole("switch", { name: "Advanced" }).check();
+    await app.shoot(page, "project-advanced");
+  }
   assert.equal(
     await links.count(),
     Object.keys(tested).length,

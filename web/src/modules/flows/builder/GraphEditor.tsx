@@ -1,4 +1,12 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { InTenant } from "../../../lib/in-tenant";
 import {
   Copy,
   Keyboard,
@@ -14,6 +22,8 @@ import {
   Sparkles,
   Trash2,
   Undo2,
+  Maximize2,
+  Minimize2,
 } from "lucide-react";
 import { message } from "../../../lib/api";
 import { searchEverything } from "../../../lib/searchEverything";
@@ -60,6 +70,7 @@ import type { CollabStatus } from "../../../lib/collab";
 import type { FlowRoom, PeerView } from "./coedit";
 import { HelpTip } from "../../../components/HelpTip";
 import { workPane } from "../../../lib/workpane";
+import { useFullScreen } from "../../../lib/fullscreen";
 
 // Collab is the co-editing room of the open Flow and who is in it.
 export type Collab = {
@@ -153,6 +164,8 @@ export default function GraphEditor({
   // test, duplicate, import, export, save with a note.
   flowCommands?: Command[];
 }) {
+  const inTenant = useContext(InTenant);
+  const [fullScreen, toggleFullScreen] = useFullScreen();
   // Test Chat talks to the Flow's Chat node (TestChat.tsx).
   const [chatting, setChatting] = useState(false);
   const chatNode = graph.nodes.find((n) => n.type === CHAT_TYPE);
@@ -449,6 +462,13 @@ export default function GraphEditor({
         },
     );
     add({
+      id: "full-screen",
+      label: fullScreen ? "Exit Full Screen" : "Full Screen",
+      shortcut: "F",
+      icon: <Maximize2 size={15} />,
+      run: toggleFullScreen,
+    });
+    add({
       id: "help",
       label: "Keyboard Shortcuts",
       shortcut: "?",
@@ -483,7 +503,7 @@ export default function GraphEditor({
 
   return (
     <div
-      className="bn-editor"
+      className={"bn-editor" + (fullScreen ? " full-screen" : "")}
       onKeyDownCapture={(e) => {
         const mod = /Mac|iPhone|iPad/.test(navigator.platform)
           ? e.metaKey
@@ -551,19 +571,21 @@ export default function GraphEditor({
             >
               <Redo2 size={17} />
             </button>
-            <button
-              type="button"
-              className={"bn-ai-button" + (building ? " active" : "")}
-              aria-pressed={building}
-              onClick={() => {
-                if (building) return closeBuild();
-                setBuilding(true);
-                setChatting(false);
-                setSelection(noSelection);
-              }}
-            >
-              <Sparkles size={15} /> Build with AI
-            </button>
+            {!inTenant && (
+              <button
+                type="button"
+                className={"bn-ai-button" + (building ? " active" : "")}
+                aria-pressed={building}
+                onClick={() => {
+                  if (building) return closeBuild();
+                  setBuilding(true);
+                  setChatting(false);
+                  setSelection(noSelection);
+                }}
+              >
+                <Sparkles size={15} /> Build with AI
+              </button>
+            )}
           </>
         )}
         {chatNode && (flowId || !readOnly) && (
@@ -616,6 +638,24 @@ export default function GraphEditor({
             : ""}
         </span>
         {collab && <Presence collab={collab} />}
+        {fullScreen && (
+          <>
+            {!readOnly && (
+              <button
+                type="button"
+                className="primary"
+                disabled={!dirty}
+                title="Save (Ctrl S)"
+                onClick={onSave}
+              >
+                Save
+              </button>
+            )}
+            <button type="button" onClick={toggleFullScreen}>
+              <Minimize2 size={15} /> Exit Full Screen
+            </button>
+          </>
+        )}
       </div>
       <Stage
         drawer={drawer?.({
@@ -663,6 +703,8 @@ export default function GraphEditor({
               onPointer={onPointer}
               onPin={readOnly || proposal ? undefined : (id) => void pin(id)}
               request={request}
+              onFullScreen={toggleFullScreen}
+              fullScreen={fullScreen}
             />
           )}
           {view === "outline" && (

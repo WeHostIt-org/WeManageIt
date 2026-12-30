@@ -168,6 +168,9 @@ func runEnv(p payload, apiURL, token string) []string {
 // containerEnv is runEnv plus a workflow's variables, for containers.
 func containerEnv(p payload, apiURL, token string) []string {
 	env := runEnv(p, apiURL, token)
+	if a := p.Settings.Artifacts; a != nil {
+		env = append(env, "WMI_ARTIFACTS=/work/"+a.folder())
+	}
 	if p.Workflow != nil {
 		env = append(env, workflowEnv(p.Workflow, "/work")...)
 	}
@@ -218,7 +221,15 @@ func (m *Module) resources(ctx context.Context, p payload, args map[string]any) 
 	if p.Schema != nil {
 		picked = p.Schema.ResourcePickers()
 	}
-	return m.Resources(ctx, m.WorkspaceOf(ctx, p.ActionID), p.UserID, p.Job, args, picked)
+	return m.Resources(ctx, m.runWorkspace(ctx, p), p.UserID, p.Job, args, picked)
+}
+
+// runWorkspace is the workspace a run is in: a preview names its own.
+func (m *Module) runWorkspace(ctx context.Context, p payload) string {
+	if p.InWorkspace != "" {
+		return p.InWorkspace
+	}
+	return m.WorkspaceOf(ctx, p.ActionID)
 }
 
 // WorkspaceOf is the workspace of an Action, or of the Flow or app an
@@ -297,16 +308,19 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 		return errors.New("Invalid Action payload")
 	}
 	p.Job = jobs.Current(ctx)
-	p.Workspace = m.WorkspaceOf(ctx, p.ActionID)
+	p.Workspace = m.runWorkspace(ctx, p)
+	if p.UserID == "" {
+		// Procedure steps run as the Procedure's actor.
+		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, p.Job).Scan(&p.UserID)
+	}
+	if err := m.applyTemplate(ctx, &p, out); err != nil {
+		return err
+	}
 	if p.TimeoutSeconds > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(p.TimeoutSeconds)*time.Second)
 		defer cancel()
 		fmt.Fprintf(out, "Step timeout: %d seconds.\n", p.TimeoutSeconds)
-	}
-	if p.UserID == "" {
-		// Procedure steps run as the Procedure's actor.
-		_ = m.DB.QueryRow(ctx, `SELECT actor_id::text FROM jobs WHERE id::text=$1`, p.Job).Scan(&p.UserID)
 	}
 	rt, ok := RuntimeByID(p.Runtime)
 	if p.Runtime == "" {
@@ -377,6 +391,9 @@ func (m *Module) execute(ctx context.Context, raw json.RawMessage, out io.Writer
 			return err
 		}
 		defer done()
+		if err = m.duckdb(ctx, &p, token, "/work"); err != nil {
+			return err
+		}
 		env, err := m.shared(ctx, p.Job, p.Settings.Env)
 		if err != nil {
 			return err
@@ -468,7 +485,15 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, a
 	}
 	cmd := exec.CommandContext(ctx, command[0], command[1:]...)
 	cmd.Dir = dir
+	if a := p.Settings.Artifacts; a != nil {
+		if err = os.MkdirAll(filepath.Join(dir, a.folder()), 0700); err != nil {
+			return err
+		}
+	}
 	cmd.Env = append(append(denoEnv(dir, m.DenoDir), "WMI_RESULT="+result), runEnv(p, strings.TrimRight(m.APIBase, "/"), secret)...)
+	if a := p.Settings.Artifacts; a != nil {
+		cmd.Env = append(cmd.Env, "WMI_ARTIFACTS="+filepath.Join(dir, a.folder()))
+	}
 	if p.Workflow != nil {
 		cmd.Env = append(cmd.Env, workflowEnv(p.Workflow, filepath.ToSlash(dir))...)
 	}
@@ -488,6 +513,14 @@ func (m *Module) runDeno(ctx context.Context, p payload, prof sandbox.Profile, a
 	}
 	if b, readErr := os.ReadFile(result); readErr == nil {
 		m.saveResult(ctx, p, b, out)
+	}
+	if a := p.Settings.Artifacts; a != nil {
+		if keepErr := m.keepArtifacts(ctx, p, filepath.Join(dir, a.folder()), out); keepErr != nil {
+			fmt.Fprintln(out, keepErr)
+			if err == nil {
+				err = keepErr
+			}
+		}
 	}
 	if p.Workflow != nil && p.Workflow.Mode == "orchestrate" {
 		if b, readErr := os.ReadFile(filepath.Join(dir, "workflow.json")); readErr == nil {

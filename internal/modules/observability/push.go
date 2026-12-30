@@ -3,6 +3,7 @@ package observability
 import (
 	"bytes"
 	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -15,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/klauspost/compress/zstd"
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/telemetry/ingest"
@@ -45,6 +48,7 @@ func (m *Module) registerPush(public *http.ServeMux) {
 	public.HandleFunc("PUT /ingest/elastic/_bulk", m.bulkPush)
 	public.HandleFunc("POST /ingest/elastic/{index}/_bulk", m.bulkPush)
 	public.HandleFunc("GET /ingest/elastic/{$}", esInfo)
+	m.registerDatadog(public)
 	public.HandleFunc("POST /ingest/v1/http/{slug}", m.httpPush)
 	public.HandleFunc("PUT /ingest/v1/http/{slug}", m.httpPush)
 }
@@ -108,10 +112,16 @@ func (m *Module) acceptPush(w http.ResponseWriter, r *http.Request, protocol, si
 		http.Error(w, "observability is turned off", http.StatusServiceUnavailable)
 		return p, false
 	}
-	t, err := m.lookupToken(r.Context(), credential(r))
+	var extra []string
+	refused := http.StatusUnauthorized
+	if protocol == "datadog" {
+		// Its agent keeps retrying a 401, but drops and reports a 403.
+		extra, refused = []string{"DD-API-KEY"}, http.StatusForbidden
+	}
+	t, err := m.lookupToken(r.Context(), credential(r, extra...))
 	if err != nil {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="wemanageit-ingest"`)
-		http.Error(w, "a valid ingest token is required", http.StatusUnauthorized)
+		http.Error(w, "a valid ingest token is required", refused)
 		return p, false
 	}
 	if !containsStr(t.Signals, signal) {
@@ -163,20 +173,44 @@ func (m *Module) admitPushBody(w http.ResponseWriter, r *http.Request, t *Ingest
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return nil, false
 	}
-	if !snappy && strings.EqualFold(r.Header.Get("Content-Encoding"), "gzip") {
-		zr, err := gzip.NewReader(bytes.NewReader(body))
-		if err != nil {
-			http.Error(w, "invalid gzip body", http.StatusBadRequest)
-			return nil, false
+	if snappy {
+		return body, true
+	}
+	var zr io.Reader
+	var err error
+	encoding := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding")))
+	switch encoding {
+	case "gzip":
+		zr, err = gzip.NewReader(bytes.NewReader(body))
+	case "deflate":
+		zr, err = zlib.NewReader(bytes.NewReader(body))
+	case "zstd":
+		var d *zstd.Decoder
+		if d, err = zstd.NewReader(bytes.NewReader(body), zstd.WithDecoderConcurrency(1), zstd.WithDecoderMaxWindow(maxZstdWindow)); err == nil {
+			defer d.Close()
+			zr = d
 		}
-		body, err = io.ReadAll(io.LimitReader(zr, maxDecompressed+1))
-		if err != nil || len(body) > maxDecompressed {
-			http.Error(w, "decompressed body too large", http.StatusRequestEntityTooLarge)
-			return nil, false
-		}
+	default:
+		return body, true
+	}
+	if err != nil {
+		http.Error(w, "invalid "+encoding+" body", http.StatusBadRequest)
+		return nil, false
+	}
+	body, err = io.ReadAll(io.LimitReader(zr, maxDecompressed+1))
+	if len(body) > maxDecompressed {
+		http.Error(w, "decompressed body too large", http.StatusRequestEntityTooLarge)
+		return nil, false
+	}
+	if err != nil {
+		http.Error(w, "invalid "+encoding+" body", http.StatusBadRequest)
+		return nil, false
 	}
 	return body, true
 }
+
+// maxZstdWindow is the most memory a zstd body may ask for its window.
+const maxZstdWindow = 8 << 20
 
 // relabelBatch applies a source's relabelling to every series and stream.
 func relabelBatch(b *ingest.Batch, cfgs []ingest.RelabelConfig, rep *ingest.PushReport) {
@@ -304,12 +338,46 @@ func (m *Module) influxWrite(version int) http.HandlerFunc {
 			return
 		}
 		if rep.Rejected > 0 {
-			// A partial write: the valid lines are kept.
-			fail(400, "partial write: "+rep.Summary())
+			// The valid lines are kept; the answer names each refused one.
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(influxPartial(version, rep))
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// maxLineErrors is how many refused lines a partial write's message names.
+const maxLineErrors = 10
+
+// influxLineError is a refused line as InfluxDB 3 reports it.
+type influxLineError struct {
+	Line     int    `json:"line_number"`
+	Reason   string `json:"error_message"`
+	Original string `json:"original_line"`
+}
+
+// influxPartial answers a write of which some lines were refused. Every
+// reason is in the message, which Telegraf logs, and in data, one entry
+// for each line.
+func influxPartial(version int, rep ingest.PushReport) map[string]any {
+	var msg strings.Builder
+	msg.WriteString("partial write: " + strconv.Itoa(rep.Accepted) + " values stored, " + strconv.Itoa(rep.Rejected) + " lines refused")
+	data := []influxLineError{}
+	for i, x := range rep.Rejections {
+		if i < maxLineErrors {
+			msg.WriteString("; line " + strconv.Itoa(x.Line) + ": " + x.Reason)
+		}
+		data = append(data, influxLineError{x.Line, x.Reason, x.Text})
+	}
+	if more := rep.Rejected - maxLineErrors; more > 0 {
+		msg.WriteString("; and " + strconv.Itoa(more) + " more")
+	}
+	if version == 2 {
+		return map[string]any{"code": "invalid", "message": msg.String(), "line": rep.Rejections[0].Line, "data": data}
+	}
+	return map[string]any{"error": msg.String(), "data": data}
 }
 
 func esInfo(w http.ResponseWriter, _ *http.Request) {
@@ -487,6 +555,9 @@ func decodeSample(protocol string, cfg SourceConfig, body []byte, contentType, p
 	case "elastic":
 		b, rep, _ := ingest.DecodeBulk(body, cfg.Index, now)
 		return b, rep, nil
+	case "datadog":
+		// Counts start from nothing: a sample must not add to real ones.
+		return ingest.DecodeDatadogSample(ingest.NewDeltaConverter(0), body, now)
 	case "http":
 		if cfg.Mapping == nil {
 			return ingest.Batch{}, ingest.PushReport{}, fmt.Errorf("an HTTP endpoint needs a mapping")
@@ -554,7 +625,7 @@ func (m *Module) previewSource(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, ok := pushProtocols[in.Protocol]; !ok {
-		platform.Error(w, 400, "protocol: loki, influx, elastic, http, statsd or graphite")
+		platform.Error(w, 400, "protocol: loki, influx, elastic, datadog, http, statsd or graphite")
 		return
 	}
 	if listenerProtocol(in.Protocol) {
@@ -591,6 +662,8 @@ func sampleBody(protocol string, now time.Time) (string, string) {
 		return "wmi_test,app=wemanageit-test value=1 " + ns + "\n", "text/plain"
 	case "elastic":
 		return `{"index":{}}` + "\n" + `{"@timestamp":"` + now.UTC().Format(time.RFC3339Nano) + `","message":"test data from WeManageIt","log.level":"info"}` + "\n", "application/x-ndjson"
+	case "datadog":
+		return `{"series":[{"metric":"wmi.test.value","type":"gauge","points":[[` + strconv.FormatInt(now.Unix(), 10) + `,1]],"tags":["app:wemanageit-test"]}]}`, "application/json"
 	case "statsd":
 		return "wmi.test.requests:1|c|#app:wemanageit-test\nwmi.test.latency:12|ms", "text/plain"
 	case "graphite":

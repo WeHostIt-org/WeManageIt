@@ -4,7 +4,7 @@
 // internal/modules/observability/sources.go and push.go.
 
 export type Protocol =
-  "loki" | "influx" | "elastic" | "http" | "statsd" | "graphite";
+  "loki" | "influx" | "elastic" | "datadog" | "http" | "statsd" | "graphite";
 
 export const protocols: {
   id: Protocol;
@@ -16,6 +16,7 @@ export const protocols: {
   { id: "loki", label: "Loki Push", signal: "logs" },
   { id: "influx", label: "InfluxDB Line Protocol", signal: "metrics" },
   { id: "elastic", label: "Elasticsearch Bulk", signal: "logs" },
+  { id: "datadog", label: "Datadog Agent", signal: "either" },
   { id: "http", label: "HTTP Endpoint", signal: "either" },
   { id: "statsd", label: "StatsD Listener", signal: "metrics", gateway: true },
   {
@@ -142,6 +143,28 @@ export function snippets(
           text: `printf '%s\\n' '{"index":{"_index":"app"}}' '{"message":"hello","log.level":"info"}' | \\\n  curl -sS -X POST "${base}/ingest/elastic/_bulk" \\\n  -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/x-ndjson" --data-binary @-`,
         },
       ];
+    case "datadog": {
+      const url = `${base}/ingest/datadog`;
+      return [
+        {
+          client: "datadog.yaml",
+          language: "yaml",
+          // expected_tags_duration puts the host's own tags on everything;
+          // Datadog adds them on its side instead.
+          text: `api_key: ${TOKEN}\ndd_url: ${url}\nlogs_enabled: true\nlogs_config:\n  logs_dd_url: ${url}\n  force_use_http: true\nexpected_tags_duration: 87600h\n# Not kept here, so not sent to Datadog either:\napm_config:\n  enabled: false\nagent_telemetry:\n  enabled: false\nremote_configuration:\n  enabled: false`,
+        },
+        {
+          client: "Docker",
+          language: "shell",
+          text: `docker run -d --name datadog-agent \\\n  -v /var/run/docker.sock:/var/run/docker.sock:ro \\\n  -v /proc/:/host/proc/:ro -v /sys/fs/cgroup/:/host/sys/fs/cgroup:ro \\\n  -e DD_API_KEY=${TOKEN} \\\n  -e DD_DD_URL=${url} \\\n  -e DD_LOGS_ENABLED=true \\\n  -e DD_LOGS_CONFIG_LOGS_DD_URL=${url} \\\n  -e DD_LOGS_CONFIG_FORCE_USE_HTTP=true \\\n  -e DD_EXPECTED_TAGS_DURATION=87600h \\\n  -e DD_APM_ENABLED=false \\\n  -e DD_AGENT_TELEMETRY_ENABLED=false \\\n  -e DD_REMOTE_CONFIGURATION_ENABLED=false \\\n  datadog/agent:7`,
+        },
+        {
+          client: "curl",
+          language: "shell",
+          text: `curl -sS -X POST "${url}/api/v1/series" \\\n  -H "DD-API-KEY: ${TOKEN}" -H "Content-Type: application/json" \\\n  --data-binary "{\\"series\\":[{\\"metric\\":\\"shop.orders\\",\\"type\\":\\"count\\",\\"points\\":[[$(date +%s),1]]}]}"`,
+        },
+      ];
+    }
     case "http": {
       const url = `${base}/ingest/v1/http/${opts.slug || "<path>"}`;
       return [
@@ -217,6 +240,28 @@ export function sampleFor(protocol: Protocol, now = new Date()): string {
       return `cpu,host=web1 usage_idle=97.5,usage_user=1.2 ${ns}\nsystem,host=web1 uptime=86400i,uptime_format="1 day" ${ns}`;
     case "elastic":
       return `{"index":{"_index":"app"}}\n{"@timestamp":"${now.toISOString()}","message":"ERROR db down","host":{"name":"web1"}}`;
+    case "datadog":
+      return JSON.stringify(
+        {
+          series: [
+            {
+              metric: "shop.orders",
+              type: "count",
+              points: [[s, 3]],
+              tags: ["env:prod"],
+              host: "web1",
+            },
+            {
+              metric: "system.cpu.idle",
+              type: "gauge",
+              points: [[s, 97.5]],
+              host: "web1",
+            },
+          ],
+        },
+        null,
+        1,
+      );
     case "statsd":
       return "app.web.requests:1|c|#env:prod\napp.web.latency:320|ms\nqueue.depth:12|g";
     case "graphite":

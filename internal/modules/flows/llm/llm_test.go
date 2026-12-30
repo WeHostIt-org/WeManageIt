@@ -356,6 +356,9 @@ func TestPrices(t *testing.T) {
 	if h.Cost(Usage{Input: 1000, Output: 1000}) != 600 || h.Cost(Usage{Input: 200_000}) != 100_000 {
 		t.Fatalf("haiku = %d, %d", h.Cost(Usage{Input: 1000, Output: 1000}), h.Cost(Usage{Input: 200_000}))
 	}
+	if got := h.Cost(Usage{CacheRead: 200_000, CacheWrite: 1_000_000}); got != 635_000 {
+		t.Fatalf("haiku's cache over 100k tokens = %d", got)
+	}
 	if _, ok := BuiltinPrice("gpt-x"); ok {
 		t.Fatal("other providers' models are priced by administrators")
 	}

@@ -258,3 +258,40 @@ func TestFIMTaskValidation(t *testing.T) {
 		t.Fatalf("without a host root: %+v", res)
 	}
 }
+
+// TestFIMTexts sends the text of the configuration files on the fixed list
+// only when asked to, with its secrets masked on the Server, and never of
+// another file, a secret one, a large one or one that is not text.
+func TestFIMTexts(t *testing.T) {
+	root := t.TempDir()
+	sshd := "Port 22\nPasswordAuthentication no\n"
+	compose := "services:\n  db:\n    environment:\n      POSTGRES_PASSWORD: hunter2\n"
+	fimWrite(t, root, "etc/ssh/sshd_config", sshd)
+	fimWrite(t, root, "srv/shop/compose.yaml", compose)
+	fimWrite(t, root, "srv/shop/notes.txt", "private words")
+	fimWrite(t, root, "srv/secrets/compose.yaml", "a: b\n")
+	fimWrite(t, root, "etc/cron.d/big", strings.Repeat("# line\n", agentprotocol.FIMMaxTextBytes/7+1))
+	fimWrite(t, root, "etc/cron.d/binary", "a\x00b")
+	req := agentprotocol.FIMScanRequest{Paths: []string{"/etc", "/srv"}, CPUPercent: 50}
+	if res := newFIMScanner(root, req).scan(context.Background()); len(res.Texts) != 0 {
+		t.Fatalf("texts nobody asked for: %+v", res.Texts)
+	}
+	req.Texts = true
+	res := newFIMScanner(root, req).scan(context.Background())
+	got := map[string]agentprotocol.FIMText{}
+	for _, x := range res.Texts {
+		got[x.Path] = x
+	}
+	if len(got) != 2 || got["/etc/ssh/sshd_config"].Text != sshd || got["/etc/ssh/sshd_config"].SHA256 != sum(sshd) {
+		t.Fatalf("texts = %+v", got)
+	}
+	if c := got["/srv/shop/compose.yaml"]; c.SHA256 != sum(compose) || strings.Contains(c.Text, "hunter2") || !strings.Contains(c.Text, "POSTGRES_PASSWORD: [redacted]") {
+		t.Fatalf("compose = %+v", c)
+	}
+	for p, ok := range map[string]bool{"/etc/shadow": false, "/etc/ssh/ssh_host_rsa_key": false, "/etc/sudoers.d/ops": true, "/srv/a/.env": false,
+		"/srv/a/b/docker-compose.yml": true, "/etc/ssh/../shadow": false, "/etc/nginx/a/b.conf": false, "/etc/systemd/system/x.service": true} {
+		if agentprotocol.FIMTextPath(p) != ok {
+			t.Errorf("FIMTextPath(%q) = %v", p, !ok)
+		}
+	}
+}

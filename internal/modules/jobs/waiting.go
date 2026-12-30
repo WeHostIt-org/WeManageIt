@@ -54,6 +54,9 @@ func (m *Module) Why(ctx context.Context, j Job) Waiting {
 	if w, full := m.slots(ctx, j.Kind, s); full {
 		return w
 	}
+	if w, full := m.tenantFull(ctx, j); full {
+		return w
+	}
 	if problem, action := m.leading(m.stale()); problem != "" {
 		return Waiting{Code: "dispatcher", Reason: "No dispatcher: " + problem + ". " + action + ".", Link: settingsLink, LinkLabel: "Dispatcher status"}
 	}
@@ -82,6 +85,23 @@ func (m *Module) Waiting(ctx context.Context, kind string) string {
 		return problem + "."
 	}
 	return "no execution slot was given to it; check that Core's execution worker is running (Settings › Executions)."
+}
+
+// tenantFull reports a Flow run whose tenant already runs as many Flows at
+// once as it may.
+func (m *Module) tenantFull(ctx context.Context, j Job) (Waiting, bool) {
+	if j.Kind != "flow.run" || j.ParentID != "" || m.TenantFlowRuns == nil {
+		return Waiting{}, false
+	}
+	var id, running int64
+	if m.DB.QueryRow(ctx, `SELECT j.tenant_id,(SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind='flow.run' AND r.tenant_id=j.tenant_id) FROM jobs j WHERE j.id=$1`, j.ID).Scan(&id, &running) != nil {
+		return Waiting{}, false
+	}
+	most, limited := m.TenantFlowRuns(ctx)[id]
+	if !limited || running < most {
+		return Waiting{}, false
+	}
+	return Waiting{Code: "slots", Reason: fmt.Sprintf("Its tenant may run %d Flows at once, and %d are running; it starts when one ends.", most, running)}, true
 }
 
 // stale is how long the dispatcher may go without looking for work.

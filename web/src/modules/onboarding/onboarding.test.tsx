@@ -5,6 +5,7 @@ import { friendlyHash, pageAreas, type Page } from "../../lib/workspaces";
 import { pageSection } from "../../lib/sections";
 import { itemTexts, newsFor, quickCards, roleCards, stepsOf } from "./items";
 import { byGoals, safeLink } from "./model";
+import { english, languages, pickLanguage } from "./languages";
 import { placeCard, words } from "./Tour";
 import {
   coreTour,
@@ -18,6 +19,7 @@ import {
   pluginTour,
   stepsFor,
   targetsOf,
+  tenantTour,
   translated,
   type Tour,
 } from "./tours";
@@ -245,27 +247,74 @@ test("a link names a tour only on the welcome page", () => {
   assert.ok(!fromPlugin("page:flows"));
 });
 
-test("translations fall back to English, step by step", () => {
-  const t: Tour = {
-    id: "x",
-    version: 1,
-    title: "Tour",
-    about: "",
-    minutes: 1,
-    steps: [
-      { id: "a", title: "One", text: "First" },
-      { id: "b", title: "Two", text: "Second" },
-    ],
-    translations: {
-      de: { title: "Rundgang", steps: { a: { title: "Eins", text: "Erste" } } },
-    },
-  };
-  assert.deepEqual(
-    translated(t, ["de-AT", "en"]).steps.map((s) => s.title),
-    ["Eins", "Two"],
-  );
-  assert.equal(translated(t, ["en-GB", "de"]).title, "Tour");
-  assert.equal(translated(t, ["fr"]), t);
+test("the browser's languages are tried in order, English among them", () => {
+  assert.equal(pickLanguage(["de-AT", "en"]), "de");
+  assert.equal(pickLanguage(["nl", "pt-BR"]), "pt");
+  assert.equal(pickLanguage(["en-GB", "de"]), undefined);
+  assert.equal(pickLanguage(["nl", "constructor"]), undefined);
+});
+
+test("every language has the words of every tour", async () => {
+  const goals = ["monitor", "containers", "backup", "automate", "secure"];
+  const none = goals.map((g) => coreTour([g], everything));
+  const overview = coreTour([], everything);
+  const tours = [
+    ...none,
+    overview,
+    pagesTour,
+    ...pageTours,
+    tenantTour(["notifications", "account"]),
+  ];
+  // What a translation must keep: names on the screen, keys and links.
+  const kept = (text: string) =>
+    [...text.matchAll(/\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)/g)]
+      .map((m) => m[0])
+      .sort();
+  for (const [code, load] of Object.entries(languages)) {
+    const language = await load();
+    assert.equal(language.code, code);
+    const used = new Set<string>();
+    for (const t of tours) {
+      const key = t.words ?? t.id;
+      const words = language.tours[key];
+      assert.ok(words, `${code}: no words for ${key}`);
+      const done = translated(t, language);
+      assert.notEqual(done.title, t.title);
+      t.steps.forEach((s, i) => {
+        const id = words.steps[`${s.id}:${s.page}`]
+          ? `${s.id}:${s.page}`
+          : s.id;
+        assert.ok(words.steps[id], `${code}: ${key} lacks step ${id}`);
+        used.add(key + "/" + id);
+        assert.notEqual(done.steps[i].text, s.text);
+        assert.deepEqual(
+          kept(done.steps[i].text),
+          kept(s.text),
+          `${code} ${id}`,
+        );
+        assert.equal(done.steps[i].target, s.target);
+      });
+    }
+    for (const [key, words] of Object.entries(language.tours))
+      for (const id of Object.keys(words.steps))
+        assert.ok(used.has(key + "/" + id), `${code}: ${key}/${id} is unused`);
+    for (const part of ["card", "banner"] as const)
+      for (const [k, v] of Object.entries(english[part])) {
+        const said = (language[part] as Record<string, string>)[k];
+        assert.deepEqual(
+          said.match(/\{\w+\}/g)?.sort(),
+          v.match(/\{\w+\}/g)?.sort(),
+          `${code} ${k}`,
+        );
+      }
+  }
+});
+
+test("a tour a language does not have stays English as a whole", async () => {
+  const de = await languages.de();
+  const t: Tour = { ...pagesTour, id: "plugin:dev.example.a" };
+  assert.equal(translated(t, de), t);
+  assert.equal(translated(t, undefined), t);
 });
 
 test("a step's text cannot carry markup or outside links", () => {

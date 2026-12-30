@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"wemanageit/internal/platform/tenant"
 )
 
 // statusHost is a status domain as host routing knows it.
@@ -44,7 +46,7 @@ func (m *Module) refreshHosts(ctx context.Context) {
 	h := &m.hosts
 	h.loading.Lock()
 	defer h.loading.Unlock()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	ctx, cancel := context.WithTimeout(tenant.AsPlatform(context.WithoutCancel(ctx)), 15*time.Second)
 	defer cancel()
 	rows, err := m.DB.Query(ctx, `SELECT d.hostname,d.token,d.tls,d.state='verified',p.slug,COALESCE((p.options->>'noindex')::boolean,false)
  FROM uptime_domains d JOIN uptime_pages p ON p.id=d.page_id`)

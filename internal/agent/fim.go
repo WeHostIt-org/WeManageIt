@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -17,8 +18,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/redact"
 )
 
 // fimScan answers a FIMScanTask: read-only, no command, bounded in files,
@@ -82,6 +85,8 @@ type fimScanner struct {
 	res   agentprotocol.FIMScan
 	// pending counts directory entries queued, for the files cap.
 	pending int
+	// textBytes counts the text sent.
+	textBytes int
 }
 
 func newFIMScanner(root string, req agentprotocol.FIMScanRequest) *fimScanner {
@@ -415,6 +420,8 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 		return "", agentprotocol.FIMSkipUnreadable
 	}
 	h := sha256.New()
+	var text []byte
+	keep := s.req.Texts && listed.Size() <= agentprotocol.FIMMaxTextBytes && len(s.res.Texts) < agentprotocol.FIMMaxTexts && agentprotocol.FIMTextPath(p)
 	buf := make([]byte, 256<<10)
 	// A file that grows while it is read stops at the per-file and per-scan
 	// caps, and has no hash.
@@ -428,6 +435,10 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 		t := s.now()
 		n, err := r.Read(buf)
 		h.Write(buf[:n])
+		if keep {
+			text = append(text, buf[:n]...)
+			keep = len(text) <= agentprotocol.FIMMaxTextBytes
+		}
 		read += int64(n)
 		s.res.HashedBytes += int64(n)
 		s.throttle(s.now().Sub(t))
@@ -443,7 +454,18 @@ func (s *fimScanner) hash(ctx context.Context, p string, listed os.FileInfo) (st
 			return "", agentprotocol.FIMSkipLarge
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil)), ""
+	sum := hex.EncodeToString(h.Sum(nil))
+	if keep && utf8.Valid(text) && bytes.IndexByte(text, 0) < 0 {
+		t := s.now()
+		// Masked here, so that no secret leaves the Server.
+		masked := redact.Config(string(text))
+		if s.textBytes+len(masked) <= agentprotocol.FIMMaxTextsMB<<20 {
+			s.textBytes += len(masked)
+			s.res.Texts = append(s.res.Texts, agentprotocol.FIMText{Path: p, SHA256: sum, Text: masked})
+		}
+		s.throttle(s.now().Sub(t))
+	}
+	return sum, ""
 }
 
 // throttle pauses so the scan's reading and hashing use at most its CPU

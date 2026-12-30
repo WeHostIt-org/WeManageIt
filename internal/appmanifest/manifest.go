@@ -60,6 +60,8 @@ type Manifest struct {
 	Resources Resources  `yaml:"resources,omitempty" json:"resources"`
 	Backup    Backup     `yaml:"backup,omitempty" json:"backup"`
 	SSO       *SSO       `yaml:"sso,omitempty" json:"sso,omitempty"`
+	Database  *Database  `yaml:"database,omitempty" json:"database,omitempty"`
+	Serves    *Serves    `yaml:"serves,omitempty" json:"serves,omitempty"`
 	// Requires lists apps of the same catalog that must run on the server
 	// first.
 	Requires []string `yaml:"requires,omitempty" json:"requires"`
@@ -141,6 +143,21 @@ type SSO struct {
 	RedirectURIs []string `yaml:"redirectUris,omitempty" json:"redirectUris"`
 	Variables    []string `yaml:"variables,omitempty" json:"variables"`
 	Note         string   `yaml:"note,omitempty" json:"note"`
+	// Fills names the variables that take the client an identity provider
+	// made, when WeManageIt registers the app itself.
+	Fills *Fills `yaml:"fills,omitempty" json:"fills,omitempty"`
+}
+
+// Fills names variables, each left out when the app has none for it.
+type Fills struct {
+	// Enabled is a boolean variable that turns single sign-on on.
+	Enabled string `yaml:"enabled,omitempty" json:"enabled"`
+	Issuer  string `yaml:"issuer,omitempty" json:"issuer"`
+	// Discovery takes the address of the provider's configuration, which
+	// ends in /.well-known/openid-configuration.
+	Discovery    string `yaml:"discovery,omitempty" json:"discovery"`
+	ClientID     string `yaml:"clientId" json:"clientId"`
+	ClientSecret string `yaml:"clientSecret" json:"clientSecret"`
 }
 
 // Upgrade says how an app moves between versions.
@@ -324,6 +341,9 @@ func (m *Manifest) normalise() {
 		if m.Web.HealthPath == "" {
 			m.Web.HealthPath = m.Web.Path
 		}
+	}
+	if m.Database != nil && m.Database.Clients == nil {
+		m.Database.Clients = []string{}
 	}
 	if m.SSO != nil {
 		if m.SSO.RedirectURIs == nil {

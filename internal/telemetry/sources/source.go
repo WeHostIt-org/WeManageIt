@@ -96,6 +96,10 @@ type Request struct {
 	Queries []Query
 	From    time.Time
 	To      time.Time
+	// Align starts range queries over WeManageIt's own metrics at
+	// AlignedStart, for panels; rules evaluate up to To itself. Prometheus
+	// data sources always align.
+	Align bool
 	// Scope limits WeManageIt's own data; external kinds ignore it.
 	Scope promql.Scope
 	// LogScope limits WeManageIt's logs (it also needs the logs permission).
@@ -122,6 +126,15 @@ func (r Request) Step(q Query) time.Duration {
 		step = time.Second
 	}
 	return step.Round(time.Second)
+}
+
+// AlignedStart is From moved back to a multiple of step since 1970, where
+// range queries of a panel begin (as Grafana's do): each refresh then
+// evaluates the same moments, so the points already drawn stay as they are.
+func (r Request) AlignedStart(step time.Duration) time.Time {
+	ms := max(step.Milliseconds(), 1)
+	from := r.From.UnixMilli()
+	return time.UnixMilli(from - (from%ms+ms)%ms)
 }
 
 // MetaRequest asks for metadata used by query editors and variables.

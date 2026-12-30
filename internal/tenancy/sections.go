@@ -45,13 +45,22 @@ var SectionCatalog = []Section{
 	{Key: "tenant/servers", Label: "Servers"},
 	{Key: "tenant/stacks", Label: "Stacks"},
 	{Key: "tenant/secrets", Label: "Secrets"},
+	{Key: "tenant/flows", Label: "Flows"},
+	{Key: "tenant/plugins", Label: "Plugins"},
 	{Key: "tenant/logs", Label: "Logs"},
 	{Key: "tenant/web-analytics", Label: "Web Analytics"},
 	{Key: "tenant/errors", Label: "Errors"},
 	{Key: "tenant/network", Label: "Network"},
+	{Key: "tenant/docs", Label: "Docs"},
+	{Key: "tenant/oncall", Label: "On-Call"},
+	{Key: "tenant/status-page", Label: "Status Page"},
+	{Key: "tenant/knowledge", Label: "AI Knowledge"},
+	{Key: "tenant/runbooks", Label: "Runbooks"},
 	{Key: "tenant/notifications", Label: "Notifications"},
 	{Key: "tenant/members", Label: "Members"},
 	{Key: "tenant/invitations", Label: "Invitations", Managers: true},
+	{Key: "tenant/roles", Label: "Roles", Managers: true},
+	{Key: "tenant/groups", Label: "Groups", Managers: true},
 	{Key: "tenant/activity", Label: "Activity", Managers: true},
 	{Key: "tenant/policy", Label: "Security Policy", Managers: true},
 	{Key: "tenant/sections", Label: "Sections", Managers: true, Fixed: true},
@@ -59,11 +68,15 @@ var SectionCatalog = []Section{
 	// TN7: the tenant's billing status as the platform's billing sees it,
 	// read-only.
 	{Key: "tenant/billing", Label: "Billing", Managers: true, Billing: true},
+	// Only a reseller has it (resellers.go).
+	{Key: resellerSection, Label: "Customers", Managers: true},
 	// TN6: the tenant's branding and its own domains. Withholding Branding
 	// takes the branding down everywhere; withholding Domains disconnects
 	// every domain of the tenant at once.
 	{Key: "tenant/branding", Label: "Branding", Managers: true},
+	{Key: "tenant/sign-in", Label: "Sign-In", Managers: true},
 	{Key: "tenant/domains", Label: "Domains", Managers: true},
+	{Key: "tenant/email", Label: "Email", Managers: true},
 	{Key: "tenant/chatops", Label: "ChatOps"},
 	{Key: "tenant/api-keys", Label: "API Keys"},
 	{Key: "tenant/account", Label: "Your Account", Fixed: true},
@@ -84,15 +97,17 @@ func sectionOf(key string) (Section, bool) {
 
 // visibleSections are the sections a person with role sees, given what the
 // platform withheld and what Owners and Admins hid from the role.
-func visibleSections(role string, withheld, hidden []string) []string {
-	out := []string{}
+func visibleSections(a Access, hidden []string) []string {
+	role, withheld, out := a.Role, a.withheld, []string{}
+	_, _, billing := a.decide("", "billing")
 	manager := manages(role)
 	for _, s := range SectionCatalog {
 		switch {
-		case s.Managers && !manager && !(s.Billing && role == "billing"):
+		case s.Key == resellerSection && !a.Reseller:
+		case s.Managers && !manager && !(s.Billing && billing):
 		case s.Fixed:
 			out = append(out, s.Key)
-		case slices.Contains(withheld, s.Key):
+		case slices.Contains(withheld, s.Key), !a.sees(s.Key):
 		case !manager && slices.Contains(hidden, s.Key):
 		default:
 			out = append(out, s.Key)
@@ -122,9 +137,19 @@ func roleHidden(ctx context.Context, q querier, id tenant.ID) (map[string][]stri
 	return out, rows.Err()
 }
 
-// withheldSections reads what the platform withheld from a tenant.
+// ownWithheld reads what the platform withheld from a tenant itself.
+func ownWithheld(ctx context.Context, q querier, id tenant.ID) ([]string, error) {
+	return readWithheld(ctx, q, `SELECT section FROM tenant_sections WHERE tenant_id=$1 AND audience='tenant' AND hidden ORDER BY section`, id)
+}
+
+// withheldSections reads what a tenant does not get: what the platform
+// withheld from it, or from the reseller whose customer it is.
 func withheldSections(ctx context.Context, q querier, id tenant.ID) ([]string, error) {
-	rows, err := q.Query(ctx, `SELECT section FROM tenant_sections WHERE tenant_id=$1 AND audience='tenant' AND hidden ORDER BY section`, int64(id))
+	return readWithheld(ctx, q, `SELECT DISTINCT s.section FROM tenants t JOIN tenant_sections s ON s.tenant_id IN (t.id,t.parent_tenant_id) WHERE t.id=$1 AND s.audience='tenant' AND s.hidden ORDER BY 1`, id)
+}
+
+func readWithheld(ctx context.Context, q querier, sql string, id tenant.ID) ([]string, error) {
+	rows, err := q.Query(ctx, sql, int64(id))
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +181,7 @@ func (m *Module) OwnSections(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the sections")
 		return
 	}
-	out := TenantSections{Catalog: []Section{}, Visible: visibleSections(a.Role, a.withheld, hidden[a.Role]), Roles: map[string][]string{}}
+	out := TenantSections{Catalog: []Section{}, Visible: visibleSections(a, hidden[a.Role]), Roles: map[string][]string{}}
 	for _, s := range SectionCatalog {
 		if !slices.Contains(a.withheld, s.Key) || s.Fixed {
 			out.Catalog = append(out.Catalog, s)
@@ -264,7 +289,7 @@ func (m *Module) GetTenantSections(w http.ResponseWriter, r *http.Request) {
 	if !ok || !m.exists(w, r, id) {
 		return
 	}
-	withheld, err := withheldSections(r.Context(), m.DB, id)
+	withheld, err := ownWithheld(r.Context(), m.DB, id)
 	if err != nil {
 		platform.Error(w, 500, "Could not load the sections")
 		return
@@ -303,7 +328,7 @@ func (m *Module) PutTenantSections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(ctx)
-	before, err := withheldSections(ctx, tx, id)
+	before, err := ownWithheld(ctx, tx, id)
 	if err == nil {
 		err = setHidden(ctx, tx, id, "tenant", keys, platform.CurrentUser(r).Username)
 	}

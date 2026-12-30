@@ -513,6 +513,9 @@ const domainSessionsTable = `CREATE TABLE IF NOT EXISTS tenant_domain_sessions(
 // as that domain's. A lookup error fails the sign-in rather than issue a
 // session that would be good everywhere.
 func (m *Module) BindSession(ctx context.Context, tx pgx.Tx, sessionID string, r *http.Request) error {
+	if err := m.sessionRoom(ctx, tx, sessionID); err != nil {
+		return err
+	}
 	host := m.domainHost(r)
 	if host == "" {
 		return nil
@@ -542,7 +545,7 @@ type hostHit struct {
 // platform has not withheld its Domains section (a takedown).
 const domainSQL = `SELECT d.tenant_id,t.slug,t.name FROM tenant_domains d JOIN tenants t ON t.id=d.tenant_id
  WHERE d.domain=$1 AND d.status='verified' AND (d.needs_approval='' OR d.approved_at IS NOT NULL) AND t.id<>1 AND t.status IN ('active','suspended')
- AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id=d.tenant_id AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`
+ AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id IN (t.id,t.parent_tenant_id) AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`
 
 // HostTenant is the tenant whose verified domain r's Host is, read from
 // the database (exact, for decisions).
@@ -651,7 +654,7 @@ func (m *Module) refreshDomains(ctx context.Context) {
 	defer cancel()
 	rows, err := m.DB.Query(ctx, `SELECT d.domain,d.tenant_id FROM tenant_domains d JOIN tenants t ON t.id=d.tenant_id
  WHERE d.status='verified' AND (d.needs_approval='' OR d.approved_at IS NOT NULL) AND t.id<>1 AND t.status IN ('active','suspended')
- AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id=d.tenant_id AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`)
+ AND NOT EXISTS(SELECT 1 FROM tenant_sections s WHERE s.tenant_id IN (t.id,t.parent_tenant_id) AND s.audience='tenant' AND s.section='tenant/domains' AND s.hidden)`)
 	if err != nil {
 		return
 	}
@@ -728,6 +731,7 @@ var domainPublic = map[string]bool{
 	"POST /api/auth/password-reset/confirm": true,
 	"GET /api/maintenance":                  true,
 	"GET /api/tenancy/brand":                true,
+	"GET /api/tenancy/sign-in":              true,
 	"GET /api/tenancy/brand/{asset}":        true,
 	"POST /api/tenancy/invitations/offer":   true,
 	"POST /api/tenancy/invitations/accept":  true,

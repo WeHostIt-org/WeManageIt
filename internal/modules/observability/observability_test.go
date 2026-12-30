@@ -139,7 +139,13 @@ func TestQueryScope(t *testing.T) {
 		}
 		var res QueryResult
 		_ = json.Unmarshal(w.Body.Bytes(), &res)
-		metrics := len(res.Results["A"].Frames)
+		// No data is one frame without fields, which says what was asked.
+		metrics := 0
+		for _, f := range res.Results["A"].Frames {
+			if len(f.Fields) > 0 {
+				metrics++
+			}
+		}
 		lines := 0
 		for _, f := range res.Results["B"].Frames {
 			lines += f.Len()

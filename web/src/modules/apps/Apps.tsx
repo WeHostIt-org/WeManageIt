@@ -15,6 +15,7 @@ import {
   Play,
   Rocket,
   Save,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { api, message, type Environment } from "../../lib/api";
@@ -31,96 +32,32 @@ import { useLive } from "../../lib/live";
 import { poll } from "../../lib/poll";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
-import { tabKeys } from "../../components/workspace";
+import { Tabs } from "../../components/workspace";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  AIPanel,
+  ProposedChange,
+  useAIPanel,
+  type Proposal,
+} from "../aisessions/AIPanel";
+import type { Draft } from "../aisessions/api";
+import type { App, Build } from "./types";
+import { Reports, WorkspaceStart } from "./Reports";
+import { queueBuild } from "./builds";
+import { Files } from "./Files";
+import { AppSettings, Builds } from "./Settings";
 
-const CodeEditor = lazy(() => import("../actions/CodeEditor"));
+const Builder = lazy(() =>
+  import("./builder/Builder").then((m) => ({ default: m.Builder })),
+);
 
-type Table = {
-  name: string;
-  connection: string;
-  dialect: string;
-  table: string;
-  operations: string[];
-  columns: string[];
+const frameworks: Record<string, string> = {
+  visual: "Drag and Drop",
+  react: "React",
+  svelte: "Svelte",
+  vanilla: "TypeScript",
 };
-type Build = {
-  id: string;
-  version: number;
-  preview: boolean;
-  state: string;
-  jobId: string | null;
-  backends: string[];
-  error?: string;
-  createdBy: string;
-  createdAt: string;
-  finishedAt: string | null;
-};
-type App = {
-  id: string;
-  workspaceId: string;
-  name: string;
-  description: string;
-  path: string;
-  framework: string;
-  version: number;
-  access: "members" | "anonymous" | "guests";
-  runAs: "publisher" | "viewer";
-  settings: {
-    environmentId?: string;
-    timeoutSeconds?: number;
-    guestProviders?: string[];
-    guestGroups?: string[];
-  };
-  tables: Table[];
-  deployed?: Build;
-  publisher: string;
-  updatedAt: string;
-  updatedBy: string;
-  files?: Record<string, string>;
-  backends?: {
-    name: string;
-    file: string;
-    runtime: string;
-    schema: InputSchema | null;
-  }[];
-};
-
-// Apps compile against packages the editor cannot see; declare them
-// loosely so only the app's own code is checked.
-const ambient = `declare module "*.svelte" { const component: any; export default component; }
-declare module "*.css";
-declare module "react" { export const useState: any, useEffect: any, useMemo: any, useRef: any, useCallback: any, useReducer: any, useContext: any, createContext: any, Fragment: any; const React: any; export default React; }
-declare module "react-dom/client" { export const createRoot: any; }
-declare module "react/jsx-runtime" { export const jsx: any, jsxs: any, Fragment: any; }
-declare module "svelte" { export const mount: any, onMount: any, tick: any; }
-declare namespace JSX { interface IntrinsicElements { [name: string]: { [prop: string]: unknown; [handler: \`on\${string}\`]: ((event: any) => void) | undefined } } }
-`;
-
-const languageOf = (path: string) =>
-  /\.(tsx?|mts)$/.test(path)
-    ? "typescript"
-    : /\.(jsx?|mjs)$/.test(path)
-      ? "javascript"
-      : /\.(html|svelte)$/.test(path)
-        ? "html"
-        : path.endsWith(".css")
-          ? "css"
-          : path.endsWith(".py")
-            ? "python"
-            : path.endsWith(".md")
-              ? "markdown"
-              : "plaintext";
-
-const tone = (state?: string) =>
-  state === "succeeded"
-    ? "good"
-    : state === "failed"
-      ? "bad"
-      : state === "building"
-        ? "warn"
-        : "neutral";
 
 function NewApp({
   workspace,
@@ -133,7 +70,7 @@ function NewApp({
 }) {
   const [name, setName] = useState(""),
     [path, setPath] = useState(""),
-    [framework, setFramework] = useState("react"),
+    [framework, setFramework] = useState("visual"),
     [error, setError] = useState("");
   async function save(e: FormEvent) {
     e.preventDefault();
@@ -179,19 +116,21 @@ function NewApp({
             spellCheck={false}
           />
         </Field>
-        <Field label="Framework">
+        <Field label="Built With">
           <select
             value={framework}
             onChange={(e) => setFramework(e.target.value)}
           >
+            <option value="visual">Drag and Drop</option>
             <option value="react">React</option>
             <option value="svelte">Svelte</option>
             <option value="vanilla">TypeScript, no framework</option>
           </select>
         </Field>
         <HelpTip doc="apps" className="muted small">
-          Starts from a template with a frontend, a stylesheet and a backend in
-          backend/hello.ts.
+          {framework === "visual"
+            ? "Drag components onto a page and fill them from your scripts, Flows and tables. Nothing to install."
+            : "Starts from a template with a frontend, a stylesheet and a backend in backend/hello.ts."}
         </HelpTip>
         <div className="form-actions">
           <button type="button" onClick={close}>
@@ -205,92 +144,24 @@ function NewApp({
 }
 
 // Editor edits one app: its files, settings, tables and builds.
-// GuestAccess chooses the providers whose guests an app admits, and
-// optionally the groups they must be in.
-function GuestAccess({
-  settings,
-  onChange,
-}: {
-  settings: App["settings"];
-  onChange: (s: Partial<App["settings"]>) => void;
-}) {
-  const [providers, setProviders] = useState<{ id: string; name: string }[]>(
-      [],
-    ),
-    [loaded, setLoaded] = useState(false),
-    [groups, setGroups] = useState((settings.guestGroups ?? []).join("\n"));
-  useEffect(() => {
-    void api<{ providers: { id: string; name: string; guests?: boolean }[] }>(
-      "/auth/status",
-    )
-      .then((s) => setProviders(s.providers.filter((p) => p.guests)))
-      .finally(() => setLoaded(true));
-  }, []);
-  const chosen = settings.guestProviders ?? [];
-  return (
-    <>
-      <Field
-        helpDoc="apps"
-        label="Guest providers"
-        hint="Turn on Guests in a provider's sign-in policy to list it here."
-      >
-        {loaded && providers.length === 0 ? (
-          <p className="muted">No identity provider admits guests yet.</p>
-        ) : (
-          providers.map((p) => (
-            <label className="check" key={p.id}>
-              <input
-                type="checkbox"
-                checked={chosen.includes(p.id)}
-                onChange={(e) =>
-                  onChange({
-                    guestProviders: e.target.checked
-                      ? [...chosen, p.id]
-                      : chosen.filter((id) => id !== p.id),
-                  })
-                }
-              />{" "}
-              {p.name}
-            </label>
-          ))
-        )}
-      </Field>
-      <Field
-        label="Only guests in these groups"
-        keepHint
-        hint="One group per line, as the provider reports it. Empty admits every guest."
-      >
-        <textarea
-          rows={3}
-          value={groups}
-          onChange={(e) => {
-            setGroups(e.target.value);
-            onChange({
-              guestGroups: e.target.value
-                .split("\n")
-                .map((g) => g.trim())
-                .filter(Boolean),
-            });
-          }}
-        />
-      </Field>
-    </>
-  );
-}
-
 function Editor({
   initial,
   servers,
   secrets,
   onChanged,
   onDeleted,
+  onOpenSession,
 }: {
   initial: App;
   servers: Environment[];
   secrets: string[];
   onChanged: (a: App) => void;
   onDeleted: () => void;
+  onOpenSession?: (id: string) => void;
 }) {
+  const aiShown = useAIPanel(initial.workspaceId),
+    [aiOpen, setAiOpen] = useState(false),
+    [proposal, setProposal] = useState<Proposal | null>(null);
   const [app, setApp] = useState(initial),
     [files, setFiles] = useState<Record<string, string>>(initial.files ?? {}),
     [file, setFile] = useState(
@@ -301,9 +172,9 @@ function Editor({
         Object.keys(initial.files ?? {}).sort()[0] ??
         "",
     ),
-    [tab, setTab] = useState<"code" | "settings" | "backends" | "builds">(
-      "code",
-    ),
+    [tab, setTab] = useState<
+      "code" | "settings" | "backends" | "reports" | "builds"
+    >("code"),
     [types, setTypes] = useState(""),
     [builds, setBuilds] = useState<Build[]>([]),
     [watch, setWatch] = useState<{ build: string; preview: boolean } | null>(
@@ -318,7 +189,13 @@ function Editor({
     () => JSON.stringify(files) !== JSON.stringify(app.files ?? {}),
     [files, app.files],
   );
-  const paths = Object.keys(files).sort();
+  const aiDraft: Draft = {
+    name: app.name,
+    description: app.description,
+    files,
+    framework: app.framework,
+    path: app.path,
+  };
   const loadBuilds = () =>
     api<Build[]>(`/apps/${app.id}/builds`)
       .then(setBuilds)
@@ -392,21 +269,9 @@ function Editor({
     });
   const queue = (path: string, body: unknown, preview: boolean) =>
     act(async () => {
-      const res = await fetch("/api" + path, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
-        body: JSON.stringify(body),
-      });
-      const out = await res.json();
-      if (!res.ok) throw new Error(out.error ?? res.statusText);
-      setWatch({ build: res.headers.get("X-WMI-Build") ?? "", preview });
+      setWatch({ build: await queueBuild(path, body), preview });
       setNotice(preview ? "Building a preview…" : "Building and deploying…");
       void loadBuilds();
-    });
-  const setTable = (i: number, patch: Partial<Table>) =>
-    setApp({
-      ...app,
-      tables: app.tables.map((t, j) => (j === i ? { ...t, ...patch } : t)),
     });
   return (
     <div className="panel apps-editor">
@@ -438,387 +303,106 @@ function Editor({
           onChange={(e) => setApp({ ...app, description: e.target.value })}
         />
       </Field>
-      <div className="tabs" role="tablist" aria-label="App sections">
-        {(["code", "settings", "backends", "builds"] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            role="tab"
-            aria-selected={tab === t}
-            tabIndex={tab === t ? 0 : -1}
-            onKeyDown={tabKeys}
-            className={tab === t ? "active" : ""}
-            onClick={() => setTab(t)}
+      <Tabs
+        label="App sections"
+        tabs={[
+          { id: "code", label: "Code" },
+          { id: "settings", label: "Settings" },
+          { id: "backends", label: "Backends" },
+          { id: "reports", label: "Reports" },
+          { id: "builds", label: "Builds" },
+        ]}
+        active={tab}
+        onChange={(id) => setTab(id as typeof tab)}
+      >
+        <ErrorBox error={error} />
+        {notice && (
+          <div className="notice" role="status">
+            {notice}
+          </div>
+        )}
+        {tab === "code" && aiShown && !aiOpen && (
+          <div className="apps-ai-open">
+            <button type="button" onClick={() => setAiOpen(true)}>
+              <Sparkles size={16} aria-hidden="true" /> AI
+            </button>
+          </div>
+        )}
+        {tab === "code" && (
+          <div
+            className="apps-code"
+            data-ai={aiOpen && aiShown ? "true" : undefined}
           >
-            {t === "code"
-              ? "Code"
-              : t === "settings"
-                ? "Settings"
-                : t === "backends"
-                  ? "Backends"
-                  : "Builds"}
-          </button>
-        ))}
-      </div>
-      <ErrorBox error={error} />
-      {notice && (
-        <div className="notice" role="status">
-          {notice}
-        </div>
-      )}
-      {tab === "code" && (
-        <div className="apps-code">
-          <nav className="apps-files" aria-label="Files">
-            <ul>
-              {paths.map((p) => (
-                <li key={p}>
-                  <button
-                    type="button"
-                    aria-current={p === file ? "true" : undefined}
-                    onClick={() => setFile(p)}
-                  >
-                    {p}
-                  </button>
+            <Files
+              files={files}
+              file={file}
+              types={types}
+              setFiles={setFiles}
+              setFile={setFile}
+              instead={
+                proposal && (
+                  <ProposedChange
+                    proposal={proposal}
+                    draft={aiDraft}
+                    onAccept={(p) => {
+                      const next = p.files ?? {};
+                      setProposal(null);
+                      setFiles(next);
+                      if (!(file in next)) setFile(Object.keys(next).sort()[0]);
+                    }}
+                  />
+                )
+              }
+            />
+            {aiOpen && aiShown && (
+              <aside className="apps-ai" aria-label="AI">
+                <AIPanel
+                  workspaceId={app.workspaceId}
+                  kind="app"
+                  itemId={app.id}
+                  draft={aiDraft}
+                  onProposal={setProposal}
+                  onOpenSession={onOpenSession}
+                  onClose={() => setAiOpen(false)}
+                />
+              </aside>
+            )}
+          </div>
+        )}
+        {tab === "settings" && (
+          <>
+            <AppSettings
+              app={app}
+              setApp={setApp}
+              servers={servers}
+              secrets={secrets}
+            />
+            <WorkspaceStart app={app} onChanged={setApp} />
+          </>
+        )}
+        {tab === "backends" && (
+          <section aria-label="Backends">
+            <HelpTip doc="apps" className="muted small">
+              Files in backend/ are the app's backends: the frontend calls
+              backend.&lt;name&gt;(args) from the wmi module, typed from each
+              backend's main.
+            </HelpTip>
+            <ul className="apps-backends">
+              {(app.backends ?? []).map((b) => (
+                <li key={b.name}>
+                  <code>backend.{b.name}</code> · {b.runtime} ·{" "}
+                  {Object.keys(b.schema?.properties ?? {}).join(", ") ||
+                    "no inputs"}
                 </li>
               ))}
             </ul>
-            <div className="form-actions">
-              <button
-                type="button"
-                onClick={() => {
-                  const p = prompt(
-                    "New file path, such as src/Chart.tsx or backend/orders.ts",
-                  )?.trim();
-                  if (!p) return;
-                  setFiles({ ...files, [p]: files[p] ?? "" });
-                  setFile(p);
-                }}
-              >
-                <FilePlus size={15} /> New File
-              </button>
-              {file && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const p = prompt("Rename " + file + " to", file)?.trim();
-                    if (!p || p === file) return;
-                    const next = { ...files, [p]: files[file] };
-                    delete next[file];
-                    setFiles(next);
-                    setFile(p);
-                  }}
-                >
-                  Rename
-                </button>
-              )}
-              {file && (
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() => {
-                    const next = { ...files };
-                    delete next[file];
-                    setFiles(next);
-                    setFile(Object.keys(next).sort()[0] ?? "");
-                  }}
-                >
-                  Delete File
-                </button>
-              )}
-            </div>
-          </nav>
-          <div className="apps-source">
-            {file ? (
-              <Suspense
-                fallback={
-                  <LoadingPlaceholder
-                    label="Loading the editor…"
-                    kind="detail"
-                  />
-                }
-              >
-                <CodeEditor
-                  key={file}
-                  path={file}
-                  label={"Source of " + file}
-                  value={files[file] ?? ""}
-                  language={languageOf(file)}
-                  declarations={ambient + types}
-                  onChange={(v) => setFiles((f) => ({ ...f, [file]: v }))}
-                />
-              </Suspense>
-            ) : (
-              <p className="muted">Add a file.</p>
-            )}
-          </div>
-        </div>
-      )}
-      {tab === "settings" && (
-        <div className="apps-settings">
-          <Field label="Who can use it">
-            <select
-              value={app.access}
-              onChange={(e) =>
-                setApp({ ...app, access: e.target.value as App["access"] })
-              }
-            >
-              <option value="members">
-                Signed-in members of the workspace
-              </option>
-              <option value="anonymous">
-                Anyone, without signing in (when anonymous apps are allowed)
-              </option>
-              <option value="guests">
-                Members, and guests from chosen identity providers
-              </option>
-            </select>
-          </Field>
-          {app.access === "guests" && (
-            <GuestAccess
-              settings={app.settings}
-              onChange={(s) =>
-                setApp({ ...app, settings: { ...app.settings, ...s } })
-              }
-            />
-          )}
-          <Field
-            label="Backends run as"
-            keepHint
-            hint="The publisher is whoever deployed the app last; viewers must be administrators."
-          >
-            <select
-              value={app.runAs}
-              onChange={(e) =>
-                setApp({ ...app, runAs: e.target.value as App["runAs"] })
-              }
-            >
-              <option value="publisher">The publisher</option>
-              <option value="viewer">The person using the app</option>
-            </select>
-          </Field>
-          <Field label="Backend timeout (seconds)">
-            <input
-              type="number"
-              min={1}
-              max={300}
-              value={app.settings.timeoutSeconds || 60}
-              onChange={(e) =>
-                setApp({
-                  ...app,
-                  settings: {
-                    ...app.settings,
-                    timeoutSeconds: Number(e.target.value),
-                  },
-                })
-              }
-            />
-          </Field>
-          <Field label="Server for Python backends">
-            <select
-              value={app.settings.environmentId ?? ""}
-              onChange={(e) =>
-                setApp({
-                  ...app,
-                  settings: {
-                    ...app.settings,
-                    environmentId: e.target.value || undefined,
-                  },
-                })
-              }
-            >
-              <option value="">None</option>
-              {servers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <section className="apps-tables" aria-label="Tables">
-            <h3>Tables</h3>
-            <HelpTip doc="apps" className="muted small">
-              The app reads and writes these with table(name), only as allowed
-              here.
-            </HelpTip>
-            {app.tables.map((t, i) => (
-              <fieldset
-                key={i}
-                className="apps-table"
-                aria-label={"Table " + (t.name || i + 1)}
-              >
-                <div className="form-grid">
-                  <Field label="Name in the app">
-                    <input
-                      value={t.name}
-                      onChange={(e) => setTable(i, { name: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="Table">
-                    <input
-                      value={t.table}
-                      onChange={(e) => setTable(i, { table: e.target.value })}
-                      placeholder="public.orders"
-                    />
-                  </Field>
-                  <Field label="Connection">
-                    <select
-                      value={t.connection}
-                      onChange={(e) =>
-                        setTable(i, { connection: e.target.value })
-                      }
-                    >
-                      <option value="">Choose a shared secret</option>
-                      {secrets.map((s) => (
-                        <option key={s}>{s}</option>
-                      ))}
-                    </select>
-                  </Field>
-                  <Field label="Database">
-                    <select
-                      value={t.dialect}
-                      onChange={(e) => setTable(i, { dialect: e.target.value })}
-                    >
-                      <option value="postgresql">PostgreSQL</option>
-                      <option value="mysql">MySQL</option>
-                    </select>
-                  </Field>
-                </div>
-                <div
-                  className="apps-operations"
-                  role="group"
-                  aria-label="Allowed operations"
-                >
-                  {["select", "insert", "update", "delete"].map((op) => (
-                    <label key={op} className="check">
-                      <input
-                        type="checkbox"
-                        checked={t.operations.includes(op)}
-                        onChange={(e) =>
-                          setTable(i, {
-                            operations: e.target.checked
-                              ? [...t.operations, op]
-                              : t.operations.filter((x) => x !== op),
-                          })
-                        }
-                      />{" "}
-                      {op}
-                    </label>
-                  ))}
-                </div>
-                <Field
-                  label="Columns"
-                  hint="Comma-separated; empty for every column."
-                >
-                  <input
-                    value={t.columns.join(", ")}
-                    onChange={(e) =>
-                      setTable(i, {
-                        columns: e.target.value
-                          .split(",")
-                          .map((x) => x.trim())
-                          .filter(Boolean),
-                      })
-                    }
-                  />
-                </Field>
-                <button
-                  type="button"
-                  className="danger"
-                  onClick={() =>
-                    setApp({
-                      ...app,
-                      tables: app.tables.filter((_, j) => j !== i),
-                    })
-                  }
-                >
-                  Remove Table
-                </button>
-              </fieldset>
-            ))}
-            <button
-              type="button"
-              onClick={() =>
-                setApp({
-                  ...app,
-                  tables: [
-                    ...app.tables,
-                    {
-                      name: "",
-                      connection: "",
-                      dialect: "postgresql",
-                      table: "",
-                      operations: ["select"],
-                      columns: [],
-                    },
-                  ],
-                })
-              }
-            >
-              Add Table
-            </button>
           </section>
-        </div>
-      )}
-      {tab === "backends" && (
-        <section aria-label="Backends">
-          <HelpTip doc="apps" className="muted small">
-            Files in backend/ are the app's backends: the frontend calls
-            backend.&lt;name&gt;(args) from the wmi module, typed from each
-            backend's main.
-          </HelpTip>
-          <ul className="apps-backends">
-            {(app.backends ?? []).map((b) => (
-              <li key={b.name}>
-                <code>backend.{b.name}</code> · {b.runtime} ·{" "}
-                {Object.keys(b.schema?.properties ?? {}).join(", ") ||
-                  "no inputs"}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      {tab === "builds" && (
-        <TableWrap>
-          <table aria-label="Builds">
-            <thead>
-              <tr>
-                <th>Started</th>
-                <th>State</th>
-                <th>Version</th>
-                <th>By</th>
-                <th aria-label="Execution" />
-              </tr>
-            </thead>
-            <tbody>
-              {builds.map((b) => (
-                <tr key={b.id}>
-                  <td>{formatDateTime(b.createdAt)}</td>
-                  <td>
-                    <Badge tone={tone(b.state)}>{b.state}</Badge>{" "}
-                    {b.preview && <Badge>preview</Badge>}
-                    {app.deployed?.id === b.id && (
-                      <Badge tone="good">deployed</Badge>
-                    )}
-                  </td>
-                  <td>{b.version}</td>
-                  <td>{b.createdBy}</td>
-                  <td>
-                    {b.jobId && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => setJob(b.jobId!)}
-                      >
-                        View Output
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
+        )}
+        {tab === "reports" && <Reports app={app} />}
+        {tab === "builds" && (
+          <Builds app={app} builds={builds} onOutput={setJob} />
+        )}
+      </Tabs>
       <div className="form-actions apps-actions">
         <button
           type="button"
@@ -895,9 +479,12 @@ function Editor({
 export default function Apps({
   workspace,
   servers = [],
+  onOpenSession,
 }: {
   workspace?: string;
   servers?: Environment[];
+  // onOpenSession opens a session of the AI panel on its own page.
+  onOpenSession?: (id: string) => void;
 }) {
   const [list, setList] = useState<App[]>([]),
     [open, setOpen] = useState<App | null>(null),
@@ -944,13 +531,35 @@ export default function Apps({
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
   }, []);
+  if (open?.framework === "visual")
+    return (
+      <Suspense
+        fallback={
+          <LoadingPlaceholder label="Loading the app builder…" kind="detail" />
+        }
+      >
+        <Builder
+          key={open.id}
+          initial={open}
+          servers={servers}
+          secrets={secrets}
+          onBack={() => setOpen(null)}
+          onChanged={() => void load()}
+          onDeleted={() => {
+            setOpen(null);
+            void load();
+          }}
+          onOpenSession={onOpenSession}
+        />
+      </Suspense>
+    );
   return (
     <>
       <SectionTitle
         helpDoc="apps"
         eyebrow="AUTOMATION"
         title="Apps"
-        description="Internal apps with React, Svelte or plain TypeScript frontends, backends that run on your workers, and permitted data tables."
+        description="Internal apps you drag together from components, or write with React, Svelte or plain TypeScript."
         action={
           <button className="primary" onClick={() => setCreating(true)}>
             <AppWindow size={16} /> New App
@@ -997,7 +606,7 @@ export default function Apps({
               >
                 <strong>{a.name}</strong>
                 <span>
-                  {a.framework} · /apps/{a.path}
+                  {frameworks[a.framework] ?? a.framework} · /apps/{a.path}
                 </span>
                 {a.deployed ? (
                   <Badge tone="good">deployed v{a.deployed.version}</Badge>
@@ -1018,6 +627,7 @@ export default function Apps({
                 setOpen(null);
                 void load();
               }}
+              onOpenSession={onOpenSession}
             />
           ) : (
             <Empty

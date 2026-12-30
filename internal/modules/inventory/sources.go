@@ -248,11 +248,12 @@ func (m *Module) collectFleets(ctx context.Context) (Batch, error) {
 // composeFile is the part of a Compose definition the inventory reads.
 type composeFile struct {
 	Services map[string]struct {
-		Image       string    `yaml:"image"`
-		DependsOn   yaml.Node `yaml:"depends_on"`
-		Environment yaml.Node `yaml:"environment"`
-		Volumes     []any     `yaml:"volumes"`
-		Healthcheck *struct {
+		Image         string    `yaml:"image"`
+		ContainerName string    `yaml:"container_name"`
+		DependsOn     yaml.Node `yaml:"depends_on"`
+		Environment   yaml.Node `yaml:"environment"`
+		Volumes       []any     `yaml:"volumes"`
+		Healthcheck   *struct {
 			Disable any       `yaml:"disable"`
 			Test    yaml.Node `yaml:"test"`
 		} `yaml:"healthcheck"`
@@ -358,8 +359,14 @@ func dependsOn(n yaml.Node) []string {
 // secret are never read.
 var hostSuffixes = []string{"_HOST", "_HOSTNAME", "_URL", "_ADDR", "_ADDRESS", "_DSN", "_SERVER", "_ENDPOINT"}
 
-// envHosts lists the hosts named by address-like environment variables.
-func envHosts(n yaml.Node) map[string]string {
+// address is the part of a setting's value that is kept.
+type address struct {
+	host string
+	port int
+}
+
+// envHosts lists the addresses that address-like environment variables name.
+func envHosts(n yaml.Node) map[string]address {
 	pairs := map[string]string{}
 	switch n.Kind {
 	case yaml.SequenceNode:
@@ -372,7 +379,7 @@ func envHosts(n yaml.Node) map[string]string {
 			pairs[n.Content[i].Value] = n.Content[i+1].Value
 		}
 	}
-	out := map[string]string{}
+	out := map[string]address{}
 	for k, v := range pairs {
 		upper := strings.ToUpper(k)
 		if secretish.MatchString(upper) || strings.Contains(v, "${") {
@@ -388,7 +395,7 @@ func envHosts(n yaml.Node) map[string]string {
 			continue
 		}
 		if h := hostOf(v); h != "" {
-			out[k] = h
+			out[k] = address{h, portOf(v)}
 		}
 	}
 	return out
@@ -433,6 +440,7 @@ func (m *Module) collectStacks(ctx context.Context, live Live) (Batch, error) {
 	registries := m.registriesByHost(ctx)
 	kinds := m.names(ctx, `SELECT id::text,kind FROM environments`)
 	inference := m.settings(ctx).Inference
+	databases := m.knownDatabases(ctx)
 	// Definitions are sealed; the stacks module opens each for this call
 	// only, and only their structure is kept (§6.3).
 	err := live.StackDefinitions(ctx, func(id, name, env, definition string) {
@@ -459,7 +467,14 @@ func (m *Module) collectStacks(ctx context.Context, live Live) (Batch, error) {
 			}
 			b.Assets = append(b.Assets, Asset{Key: skey, Kind: "stack-service", Name: name + "/" + svc, Ref: id, PermKind: "stack", PermID: id, Scope: env, Facts: facts})
 			b.Edges = append(b.Edges, Edge{From: skey, To: key, Type: PartOf, Rule: "compose.service"})
+			uses := func(host string, port int, evidence map[string]any) {
+				if d, e, ok := databaseEdge(databases, env, id, name, file, host, port); ok && (inference || e.Origin != Inferred) {
+					e.From, e.To, e.Type, e.Via, e.Evidence = skey, "database:"+d, DependsOn, "database", evidence
+					b.Edges = append(b.Edges, e)
+				}
+			}
 			for _, dep := range dependsOn(s.DependsOn) {
+				uses(dep, 0, map[string]any{"depends_on": dep})
 				if _, ok := file.Services[dep]; ok {
 					b.Edges = append(b.Edges, Edge{From: skey, To: "stack-service:" + id + "/" + dep, Type: DependsOn, Via: "compose", Rule: "compose.depends-on", Evidence: map[string]any{"depends_on": dep}})
 				}
@@ -469,8 +484,14 @@ func (m *Module) collectStacks(ctx context.Context, live Live) (Batch, error) {
 					b.Edges = append(b.Edges, Edge{From: skey, To: "registry:" + rid, Type: DependsOn, Via: "image", Rule: "image.registry", Evidence: map[string]any{"image": s.Image}})
 				}
 			}
+			for variable, at := range envHosts(s.Environment) {
+				if at.host != svc {
+					uses(at.host, at.port, map[string]any{"variable": variable, "host": at.host})
+				}
+			}
 			if inference {
-				for variable, host := range envHosts(s.Environment) {
+				for variable, at := range envHosts(s.Environment) {
+					host := at.host
 					if host == svc {
 						continue
 					}
@@ -1136,7 +1157,7 @@ func (m *Module) collectUptime(ctx context.Context) (Batch, error) {
 		}
 		rows.Close()
 	}
-	rows, err := m.DB.Query(ctx, `SELECT m.id::text,m.name,m.type,m.active,COALESCE(m.resource,'null'::jsonb),m.spec,COALESCE(s.status,'unknown') FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id ORDER BY m.name`)
+	rows, err := m.DB.Query(ctx, `SELECT m.id::text,m.name,m.type,m.active,COALESCE(m.resource,'null'::jsonb),m.spec,COALESCE(s.status,'unknown') FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.tenant_id=1 ORDER BY m.name`)
 	if err != nil {
 		return b, err
 	}
@@ -1195,7 +1216,7 @@ func (m *Module) collectUptime(ctx context.Context) (Batch, error) {
 		}
 	}
 	rows.Close()
-	rows, err = m.DB.Query(ctx, `SELECT id::text,name,slug,published FROM uptime_pages ORDER BY name`)
+	rows, err = m.DB.Query(ctx, `SELECT id::text,name,slug,published FROM uptime_pages WHERE tenant_id=1 ORDER BY name`)
 	if err != nil {
 		return b, err
 	}
@@ -1299,7 +1320,7 @@ func (m *Module) collectAutomation(ctx context.Context) (Batch, error) {
 		}
 		return rows.Err()
 	}
-	err := add(`SELECT id::text,name,workspace_id::text,method,path,COALESCE(action_id::text,''),COALESCE(flow_id::text,''),enabled FROM http_routes`, "http-route",
+	err := add(`SELECT id::text,name,workspace_id::text,method,path,COALESCE(action_id::text,''),COALESCE(flow_id::text,''),enabled FROM http_routes WHERE tenant_id=1`, "http-route",
 		func(id, name, ws string, x []any) (Asset, []Edge) {
 			method, path, action, flow, enabled := *x[0].(*string), *x[1].(*string), *x[2].(*string), *x[3].(*string), *x[4].(*bool)
 			key := "http-route:" + id
@@ -1317,7 +1338,7 @@ func (m *Module) collectAutomation(ctx context.Context) (Batch, error) {
 	}
 	for _, q := range []struct{ query, kind string }{
 		{`SELECT id::text,name,workspace_id::text FROM actions`, "action"},
-		{`SELECT id::text,name,workspace_id::text FROM flows`, "flow"},
+		{`SELECT id::text,name,workspace_id::text FROM flows WHERE tenant_id=1`, "flow"},
 	} {
 		if err := add(q.query, q.kind, func(id, name, ws string, _ []any) (Asset, []Edge) { return Asset{Name: name}, nil }, nil); err != nil {
 			return b, err
@@ -1328,7 +1349,7 @@ func (m *Module) collectAutomation(ctx context.Context) (Batch, error) {
 	}, nil); err != nil {
 		return b, err
 	}
-	if err := add(`SELECT id::text,name,workspace_id::text,kind,COALESCE(procedure_id::text,''),COALESCE(flow_id::text,''),COALESCE(action_id::text,''),enabled FROM schedules`, "schedule",
+	if err := add(`SELECT id::text,name,workspace_id::text,kind,COALESCE(procedure_id::text,''),COALESCE(flow_id::text,''),COALESCE(action_id::text,''),enabled FROM schedules WHERE tenant_id=1`, "schedule",
 		func(id, name, ws string, x []any) (Asset, []Edge) {
 			kind, proc, flow, action, enabled := *x[0].(*string), *x[1].(*string), *x[2].(*string), *x[3].(*string), *x[4].(*bool)
 			key := "schedule:" + id

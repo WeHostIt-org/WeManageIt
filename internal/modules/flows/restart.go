@@ -87,7 +87,7 @@ func (m *Module) restart(w http.ResponseWriter, r *http.Request) {
 	// it (L-7). Administrators acting as themselves restart any.
 	caller := workspaces.Caller(r.Context())
 	if caller.Role != "admin" && actor != caller.ID {
-		if level, _ := workspaces.CallerItemLevel(r.Context(), m.DB, "flow", flowID); level < 3 {
+		if m.callerLevel(r.Context(), flowID) < 3 {
 			platform.Error(w, 403, "You may restart only your own runs of this Flow")
 			return
 		}

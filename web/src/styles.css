@@ -4290,6 +4290,20 @@ fieldset.segmented {
 .update-proposal > .chips {
   margin-bottom: var(--space-16);
 }
+.update-proposal details {
+  margin-bottom: var(--space-16);
+}
+.update-notes {
+  max-height: 20rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.owner-reviewers .button-row > select,
+.owner-reviewers .button-row > input {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
 .update-settings {
   max-width: 46rem;
 }

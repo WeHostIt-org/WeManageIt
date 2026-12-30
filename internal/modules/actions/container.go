@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"time"
 
@@ -111,6 +112,46 @@ func workArchive(files map[string]string, links map[string]string, codebase []co
 	return buf.Bytes(), err
 }
 
+// stripWork moves an archive of /work to the folder itself.
+func stripWork(archive []byte) ([]byte, error) {
+	var buf bytes.Buffer
+	tr, tw := tar.NewReader(bytes.NewReader(archive)), tar.NewWriter(&buf)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if h.Name = strings.TrimPrefix(h.Name, "work/"); h.Name == "" {
+			continue
+		}
+		if err = tw.WriteHeader(h); err != nil {
+			return nil, err
+		}
+		if _, err = io.Copy(tw, tr); err != nil {
+			return nil, err
+		}
+	}
+	err := tw.Close()
+	return buf.Bytes(), err
+}
+
+// containerArtifacts copies a finished container's artifacts folder to
+// storage.
+func (m *Module) containerArtifacts(ctx context.Context, e *containers.Engine, client *http.Client, id string, p payload, out io.Writer) error {
+	dir, err := os.MkdirTemp("", "wmi-artifacts-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	if _, err = copyOut(ctx, e, client, id, "/work/"+p.Settings.Artifacts.folder(), dir, nil); err != nil {
+		return fmt.Errorf("The artifacts could not be read: %w", err)
+	}
+	return m.keepArtifacts(ctx, p, dir, out)
+}
+
 // request sends a raw request to the engine, for bodies and streams Call
 // does not handle.
 func request(ctx context.Context, e *containers.Engine, client *http.Client, method, path, contentType string, body io.Reader) (*http.Response, error) {
@@ -184,6 +225,15 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 			return nil, err
 		}
 	}
+	held, volumes, release, err := m.takeVolumes(ctx, p, out)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	mounts = append(mounts, held...)
+	if p.extensions {
+		mounts = append(mounts, mount{Volume: duckdbVolume, Target: DuckDBExtensions})
+	}
 	host := map[string]any{"Init": true, "Mounts": mountsConfig(mounts)}
 	config := map[string]any{
 		"Image": image, "WorkingDir": "/work", "Env": append(append(append([]string{"HOME=/tmp"}, rt.env...), env...), depEnv...),
@@ -217,6 +267,9 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	}()
 	args, _ := json.Marshal(p.Arguments)
 	files["args.json"] = string(args)
+	for name, body := range p.Files {
+		files[name] = body
+	}
 	if rt.ID == "ansible" {
 		inventory := p.Settings.Inventory
 		if strings.TrimSpace(inventory) == "" {
@@ -224,11 +277,26 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 		}
 		files["inventory"] = inventory
 	}
+	if a := p.Settings.Artifacts; a != nil {
+		codebase = append(codebase, codebaseEntry{Name: a.folder(), Dir: true})
+	}
 	archive, err := workArchive(files, links, codebase)
 	if err != nil {
 		return nil, err
 	}
-	res, err := request(ctx, e, &stream, "PUT", "/containers/"+created.ID+"/archive?path=%2F", "application/x-tar", bytes.NewReader(archive))
+	if err = m.openMounts(ctx, e, &stream, created.ID, image, held, prof.ReadOnlyRoot); err != nil {
+		return nil, err
+	}
+	root := "%2F"
+	if prof.ReadOnlyRoot {
+		// Docker copies nothing into a read-only root, only into the
+		// volume at /work.
+		root = "%2Fwork"
+		if archive, err = stripWork(archive); err != nil {
+			return nil, err
+		}
+	}
+	res, err := request(ctx, e, &stream, "PUT", "/containers/"+created.ID+"/archive?path="+root, "application/x-tar", bytes.NewReader(archive))
 	if err != nil {
 		return nil, fmt.Errorf("Could not copy the script into the container: %w", err)
 	}
@@ -236,11 +304,27 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	if _, err = e.Call(ctx, "POST", "/containers/"+created.ID+"/start", nil); err != nil {
 		return nil, fmt.Errorf("Could not start the container: %w", err)
 	}
+	// Whatever the outcome, the volumes are measured and copied once the
+	// script no longer writes to them.
+	defer func() {
+		if ctx.Err() != nil {
+			stop, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			_, _ = e.Call(stop, "POST", "/containers/"+created.ID+"/stop?t=5", nil)
+			cancel()
+		}
+		m.afterVolumes(ctx, e, &stream, created.ID, p, volumes, held, out)
+	}()
 	if res, err = request(ctx, e, &stream, "GET", "/containers/"+created.ID+"/logs?follow=true&stdout=true&stderr=true", "", nil); err != nil {
 		return nil, fmt.Errorf("Could not read the output: %w", err)
 	}
-	err = streamLogs(res.Body, out)
+	logs := out
+	agent := &agentLog{out: out}
+	if p.Agent != nil {
+		logs = agent
+	}
+	err = streamLogs(res.Body, logs)
 	res.Body.Close()
+	_ = agent.Close()
 	if ctx.Err() != nil {
 		return nil, errors.New("Action stopped")
 	}
@@ -257,6 +341,17 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 	err = json.NewDecoder(res.Body).Decode(&waited)
 	res.Body.Close()
 	result := readResult(ctx, e, &stream, created.ID)
+	if p.Agent != nil && len(result) == 0 {
+		result = agent.result()
+	}
+	if a := p.Settings.Artifacts; a != nil {
+		if keepErr := m.containerArtifacts(ctx, e, &stream, created.ID, p, out); keepErr != nil {
+			fmt.Fprintln(out, keepErr)
+			if err == nil && waited.StatusCode == 0 {
+				return result, keepErr
+			}
+		}
+	}
 	if p.Workflow != nil && p.Workflow.Mode == "orchestrate" {
 		if b, ok := readFile(ctx, e, &stream, created.ID, "/work/workflow.json", 1<<20); ok {
 			m.saveWorkflowOutput(ctx, p.Job, b)
@@ -269,6 +364,9 @@ func (m *Module) runContainer(ctx context.Context, rt Runtime, p payload, env []
 		return result, errors.New("Docker: " + waited.Error.Message)
 	case waited.StatusCode != 0:
 		return result, fmt.Errorf("Action exited with status %d", waited.StatusCode)
+	case agent.failed:
+		// Claude Code says so in its result even when it exits with 0.
+		return result, errors.New("The agent stopped without finishing: " + clip(agent.answer, 500))
 	}
 	return result, nil
 }

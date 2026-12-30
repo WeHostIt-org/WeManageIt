@@ -52,7 +52,12 @@ import { ThreatIntelTab } from "./ThreatIntel";
 import { ResponseSettings, ResponseTab } from "./Response";
 import { IDSSettings, IDSTab } from "./IDS";
 import { AlertsTab, InvestigateTab, LogsTab, ReportsTab } from "./Investigate";
+import { DevicesTab } from "./Devices";
+import { LogInputsTab } from "./LogInputs";
+import { EngineCatalog, PosturePanel } from "./Posture";
+import { capabilityText, scoreTone } from "./insight";
 import { SettingScope } from "../../components/SettingsSection";
+import "./firewall.css";
 
 type TabId =
   | "overview"
@@ -63,6 +68,8 @@ type TabId =
   | "exposure"
   | "paths"
   | "rulesets"
+  | "devices"
+  | "loginputs"
   | "threat"
   | "response"
   | "ids"
@@ -82,6 +89,8 @@ function tabFromHash(): TabId {
     t === "exposure" ||
     t === "paths" ||
     t === "rulesets" ||
+    t === "devices" ||
+    t === "loginputs" ||
     t === "threat" ||
     t === "response" ||
     t === "ids" ||
@@ -94,6 +103,8 @@ function tabFromHash(): TabId {
     ? t
     : "overview";
 }
+
+const adminTabs: TabId[] = ["settings", "cloudflare", "devices", "loginputs"];
 
 function addressFromHash(): string {
   return (
@@ -199,12 +210,14 @@ function OverviewTab({
           { label: "Blocked in 24 Hours", value: data.blocked24h },
         ]}
       />
+      <PosturePanel posture={data.posture} onOpen={onOpen} />
       <Panel title="Servers" flush>
         <div className="table-scroll">
           <table aria-label="Servers and their firewalls">
             <thead>
               <tr>
                 <th>Server</th>
+                <th>Score</th>
                 <th>State</th>
                 <th>Controlling</th>
                 <th>Engines</th>
@@ -216,6 +229,9 @@ function OverviewTab({
               {data.servers.map((s) => {
                 const st = stateText(s.state);
                 const f = freshness(s.checkedAt, now, 5, s.staleReason);
+                const score = data.posture.servers.find(
+                  (p) => p.environmentId === s.environmentId,
+                )?.score;
                 return (
                   <tr key={s.environmentId}>
                     <td>
@@ -226,6 +242,13 @@ function OverviewTab({
                       >
                         {s.name}
                       </button>
+                    </td>
+                    <td>
+                      {score === undefined ? (
+                        <span className="muted">Not scored</span>
+                      ) : (
+                        <Status tone={scoreTone(score)}>{score}</Status>
+                      )}
                     </td>
                     <td>
                       <Status tone={st.tone}>{st.text}</Status>
@@ -526,6 +549,11 @@ function RulesTab({
     void load();
   }, [load]);
   useLiveRead(load, interval, paused || !view?.live.on);
+  // The agent sends what changes while the page is open.
+  useLive(
+    paused || !chosen ? [] : [`api:/environments/${chosen}/firewall`],
+    load,
+  );
   async function refresh() {
     setBusy(true);
     try {
@@ -604,6 +632,7 @@ function RulesTab({
                       <th>Version</th>
                       <th>Default Policy</th>
                       <th>Rules</th>
+                      <th>WeManageIt Can</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -637,6 +666,7 @@ function RulesTab({
                               .join(", ") || "-"}
                           </td>
                           <td>{e.rules}</td>
+                          <td>{capabilityText(e.capabilities ?? [])}</td>
                         </tr>
                       );
                     })}
@@ -644,6 +674,7 @@ function RulesTab({
                 </table>
               </div>
             )}
+            <EngineCatalog />
           </Panel>
           <Panel
             title="Rules"
@@ -1168,7 +1199,7 @@ export default function FirewallPage({ user }: { user: User }) {
   const admin = user.role === "admin";
   const [tab, setTab] = useState<TabId>(() => {
     const t = tabFromHash();
-    return (t === "settings" || t === "cloudflare") && !admin ? "overview" : t;
+    return adminTabs.includes(t) && !admin ? "overview" : t;
   });
   const [server, setServer] = useState(serverFromHash);
   const [address, setAddress] = useState(addressFromHash);
@@ -1206,6 +1237,7 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "blocks", label: "Blocks", group: "Rules" },
     { id: "rules", label: "Rules", group: "Rules" },
     { id: "rulesets", label: "Rule Sets", group: "Rules" },
+    ...(admin ? [{ id: "devices", label: "Devices", group: "Rules" }] : []),
     { id: "traffic", label: "Traffic", group: "Traffic" },
     { id: "proxy", label: "Pangolin and Proxy", group: "Traffic" },
     ...(admin
@@ -1220,7 +1252,12 @@ export default function FirewallPage({ user }: { user: User }) {
     { id: "logs", label: "Logs", group: "Records" },
     { id: "reports", label: "Reports", group: "Records" },
     { id: "alerts", label: "Alerts", group: "Records" },
-    ...(admin ? [{ id: "settings", label: "Settings", group: "Setup" }] : []),
+    ...(admin
+      ? [
+          { id: "loginputs", label: "Log Inputs", group: "Setup" },
+          { id: "settings", label: "Settings", group: "Setup" },
+        ]
+      : []),
   ];
   // The bar speaks for the Servers that can be read; the others say why
   // in their own row.
@@ -1289,6 +1326,7 @@ export default function FirewallPage({ user }: { user: User }) {
         )}
         {tab === "traffic" && (
           <TrafficTab
+            admin={admin}
             server={server}
             onServer={(id) => {
               setServer(id);
@@ -1322,6 +1360,8 @@ export default function FirewallPage({ user }: { user: User }) {
         {tab === "paths" && <PathsTab user={user} />}
         {tab === "rulesets" && (
           <RuleSetsTab
+            admin={admin}
+            onDevices={() => choose("devices")}
             onOpenServer={(id) => {
               setServer(id);
               setTab("rules");
@@ -1330,6 +1370,8 @@ export default function FirewallPage({ user }: { user: User }) {
           />
         )}
         {tab === "cloudflare" && admin && <CloudflareTab />}
+        {tab === "devices" && admin && <DevicesTab />}
+        {tab === "loginputs" && admin && <LogInputsTab />}
         {tab === "settings" && admin && <SettingsTab />}
       </Tabs>
     </>

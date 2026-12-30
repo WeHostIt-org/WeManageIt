@@ -60,8 +60,19 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		reply(200, dict{"policies": list})
 		return
 	}
+	if p == "/api/iam/principals" {
+		if r.URL.Query().Get("name") != "olive" {
+			reply(404, dict{"error": "Nothing has that name"})
+			return
+		}
+		reply(200, dict{"id": "u-olive", "name": "olive", "kind": "person", "principal": "user:u-olive"})
+		return
+	}
+	if f.links(p, r.Method, in, reply) {
+		return
+	}
 	collection := map[string]bool{"/api/agent-keys": true, "/api/flows": true, "/api/observe/rules": true, "/api/alerters": true,
-		"/api/uptime/monitors": true, "/api/uptime/pages": true, "/api/tenants": true, "/api/shared-values": true, "/api/iam/groups": true}[p]
+		"/api/uptime/monitors": true, "/api/uptime/pages": true, "/api/tenants": true, "/api/shared-values": true, "/api/iam/groups": true, "/api/iam/permissions": true, "/api/iam/roles": true}[p]
 	idKey := map[string]string{"/api/observe/rules": "uid", "/api/shared-values": "name"}
 	switch {
 	case collection && r.Method == "GET":
@@ -143,6 +154,51 @@ func (f *fakeCore) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// links serves a group's members and a role template's assignments, which
+// have no ID of their own.
+func (f *fakeCore) links(p, method string, in dict, reply func(int, any)) bool {
+	parts := strings.Split(p, "/")
+	if len(parts) < 6 || parts[2] != "iam" || parts[5] != "members" && parts[5] != "assignments" {
+		return false
+	}
+	owner, field, match := f.objects[strings.Join(parts[:5], "/")], parts[5], "principal"
+	if owner == nil {
+		reply(404, dict{"error": "Not found"})
+		return true
+	}
+	if field == "members" {
+		match = "userId"
+	}
+	list, _ := owner[field].([]any)
+	who := ""
+	if len(parts) == 7 {
+		who = parts[6]
+	} else if method == "POST" {
+		who, _ = in["principal"].(string)
+	}
+	rest := []any{}
+	for _, x := range list {
+		if x.(dict)[match] != who {
+			rest = append(rest, x)
+		}
+	}
+	switch method {
+	case "GET":
+		reply(200, list)
+		return true
+	case "DELETE":
+		if len(rest) == len(list) {
+			reply(404, dict{"error": "Not found"})
+			return true
+		}
+	default:
+		rest = append(rest, dict{match: who})
+	}
+	owner[field] = rest
+	reply(200, dict{"ok": true})
+	return true
+}
+
 // save replaces an object's settings and takes its secrets out.
 func (f *fakeCore) save(at string, o, in dict) {
 	for k := range o {
@@ -154,6 +210,13 @@ func (f *fakeCore) save(at string, o, in dict) {
 		if k != "version" && k != "days" {
 			o[k] = v
 		}
+	}
+	if ids, ok := o["managers"].([]any); ok {
+		people := []any{}
+		for _, id := range ids {
+			people = append(people, dict{"id": id, "username": "someone"})
+		}
+		o["managers"] = people
 	}
 	if d, ok := o["destination"]; ok {
 		f.secrets[at] = encoded(d)
@@ -208,7 +271,7 @@ func (f *fakeCore) find(path, key, value string) (string, dict) {
 // Every resource of the table is created, read back, planned without
 // changes, changed in place, imported and deleted.
 func TestEveryResource(t *testing.T) {
-	covered := map[string]bool{"wemanageit_tenant_quota": true}
+	covered := map[string]bool{"wemanageit_tenant_quota": true, "wemanageit_group_member": true, "wemanageit_role_assignment": true}
 	for _, x := range examples() {
 		covered[x.kind] = true
 		t.Run(x.kind, func(t *testing.T) {
@@ -238,6 +301,25 @@ func TestEveryResource(t *testing.T) {
 			t.Fatal("destroying the resource deleted the tenant")
 		}
 	})
+}
+
+// A membership and an assignment join two objects: their IDs name both.
+func TestLinks(t *testing.T) {
+	f, url := newFakeCore(t)
+	h := newHarness(t, url, "test-key")
+	olive, problem := h.account("olive")
+	if got := olive["principal"]; problem != "" || !got.Equal(tftypes.NewValue(tftypes.String, "user:u-olive")) {
+		t.Fatalf("account: %v %s", got, problem)
+	}
+	if _, problem := h.account("nobody"); !strings.Contains(problem, "Nothing has that name") {
+		t.Fatalf("an unknown account: %q", problem)
+	}
+	group := h.apply("wemanageit_group", h.none("wemanageit_group"), dict{"name": "Web", "managers": []string{"u-olive"}}).text("id")
+	role := h.apply("wemanageit_role_template", h.none("wemanageit_role_template"), dict{"name": "Reader"}).text("id")
+	h.links(group, role, "u-olive")
+	if got := f.objects["/api/iam/groups/"+group]["members"]; len(got.([]any)) != 0 {
+		t.Fatalf("members after destroy: %v", got)
+	}
 }
 
 // Write-only values reach Core on creation and on every change, and the

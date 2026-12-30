@@ -145,11 +145,13 @@ export default function NewScript({
   servers,
   secrets,
   languages,
+  workspaceId,
   onCompare,
   onClose,
   onCreate,
 }: {
   languages: Language[];
+  workspaceId?: string;
   onCompare: () => void;
   from?: Editing;
   runtime: Read<RuntimeInfo>;
@@ -227,6 +229,7 @@ export default function NewScript({
               runtimes={runtimes}
               dialects={runtime.data.dialects}
               settings={e.settings}
+              workspaceId={workspaceId}
               servers={servers}
               secrets={secrets}
               onRuntime={(id) =>

@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ type Member struct {
 	DisplayName string     `json:"displayName"`
 	Email       string     `json:"email"`
 	Role        string     `json:"role"`
+	RoleName    string     `json:"roleName,omitempty"`
 	MFA         bool       `json:"mfa"`
 	AddedBy     string     `json:"addedBy"`
 	AddedAt     time.Time  `json:"addedAt"`
@@ -30,7 +32,7 @@ type Member struct {
 // members lists a tenant's members, removed ones last, queried by the
 // tenant's ID so nothing of another tenant can appear.
 func (m *Module) members(w http.ResponseWriter, r *http.Request, id tenant.ID) {
-	rows, err := m.DB.Query(r.Context(), `SELECT u.id::text,u.username,u.display_name,COALESCE(u.email,''),x.role,
+	rows, err := m.DB.Query(r.Context(), `SELECT u.id::text,u.username,u.display_name,COALESCE(u.email,''),x.role,`+roleNameSQL("x")+`,
  EXISTS(SELECT 1 FROM auth_totp a WHERE a.user_id=u.id) OR EXISTS(SELECT 1 FROM auth_passkeys p WHERE p.user_id=u.id),
  x.added_by,x.added_at,x.removed_at,x.removed_by
  FROM tenant_members x JOIN users u ON u.id=x.user_id WHERE x.tenant_id=$1 AND x.tenant_id<>1
@@ -43,7 +45,7 @@ func (m *Module) members(w http.ResponseWriter, r *http.Request, id tenant.ID) {
 	out := []Member{}
 	for rows.Next() {
 		var mb Member
-		if err := rows.Scan(&mb.UserID, &mb.Username, &mb.DisplayName, &mb.Email, &mb.Role, &mb.MFA, &mb.AddedBy, &mb.AddedAt, &mb.RemovedAt, &mb.RemovedBy); err != nil {
+		if err := rows.Scan(&mb.UserID, &mb.Username, &mb.DisplayName, &mb.Email, &mb.Role, &mb.RoleName, &mb.MFA, &mb.AddedBy, &mb.AddedAt, &mb.RemovedAt, &mb.RemovedBy); err != nil {
 			platform.Error(w, 500, "Could not read members")
 			return
 		}
@@ -77,6 +79,9 @@ func lockUser(ctx context.Context, tx pgx.Tx, userID string) bool {
 // addMember makes userID an active member of id with role (adding them
 // back if they were removed).
 func addMember(ctx context.Context, tx pgx.Tx, id tenant.ID, userID, role, by string) error {
+	if err := tiedElsewhere(ctx, tx, id, userID); err != nil {
+		return err
+	}
 	if err := keepPlatform(ctx, tx, userID); err != nil {
 		return err
 	}
@@ -130,6 +135,11 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request, tx pgx.Tx, c chan
 			platform.Error(w, 500, "Could not remove the member")
 			return false
 		}
+		// Their groups' roles would come back with them otherwise.
+		if _, err := tx.Exec(ctx, `DELETE FROM tenant_group_members x USING tenant_groups g WHERE g.id=x.group_id AND g.tenant_id=$1 AND x.user_id=$2::uuid`, int64(c.id), c.userID); err != nil {
+			platform.Error(w, 500, "Could not remove the member")
+			return false
+		}
 		// How far they were with getting started here goes with them.
 		if err := onboarding.Forget(ctx, tx, onboarding.Person{ID: c.userID, Tenant: c.id}); err != nil {
 			platform.Error(w, 500, "Could not remove the member")
@@ -148,8 +158,8 @@ func (m *Module) apply(w http.ResponseWriter, r *http.Request, tx pgx.Tx, c chan
 		}
 		return true
 	}
-	if !validRole(c.role) {
-		platform.Error(w, 400, "Use a role of owner, admin, operator, billing or viewer")
+	if ok, err := knownRole(ctx, tx, c.id, c.role); err != nil || !ok {
+		platform.Error(w, 400, unknownRole)
 		return false
 	}
 	if _, err := tx.Exec(ctx, `UPDATE tenant_members SET role=$3,updated_at=now() WHERE tenant_id=$1 AND user_id=$2::uuid`, int64(c.id), c.userID, c.role); err != nil {
@@ -227,10 +237,6 @@ func (m *Module) PlatformAddMember(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if !validRole(in.Role) {
-		platform.Error(w, 400, "Use a role of owner, admin, operator, billing or viewer")
-		return
-	}
 	tx, err := m.DB.Begin(r.Context())
 	if err != nil {
 		platform.Error(w, 503, "Database unavailable")
@@ -244,6 +250,10 @@ func (m *Module) PlatformAddMember(w http.ResponseWriter, r *http.Request) {
 	}
 	if status == "archived" {
 		platform.Error(w, 409, "This tenant is archived")
+		return
+	}
+	if ok, err := knownRole(r.Context(), tx, id, in.Role); err != nil || !ok {
+		platform.Error(w, 400, unknownRole)
 		return
 	}
 	var userID, username string
@@ -260,6 +270,10 @@ func (m *Module) PlatformAddMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := addMember(r.Context(), tx, id, userID, in.Role, platform.CurrentUser(r).Username); err != nil {
+		if errors.Is(err, errElsewhere) {
+			platform.Error(w, 409, err.Error())
+			return
+		}
 		platform.Error(w, 500, "Could not add the member")
 		return
 	}
@@ -284,8 +298,8 @@ func (m *Module) PlatformSetRole(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if !validRole(in.Role) {
-		platform.Error(w, 400, "Use a role of owner, admin, operator, billing or viewer")
+	if in.Role == "" {
+		platform.Error(w, 400, unknownRole)
 		return
 	}
 	m.memberChange(w, r, change{id: id, userID: r.PathValue("user"), role: in.Role, actorRole: "platform", actor: platform.CurrentUser(r).Username})
@@ -347,6 +361,9 @@ type TenantView struct {
 	// Brand is the tenant's branding (TN6), left out when the platform
 	// withheld it.
 	Brand *Brand `json:"brand,omitempty"`
+	// Can is what the person's own role and their groups let them do in
+	// each area (roles.go).
+	Can map[string]Can `json:"can"`
 }
 
 func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
@@ -354,7 +371,7 @@ func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := TenantView{Tenant: a, Policy: a.policy}
+	v := TenantView{Tenant: a, Policy: a.policy, Can: a.can()}
 	if v.Policy.IPAllow == nil {
 		v.Policy.IPAllow = []string{}
 	}
@@ -368,7 +385,7 @@ func (m *Module) OwnTenant(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 500, "Could not load the tenant")
 		return
 	}
-	v.Sections = visibleSections(a.Role, a.withheld, hidden[a.Role])
+	v.Sections = visibleSections(a, hidden[a.Role])
 	if !brandWithheld(a) {
 		b, err := readBrand(r.Context(), m.DB, a.Tenant)
 		if err != nil {
@@ -398,8 +415,8 @@ func (m *Module) OwnSetRole(w http.ResponseWriter, r *http.Request) {
 	if !platform.Decode(w, r, &in) {
 		return
 	}
-	if !validRole(in.Role) {
-		platform.Error(w, 400, "Use a role of owner, admin, operator, billing or viewer")
+	if in.Role == "" {
+		platform.Error(w, 400, unknownRole)
 		return
 	}
 	m.memberChange(w, r, change{id: a.Tenant, userID: r.PathValue("user"), role: in.Role, actorRole: a.Role, actor: platform.CurrentUser(r).Username})

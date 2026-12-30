@@ -34,7 +34,7 @@ function storedPeriod(): Period {
 
 // useFlowInsights loads the workspace's insights for the chosen period,
 // again whenever a Flow run starts or ends, or a Flow changes.
-export function useFlowInsights(workspace: string | undefined) {
+export function useFlowInsights(workspace: string | undefined, on = true) {
   const [period, choose] = useState<Period>(storedPeriod);
   const [data, setData] = useState<Insights | null>(null);
   const query =
@@ -42,6 +42,7 @@ export function useFlowInsights(workspace: string | undefined) {
     period +
     (workspace ? "&workspace=" + workspace : "");
   async function load() {
+    if (!on) return;
     try {
       setData(await api<Insights>(query));
     } catch {

@@ -11,6 +11,7 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/recovery"
 	"wemanageit/internal/modules/runbooks"
+	"wemanageit/internal/modules/uptime"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -45,6 +46,20 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 			level := 0
 			if m.Viewer != nil && m.Viewer(ctx, u).Protector(kind, id) {
 				level = 2
+			}
+			return recovery.Item{Name: name, Level: level}, true
+		}
+		if kind == "uptime-monitor" {
+			var typ string
+			if !has("uptime") || m.Viewer == nil || db.QueryRow(ctx, `SELECT name,type FROM uptime_monitors WHERE id::text=$1 AND tenant_id=$2`, id, t).Scan(&name, &typ) != nil || !uptime.CanProbe(typ) {
+				return recovery.Item{}, false
+			}
+			see, level := m.Viewer(ctx, u), 0
+			switch {
+			case see.Write != nil && see.Write(kind, id):
+				level = 2
+			case see.Protector(kind, id):
+				level = 1
 			}
 			return recovery.Item{Name: name, Level: level}, true
 		}
@@ -133,6 +148,13 @@ func wireRecoveryPlans(m *recovery.Module, db *pgxpool.Pool, ap *approvals.Modul
 			}
 		}
 		c.StepTypes = append(c.StepTypes, recovery.StepRestore, recovery.StepCheck, recovery.StepWait, recovery.StepVerify)
+		c.Monitors = []recovery.CatalogEntry{}
+		if has("uptime") {
+			if c.Monitors, err = list(`SELECT id::text,name FROM uptime_monitors WHERE tenant_id=$1 AND type NOT IN ('push','group','manual') ORDER BY lower(name) LIMIT 2000`,
+				func(id string) bool { return see.Protector("uptime-monitor", id) }); err != nil {
+				return c, err
+			}
+		}
 		// Database probes run in restore tests; a Proxmox backup
 		// verification needs the Proxmox area and an administrator.
 		c.Probes = append([]string{}, recovery.Probes[1:]...)

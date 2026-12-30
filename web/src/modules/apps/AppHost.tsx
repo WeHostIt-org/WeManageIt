@@ -2,23 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { Badge, ErrorBox } from "../../components/ui";
 import Auth from "../auth/Auth";
+import { appRelay, type Info } from "./relay";
 
-type Info = {
-  id: string;
-  name: string;
-  path: string;
-  build: string;
-  preview: boolean;
-  version: number;
-  backends: string[];
-  tables: string[];
-  user: {
-    username: string;
-    anonymous: boolean;
-    guest?: boolean;
-    displayName?: string;
-  };
-};
 type GuestProvider = { id: string; name: string };
 
 // AppHost is the page an app opens in: the app runs in a sandboxed frame
@@ -27,6 +12,8 @@ type GuestProvider = { id: string; name: string };
 export default function AppHost() {
   const path = location.pathname.split("/")[2] ?? "";
   const preview = new URLSearchParams(location.search).get("preview") ?? "";
+  // Shown inside another page of WeManageIt, an app needs no bar of its own.
+  const bare = window.self !== window.top && /[?&]bare=1/.test(location.search);
   const frame = useRef<HTMLIFrameElement>(null);
   const [info, setInfo] = useState<Info | null>(null),
     [signIn, setSignIn] = useState(false),
@@ -57,42 +44,13 @@ export default function AppHost() {
   useEffect(() => void load(), []);
   useEffect(() => {
     if (!info) return;
-    const post = (url: string, body: unknown) =>
-      fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
-        body: JSON.stringify(body),
-      });
+    const relay = appRelay(info);
     const listener = async (e: MessageEvent) => {
       const d = e.data;
       if (e.source !== frame.current?.contentWindow || !d || d.wmi !== 1)
         return;
-      let reply: { ok: boolean; result?: unknown; error?: string };
-      try {
-        if (d.op === "user") reply = { ok: true, result: info.user };
-        else {
-          const base = `/app-api/${encodeURIComponent(info.path)}`;
-          const res =
-            d.op === "backend"
-              ? await post(`${base}/backends/${encodeURIComponent(d.name)}`, {
-                  args: d.args ?? {},
-                  preview: info.preview ? info.build : "",
-                })
-              : d.op === "table"
-                ? await post(`${base}/tables/${encodeURIComponent(d.table)}`, {
-                    action: d.action,
-                    query: d.query ?? {},
-                  })
-                : null;
-          if (!res) throw new Error("Unknown request " + d.op);
-          const out = await res.json();
-          reply = res.ok
-            ? { ok: true, result: out.result }
-            : { ok: false, error: out.error ?? res.statusText };
-        }
-      } catch (err) {
-        reply = { ok: false, error: message(err) };
-      }
+      if (typeof d.op !== "string") return;
+      const reply = await relay(d);
       frame.current?.contentWindow?.postMessage(
         { wmi: 1, id: d.id, ...reply },
         "*",
@@ -150,21 +108,23 @@ export default function AppHost() {
       />
     );
   return (
-    <div className="app-host">
-      <header className="app-host-bar">
-        <a href="/" className="app-host-home">
-          WeManageIt
-        </a>
-        <strong>{info?.name ?? "App"}</strong>
-        {info?.preview && <Badge tone="warn">preview</Badge>}
-        <span className="muted">
-          {info?.user.anonymous
-            ? "Not signed in"
-            : info?.user.guest
-              ? (info.user.displayName || "Guest") + " (guest)"
-              : info?.user.username}
-        </span>
-      </header>
+    <div className={bare ? "app-host bare" : "app-host"}>
+      {!bare && (
+        <header className="app-host-bar">
+          <a href="/" className="app-host-home">
+            WeManageIt
+          </a>
+          <strong>{info?.name ?? "App"}</strong>
+          {info?.preview && <Badge tone="warn">preview</Badge>}
+          <span className="muted">
+            {info?.user.anonymous
+              ? "Not signed in"
+              : info?.user.guest
+                ? (info.user.displayName || "Guest") + " (guest)"
+                : info?.user.username}
+          </span>
+        </header>
+      )}
       <ErrorBox error={error} />
       {info && (
         <iframe

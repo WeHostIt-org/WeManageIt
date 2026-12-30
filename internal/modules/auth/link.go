@@ -46,6 +46,10 @@ func linkOutcome(outcome string) string {
 	switch {
 	case outcome == "tenant":
 		return "link-tenant"
+	case outcome == "connect-taken":
+		return "link-other"
+	case outcome == "email-domain":
+		return "link-email"
 	case outcome == "" || outcome == "failed" || !strings.HasPrefix(outcome, "link"):
 		return "link-failed"
 	}

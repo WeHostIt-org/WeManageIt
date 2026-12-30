@@ -3,6 +3,7 @@ package integrations
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -57,15 +58,12 @@ func ansibleModule(r Resource) string {
 	b := &strings.Builder{}
 	p := func(format string, args ...any) { fmt.Fprintf(b, format, args...) }
 	p("#!/usr/bin/python\n%s\nfrom __future__ import absolute_import, division, print_function\n\n__metaclass__ = type\n\n", pythonHead)
-	known := r.Key
-	if known == "" {
-		known = r.Single
-	}
+	known := r.Known()
 	p("DOCUMENTATION = r\"\"\"\nmodule: %s\nshort_description: Manage a WeManageIt %s\ndescription:\n  - %s\n", r.Name, strings.ToLower(r.Title[:1])+r.Title[1:], quoted(r.Doc))
-	if known != "" {
-		p("  - %s\n", quoted("Objects are found by "+known+"."))
+	if len(known) > 0 {
+		p("  - %s\n", quoted("Objects are found by "+strings.Join(known, ", ")+"."))
 	}
-	p("version_added: \"0.2.0\"\noptions:\n")
+	p("version_added: \"%s\"\noptions:\n", first(r.Since, "0.2.0"))
 	secret := false
 	for _, f := range r.Fields {
 		secret = secret || f.Secret
@@ -76,7 +74,7 @@ func ansibleModule(r Resource) string {
 		if len(f.Choices) > 0 {
 			p("    choices: [%s]\n", strings.Join(f.Choices, ", "))
 		}
-		if f.Name == known {
+		if slices.Contains(known, f.Name) {
 			p("    required: true\n")
 		}
 		if f.Default != nil {
@@ -167,11 +165,13 @@ func terraformDoc(r Resource) string {
 	if r.Returns != nil {
 		p("- `%s` (sensitive): %s\n", r.Returns.Name, r.Returns.Doc)
 	}
-	if r.Immutable {
+	if r.Returns != nil {
 		p("\nIt cannot be imported.\n")
 	} else {
 		id := "<id>"
 		switch {
+		case r.Link != nil:
+			id = "<" + strings.Join(r.Known(), ">/<") + ">"
 		case r.Special == "sections":
 			id = "instance` or `group/<group ID>"
 		case r.Single != "":

@@ -114,8 +114,8 @@ func catalogFor(servers string) string {
   LEFT JOIN git_repositories r ON a.target_kind='repository' AND r.id=a.target_id LEFT JOIN gitops_syncs g ON a.target_kind='sync' AND g.id=a.target_id
  UNION ALL SELECT 'procedure',id::text,name,'',NULL,description,NULL FROM procedures
  UNION ALL SELECT 'action',id::text,name,'',NULL,description,NULL FROM actions
- UNION ALL SELECT 'flow',id::text,name,'',NULL,description,NULL FROM flows
- UNION ALL SELECT 'schedule',id::text,name,expression,NULL,'',NULL FROM schedules
+ UNION ALL SELECT 'flow',id::text,name,'',NULL,description,NULL FROM flows WHERE tenant_id=1
+ UNION ALL SELECT 'schedule',id::text,name,expression,NULL,'',NULL FROM schedules WHERE tenant_id=1
  UNION ALL SELECT 'registry',id::text,name,address,NULL,'',NULL FROM registries
  UNION ALL SELECT 'webhook',id::text,name,action,NULL,'',NULL FROM webhook_triggers
 ), catalog AS (

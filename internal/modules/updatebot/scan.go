@@ -28,8 +28,8 @@ const (
 	maxFile   = 256 << 10
 )
 
-// stackPath is the one file of a saved Stack the bot reads.
-const stackPath = "compose.yaml"
+// StackPath is the one file of a saved Stack the bot reads.
+const StackPath = "compose.yaml"
 
 // place is a pin with the file it is in.
 type place struct {
@@ -68,7 +68,7 @@ func (m *Module) read(ctx context.Context, s Source) (contents, error) {
 			return c, errors.New(f.Refusal)
 		}
 		c.stack = f
-		err = c.add(s, stackPath, f.Definition)
+		err = c.add(s, StackPath, f.Definition)
 		return c, err
 	case Server:
 		err := m.readServer(ctx, s, &c)

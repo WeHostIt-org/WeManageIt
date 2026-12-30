@@ -27,7 +27,7 @@ func TestDashboards(t *testing.T) {
 		Widgets []map[string]any
 	}
 	f.decode(f.call(viewer, "GET", "/api/dashboards/templates", nil, 200), &tpls)
-	if len(tpls) < 2 || tpls[0].Key != "operator-home" || len(tpls[0].Widgets) == 0 {
+	if len(tpls) < 2 || tpls[0].Key != "overview" || tpls[1].Key != "operator-home" || len(tpls[1].Widgets) == 0 {
 		t.Fatalf("templates %+v", tpls)
 	}
 	var catalog struct {
@@ -42,7 +42,7 @@ func TestDashboards(t *testing.T) {
 	// A template fills the widgets; link names stay unique per person.
 	var home, home2 dashboard
 	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"template": "operator-home"}, 201), &home)
-	if home.Name != "Operator Home" || home.Slug != "operator-home" || !home.CanEdit || len(home.Widgets) != len(tpls[0].Widgets) || len(home.Layouts["lg"]) != len(home.Widgets) {
+	if home.Name != "Operator Home" || home.Slug != "operator-home" || !home.CanEdit || len(home.Widgets) != len(tpls[1].Widgets) || len(home.Layouts["lg"]) != len(home.Widgets) {
 		t.Fatalf("from template %+v", home)
 	}
 	f.decode(f.call(viewer, "POST", "/api/dashboards", map[string]any{"name": "Operator Home"}, 201), &home2)

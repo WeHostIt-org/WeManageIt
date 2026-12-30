@@ -114,9 +114,8 @@ What runs is exactly the content that was checked: a container is created from i
 
 > **Not checked.** These paths can start an image without a decision, so do not rely on a rule for them:
 >
-> - commands typed in a terminal, and anything else done outside WeManageIt
-> - deployments an edge agent repeats on its own while Core is away (Core checked the first one)
-> - starting or restarting a container or Kubernetes workload that exists already
+> - commands typed in a terminal, and anything else done outside WeManageIt, unless [Starts Outside a Deployment](#starts-outside-a-deployment) is on
+> - starting or restarting a container that exists already, unless [Starts Outside a Deployment](#starts-outside-a-deployment) is on, and a Kubernetes workload in any case
 > - rollbacks and restores from a backup: putting back what ran before is always possible, so a rule cannot stand in the way
 > - jobs a [fleet](FLEETS.md) runs on edge servers
 > - images inside custom Kubernetes resources that an operator starts
@@ -126,6 +125,32 @@ What runs is exactly the content that was checked: a container is created from i
 > A built image has no signature at a registry yet. It is checked when it is deployed, not when it is built.
 
 Each decision is listed under **Decisions** for a year and written to the audit log.
+
+### Starts Outside a Deployment
+
+A deployment is checked once. Afterwards a container can start again without Core: after a reboot, by its restart policy, or by a command typed on the server, also while Core is away. The setting **Containers That Start Outside a Deployment** (under **Settings**) has each server's agent hold those starts to the same rules:
+
+| Choice | What the agent does when an image does not meet the rules |
+|---|---|
+| **Do Not Check** (the default) | Nothing. It does not look |
+| **Report** | It tells Core, which lists a warning under **Decisions** |
+| **Stop the Container** | It stops the container and tells Core. A rule that only warns still only warns |
+
+Before you choose **Stop the Container**, look at **Starts Outside a Deployment** under **Rules**: it lists, for each server, the images that would not be let start again. Sign them, change the rule, or choose **Allow on This Server** for an image, with a reason. The allowance ends when you remove it, or a day after the last container with the image is gone. An image that a rollback put back is allowed by itself.
+
+How it works:
+
+- Core gives each agent the rules for its server and the images there that meet them, whenever something changes and at least every hour. The agent keeps them on the server.
+- A container that starts from any other image is a question to Core. Core may ask the registry; a check it kept counts however old it is, so a registry that is down does not stop what ran before.
+- While Core cannot be reached, the agent decides by the rules it kept: an image that a blocking rule covers and that Core never accepted is stopped. Core lists what happened when it is back.
+- After the agent itself was away, it looks at everything that started in the meantime.
+
+Its limits:
+
+- The container has started before the agent can look, so it runs for a moment, usually less than a second when the agent decides alone and longer when a registry has to be read.
+- A Swarm would start a stopped task again, so tasks are only reported. So are WeManageIt's own containers, because without them nobody could change a rule.
+- A container that WeManageIt creates itself, such as an Action's tool container or a restored one, is not judged at its first start. Later starts are.
+- Servers without an agent and Kubernetes clusters are not watched. Somebody with full rights on a server can stop the agent.
 
 ## Base Images
 

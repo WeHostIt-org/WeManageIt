@@ -10,6 +10,7 @@ export type FeedTemplate = {
   action: "alert" | "block";
   syncMinutes: number;
   expiryHours: number;
+  needsUrl?: boolean;
   needsToken: boolean;
   terms: string;
 };

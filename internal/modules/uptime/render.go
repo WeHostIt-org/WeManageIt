@@ -64,8 +64,10 @@ type statusView struct {
 	Description template.HTML
 	Footer      template.HTML
 	LogoURL     string
-	Overall     verdict
-	Groups      []groupView
+	// IconURL is the browser tab's picture.
+	IconURL string
+	Overall verdict
+	Groups  []groupView
 	// Open incidents first; Past are resolved within IncidentDays.
 	Open         []incidentView
 	Past         []incidentView
@@ -468,6 +470,8 @@ type pageData struct {
 	now       time.Time
 	// staleMinutes is the age in Status settings (freshness.go).
 	staleMinutes int
+	// look is the branding of a tenant's page (tenants.go).
+	look PageLook
 	// layout is the page's sanitized template, parsed, when it has one;
 	// findings are what sanitizing it and expanding its slots changed.
 	// renderPage expands layout in place, so a pageData renders once.
@@ -486,21 +490,29 @@ type pageData struct {
 // loadPageData reads a published page and everything on it, for the JSON
 // routes; loadStatusPage reads it for its HTML.
 func (m *Module) loadPageData(ctx context.Context, slug string, beats int) (*pageData, error) {
-	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
+	p, look, err := m.publicPage(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	return m.pageDataFor(ctx, p, beats, false)
+	d, err := m.pageDataFor(ctx, p, beats, false)
+	if d != nil {
+		d.look = look
+	}
+	return d, err
 }
 
 // loadStatusPage reads a published page for its HTML, with what its
 // template needs.
 func (m *Module) loadStatusPage(ctx context.Context, slug string) (*pageData, error) {
-	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
+	p, look, err := m.publicPage(ctx, slug)
 	if err != nil {
 		return nil, err
 	}
-	return m.pageDataFor(ctx, p, beatSlots, true)
+	d, err := m.pageDataFor(ctx, p, beatSlots, true)
+	if d != nil {
+		d.look = look
+	}
+	return d, err
 }
 
 // pageDataFor reads everything on page p. With layout, the page's template
@@ -787,8 +799,14 @@ func buildView(d *pageData) *statusView {
 	if v.IncidentDays <= 0 {
 		v.IncidentDays = 14
 	}
-	if p.Logo != nil {
+	if d.look.Logo != "" {
+		v.LogoURL = "/status/" + p.Slug + "/assets/" + d.look.Logo
+	} else if p.Logo != nil {
 		v.LogoURL = "/status/" + p.Slug + "/assets/" + *p.Logo
+	}
+	v.IconURL = v.LogoURL
+	if d.look.Icon != "" {
+		v.IconURL = "/status/" + p.Slug + "/assets/" + d.look.Icon
 	}
 	v.LastCheck, v.Watched, v.Stale = pageFreshness(d.monitors, d.staleMinutes, d.now)
 	var states []string
@@ -930,6 +948,10 @@ func (m *Module) renderPage(d *pageData) (*rendered, error) {
 	p := d.page
 	styles := []string{hashOf(baseCSS)}
 	tags := "<style>" + baseCSS + "</style>"
+	if css := d.look.css(); css != "" {
+		tags += "\n<style>" + css + "</style>"
+		styles = append(styles, hashOf(css))
+	}
 	if p.CSS != "" {
 		css, problems := cssFindings(p.CSS, cssOptions{external: p.Options.ExternalImages, slug: p.Slug})
 		if len(problems) > 0 {

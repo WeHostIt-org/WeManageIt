@@ -122,7 +122,7 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "At most 50 public registries")
 		return
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE updatebot_settings SET enabled=$1,public_hosts=$2,notify=$3,refresh_minutes=$5,version=version+1 WHERE version=$4`, in.Enabled, hosts, in.Notify, in.Version, in.RefreshMinutes)
+	tag, err := m.DB.Exec(r.Context(), `UPDATE updatebot_settings SET enabled=$1,public_hosts=$2,notify=$3,refresh_minutes=$5,release_notes=$6,version=version+1 WHERE version=$4`, in.Enabled, hosts, in.Notify, in.Version, in.RefreshMinutes, in.ReleaseNotes)
 	if err != nil {
 		fail(w, "save the settings")
 		return

@@ -85,7 +85,7 @@ func TestComposeParsing(t *testing.T) {
 		t.Fatalf("map depends_on %v", d)
 	}
 	hosts := envHosts(file.Services["web"].Environment)
-	if hosts["DB_HOST"] != "db" || hosts["CACHE_URL"] != "cache" {
+	if hosts["DB_HOST"] != (address{"db", 0}) || hosts["CACHE_URL"] != (address{"cache", 6379}) {
 		t.Fatalf("hosts %v", hosts)
 	}
 	// Secret-looking names are never read, and names without an address

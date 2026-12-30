@@ -313,6 +313,12 @@ func (m *Module) RunNode(ctx context.Context, a NodeAccess, handler string, inpu
 		inv.Mode = "write"
 	}
 	inv.Environments = m.environments(ctx, p, inv.Connection, values, inv, input)
+	if inv.Guarded && p.Manifest.API >= 24 && inv.Caller.Role == "admin" {
+		// API 24: a guarded operation waits for an Approval that names every
+		// item's parameters, so the server an administrator's Flow names in
+		// one is chosen as on the plugin's page.
+		inv.Environments = append(inv.Environments, itemServers(input)...)
+	}
 	inv.Binds = chosenBinds(&p.Manifest, values)
 	ctx = withInvocation(ctx, inv)
 	b, err := pluginkit.Read(packed)
@@ -336,6 +342,22 @@ func (m *Module) RunNode(ctx context.Context, a NodeAccess, handler string, inpu
 		return nil, err
 	}
 	return res.Result, nil
+}
+
+// itemServers are the servers the items of a node's run name in their
+// environmentId parameter.
+func itemServers(input map[string]any) []string {
+	out := []string{}
+	items, _ := input["items"].([]any)
+	for _, it := range items {
+		row, _ := it.(map[string]any)
+		if p, _ := row["parameters"].(map[string]any); p != nil {
+			if env, _ := p["environmentId"].(string); env != "" {
+				out = append(out, env)
+			}
+		}
+	}
+	return out
 }
 
 // GuardNode checks a guarded operation's guards (API 12, api12nodes.go)

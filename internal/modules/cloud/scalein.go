@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"wemanageit/internal/modules/live"
@@ -78,29 +79,49 @@ func (m *Module) empty(ctx context.Context, env string, fresh bool) string {
 }
 
 // drainStep follows a drain under way: it ends it when the server is no
-// longer removable or empty, waits out the drain time, then decides to
-// remove the server.
-func (m *Module) drainStep(ctx context.Context, p Pool, c Connection, list []member, now time.Time) (decision, bool) {
+// longer removable, or no longer empty once it was, waits out the drain
+// time, then decides to remove the server. With a wait set, a server that
+// still has guests is first given that long for the last one to leave.
+func (m *Module) drainStep(ctx context.Context, p Pool, c Connection, list []member, least int, now time.Time) (decision, bool) {
 	for _, x := range list {
 		if x.drainAt == nil {
 			continue
 		}
 		why := removable(x)
-		if why == "" {
-			why = m.empty(ctx, x.env, false)
-		}
 		switch {
 		case !p.ScaleIn:
 			why = "scaling in is off"
 		case !c.Destroy:
 			why = "the connection does not allow destroying servers"
-		case len(list) <= p.MinSize:
+		case len(list) <= least:
 			why = "the pool is at its least servers"
+		case x.flow && x.event == eventDrain && x.setup == "failed":
+			why = "its Flow could not set it aside"
+		case x.flow && x.event == eventLeave && x.setup == "failed":
+			why = "its Flow could not take it out of use"
+		}
+		if why == "" && x.flow && (x.event != eventDrain || x.setup != "done") {
+			return none("Waiting for the Flow of "+x.name+" to set it aside", "", len(list)), true
+		}
+		if why == "" {
+			busy := m.vacant(ctx, x.env, x.host, false)
+			waits := time.Duration(p.Policy.WaitHours) * time.Hour
+			switch {
+			case busy == "" && x.emptyAt == nil:
+				_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET drain_empty_at=$2 WHERE id::text=$1 AND drain_at IS NOT NULL`, x.id, now)
+				x.emptyAt = &now
+			case busy != "" && x.emptyAt != nil:
+				why = busy
+			case busy != "" && now.Sub(*x.drainAt) >= waits:
+				why = fmt.Sprintf("after %d hours %s", p.Policy.WaitHours, busy)
+			case busy != "":
+				return none("Waiting for "+x.name+" to empty, until "+x.drainAt.Add(waits).Format("2 Jan 15:04 UTC")+": "+busy, "", len(list)), true
+			}
 		}
 		if why != "" {
 			return decision{action: "undrain", server: x.id, target: len(list), reason: "Stopped draining " + x.name + ": " + why}, true
 		}
-		until := x.drainAt.Add(time.Duration(p.DrainMinutes) * time.Minute)
+		until := x.emptyAt.Add(time.Duration(p.DrainMinutes) * time.Minute)
 		if now.Before(until) {
 			return none("Draining "+x.name+" until "+until.Format("15:04 UTC")+"; it stays only while it is empty", "", len(list)), true
 		}
@@ -111,32 +132,56 @@ func (m *Module) drainStep(ctx context.Context, p Pool, c Connection, list []mem
 }
 
 // inStep decides on a signal to scale in: it picks the newest member that
-// is removable and empty and starts draining it.
-func (m *Module) inStep(ctx context.Context, p Pool, c Connection, list []member, sig Signal, now time.Time) decision {
+// is removable and empty, and that the pool's guests can spare, and starts
+// draining it. When none is empty and the policy waits for guests to
+// leave, it picks the one with the fewest.
+func (m *Module) inStep(ctx context.Context, p Pool, c Connection, list []member, sig Signal, free room, least int, because string, now time.Time) decision {
 	size := len(list)
-	low := "use stayed below " + fmt.Sprint(p.InBelow) + "%"
+	held := because == ""
+	if held {
+		because = "the pool is held at fewer servers"
+	}
+	say := strings.ToUpper(because[:1]) + because[1:]
 	switch {
 	case !p.ScaleIn:
-		return none("Use stayed low; scaling in is off for this pool", sig.Text, size)
-	case size <= p.MinSize:
-		return none("Use stayed low; the pool is at its least servers", sig.Text, size)
+		return none(say+"; scaling in is off for this pool", sig.Text, size)
+	case size <= least:
+		return none(say+"; the pool is at its least servers", sig.Text, size)
 	case !c.Destroy:
-		return none("Use stayed low; the connection does not allow destroying servers", sig.Text, size)
+		return none(say+"; the connection does not allow destroying servers", sig.Text, size)
 	}
 	last := p.LastInAt
 	if p.LastOutAt != nil && (last == nil || p.LastOutAt.After(*last)) {
 		last = p.LastOutAt
 	}
-	if last != nil && now.Sub(*last) < time.Duration(p.CooldownInMinutes)*time.Minute {
-		return none("Use stayed low; waiting before a scale-in", sig.Text, size)
+	if !held && last != nil && now.Sub(*last) < time.Duration(p.CooldownInMinutes)*time.Minute {
+		return none(say+"; waiting before a scale-in", sig.Text, size)
 	}
-	for _, x := range list {
-		if removable(x) != "" || m.empty(ctx, x.env, false) != "" {
+	var fewest *member
+	needed := false
+	for i, x := range list {
+		if removable(x) != "" || x.flow && x.setup != "done" {
 			continue
 		}
-		return decision{action: "drain", server: x.id, count: 1, target: size - 1, signal: sig.Text, reason: "drain " + x.name + ": " + low}
+		if !free.spare(p, x.id) {
+			needed = true
+			continue
+		}
+		if m.vacant(ctx, x.env, x.host, false) == "" {
+			return decision{action: "drain", server: x.id, count: 1, target: size - 1, signal: sig.Text, reason: "drain " + x.name + ": " + because, empty: true}
+		}
+		if p.Policy.WaitHours > 0 && x.host != nil && now.Sub(x.host.At) <= reportFresh && (fewest == nil || x.host.Guests < fewest.host.Guests) {
+			fewest = &list[i]
+		}
 	}
-	return none("Use stayed low; no server of the pool is empty and its own to remove", sig.Text, size)
+	switch {
+	case fewest != nil:
+		return decision{action: "drain", server: fewest.id, count: 1, target: size - 1, signal: sig.Text,
+			reason: fmt.Sprintf("drain %s and wait up to %d hours for its %d guests to leave: %s", fewest.name, p.Policy.WaitHours, fewest.host.Guests, because)}
+	case needed:
+		return none(say+"; the room of every server is still needed", sig.Text, size)
+	}
+	return none(say+"; no server of the pool is empty and its own to remove", sig.Text, size)
 }
 
 // scaleIn carries out a drain, the end of a drain or a removal.
@@ -159,12 +204,26 @@ func (m *Module) scaleIn(ctx context.Context, p Pool, now time.Time, d decision,
 	}
 	servers := []string{sv.EnvironmentID}
 	if err := m.gate(ctx, autoscaler, "cloud.server.destroy", "Remove "+sv.Name+" from cloud pool "+p.Name+" on "+c.Name, servers, true); err != nil {
-		m.record(ctx, p, now, none("The change calendar refuses it now: "+clip(err.Error(), 200), d.signal, p.Size), nil)
+		// A freeze ends the drain: the server goes back to work rather than
+		// standing aside until the calendar opens.
+		m.markDrain(ctx, p, now, decision{action: "undrain", server: sv.ID, target: p.Size, signal: d.signal, reason: "Stopped draining " + sv.Name + ": the change calendar refuses its removal: " + clip(err.Error(), 200)})
 		return
 	}
 	st, _, err := m.settings(ctx)
 	if err != nil || st.Paused {
 		return
+	}
+	least, _, err := m.least(ctx, p, now)
+	if err != nil {
+		return
+	}
+	fields := map[string]string{"name": sv.Name, "externalId": sv.ExternalID, "pool": p.Name}
+	if p.Policy.FinalSnapshot {
+		if why := m.finalSnapshot(ctx, st, sv, c); why != "" {
+			m.record(ctx, p, now, none(why, d.signal, p.Size), nil)
+			return
+		}
+		fields["finalSnapshot"] = "wanted"
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -194,7 +253,7 @@ func (m *Module) scaleIn(ctx context.Context, p Pool, now time.Time, d decision,
 			x = &list[i]
 		}
 	}
-	if x == nil || removable(*x) != "" || destroyable(sv, c) != "" || sv.PoolID != p.ID || len(list) <= p.MinSize {
+	if x == nil || removable(*x) != "" || destroyable(sv, c) != "" || sv.PoolID != p.ID || len(list) <= least {
 		return
 	}
 	opID := platform.ID()
@@ -202,7 +261,7 @@ func (m *Module) scaleIn(ctx context.Context, p Pool, now time.Time, d decision,
 	if p.Mode == "propose" || st.ApproveDestroy {
 		state = "approval"
 	}
-	req, _ := json.Marshal(map[string]string{"name": sv.Name, "externalId": sv.ExternalID, "pool": p.Name})
+	req, _ := json.Marshal(fields)
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,origin,state,request,requested_by,requested_by_id,created_at,pool_id)
  VALUES($1::uuid,$2::uuid,$3::uuid,'destroy','autoscale',$4,$5,'autoscaler','autoscaler',$6,$7)`, opID, c.ID, sv.ID, state, req, now, p.ID); err != nil {
 		return
@@ -241,8 +300,11 @@ func (m *Module) markDrain(ctx context.Context, p Pool, now time.Time, d decisio
 		return
 	}
 	q := `UPDATE cloud_servers SET drain_at=$3 WHERE id::text=$1 AND pool_id::text=$2 AND drain_at IS NULL AND state='enrolled'`
+	if d.empty {
+		q = `UPDATE cloud_servers SET drain_at=$3,drain_empty_at=$3 WHERE id::text=$1 AND pool_id::text=$2 AND drain_at IS NULL AND state='enrolled'`
+	}
 	if d.action == "undrain" {
-		q = `UPDATE cloud_servers SET drain_at=NULL WHERE id::text=$1 AND pool_id::text=$2 AND $3::timestamptz IS NOT NULL`
+		q = `UPDATE cloud_servers SET drain_at=NULL,drain_empty_at=NULL WHERE id::text=$1 AND pool_id::text=$2 AND $3::timestamptz IS NOT NULL`
 	}
 	if tag, err := tx.Exec(ctx, q, d.server, p.ID, now); err != nil || tag.RowsAffected() == 0 {
 		return
@@ -265,15 +327,25 @@ func (m *Module) markDrain(ctx context.Context, p Pool, now time.Time, d decisio
 // server by record, still drained, and certainly empty. fresh asks the
 // Server's engine itself rather than the cache.
 func (m *Module) poolMayRemove(ctx context.Context, o opRow, sv Server, fresh bool) string {
-	var scaleIn bool
+	var scaleIn, paused bool
 	var mode, state string
-	var minSize, live int
-	if err := m.DB.QueryRow(ctx, `SELECT scale_in,mode,state,min_size,(SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($2))
- FROM cloud_pools l WHERE id::text=$1 AND archived_at IS NULL`, o.poolID, liveStates).Scan(&scaleIn, &mode, &state, &minSize, &live); err != nil {
+	var live int
+	if err := m.DB.QueryRow(ctx, `SELECT scale_in,mode,state,paused,(SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($2))
+ FROM cloud_pools l WHERE id::text=$1 AND archived_at IS NULL`, o.poolID, liveStates).Scan(&scaleIn, &mode, &state, &paused, &live); err != nil {
 		return "The pool is gone"
 	}
+	p, err := m.pool(ctx, m.DB, o.poolID)
+	if err != nil {
+		return "The pool is gone"
+	}
+	least, _, err := m.least(ctx, p, m.now())
+	if err != nil {
+		return "Could not read the pool's scheduled capacity"
+	}
 	switch {
-	case live <= minSize:
+	case paused:
+		return "The pool is paused"
+	case live <= least:
 		return "The pool is at its least servers"
 	case sv.State != "enrolled":
 		return "The server is not an enrolled Server"
@@ -292,7 +364,7 @@ func (m *Module) poolMayRemove(ctx context.Context, o opRow, sv Server, fresh bo
 	case sv.EnvironmentID == "":
 		return "The server is not linked to its Server"
 	}
-	if why := m.empty(ctx, sv.EnvironmentID, fresh); why != "" {
+	if why := m.vacant(ctx, sv.EnvironmentID, sv.Host, fresh); why != "" {
 		return "The server is not certainly empty: " + why
 	}
 	return ""

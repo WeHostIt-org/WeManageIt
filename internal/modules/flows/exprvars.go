@@ -37,6 +37,10 @@ func (m *Module) sharedVars(ctx context.Context, workspaceID, actorID string) ma
 // varNames are the names of the non-secret Shared Values $vars may hold,
 // sorted, without their values.
 func (m *Module) varNames(ctx context.Context, workspaceID, actorID string) ([]string, error) {
+	if inTenant(ctx) {
+		// Shared Values are the platform's.
+		return nil, nil
+	}
 	var admin bool
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND role='admin' AND status='active')`, actorID).Scan(&admin)
 	rows, err := m.DB.Query(ctx, `SELECT name FROM stack_values WHERE NOT secret

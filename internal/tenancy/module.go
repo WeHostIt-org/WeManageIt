@@ -3,6 +3,7 @@ package tenancy
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -20,6 +21,9 @@ type Module struct {
 	// tenants' domains for every Core (docs/PERFORMANCE.md); nil counts
 	// on this Core alone, with the fixed limits.
 	Limits *perfcache.Limiter
+	// API is Core's API behind sign-in, the gate, roles and the audit
+	// trail, for a search inside a tenant (search.go).
+	API http.Handler
 	// Report is what Adopt did when Core started.
 	Report Report
 
@@ -53,6 +57,18 @@ type Module struct {
 	// as the platform (nodes.go); the server sets it from the agents
 	// module.
 	NodeContainers func(ctx context.Context, id string) ([]NodeContainer, error)
+	// ImageDigests are the registry digests of an image on a server, or
+	// ErrNoImage; PullImage pulls one there, as Core and without any
+	// credential (pulls.go).
+	ImageDigests func(ctx context.Context, server, image string) ([]string, error)
+	PullImage    func(ctx context.Context, server, image string, out io.Writer) error
+	// ImageTags and RemoteDigest read a registry, without a credential when
+	// ctx is a tenant's.
+	ImageTags    func(ctx context.Context, server, image string) ([]string, error)
+	RemoteDigest func(ctx context.Context, server, image string) (string, error)
+	// Enrolment makes and revokes a tenant's install commands and removes
+	// its servers (enrol.go); the server sets it from the agents module.
+	Enrolment ServerEnrolment
 	// StopContainer stops one container on a server, asked of its agent as
 	// the platform: an archived tenant's work (archive.go).
 	StopContainer func(ctx context.Context, server, id string) error
@@ -92,12 +108,26 @@ type Module struct {
 	// SealFor and OpenFor seal and open a tenant's secret for its own row
 	// (secrets.go), so that a value copied to another row, or sealed for no
 	// row, does not open.
-	SealFor func(purpose, id, s string) string
-	OpenFor func(purpose, id, s string) (string, error)
+	SealFor func(ctx context.Context, t tenant.ID, purpose, id, s string) (string, error)
+	OpenFor func(ctx context.Context, t tenant.ID, purpose, id, s string) (string, error)
+	// SendAs sends an email as a tenant, HasMail says the platform has a
+	// mail server and PublicURL is Core's public address (mail.go).
+	SendAs    func(ctx context.Context, s Sender, id tenant.ID, to, subject, body string, words map[string]string) error
+	HasMail   func(ctx context.Context) bool
+	PublicURL func(ctx context.Context) string
+	// SigningSeed is the seed of the key copies of tenants' data and reports
+	// of erasures are signed with (portability.go), and BlankActivity takes
+	// the words out of a tenant's Activity, keeping the sealed chain.
+	SigningSeed   []byte
+	BlankActivity func(ctx context.Context, t int64) (int64, error)
 	// Logs and Metrics answer the tenant's log and metric queries; the
 	// server sets them from the observability module, which builds the
 	// tenant's scope itself.
 	Logs, Metrics http.HandlerFunc
+	// Telemetry is the store of logs and metrics and TelemetryExport the
+	// download of a tenant's own; nil while there is none.
+	Telemetry       TelemetryStore
+	TelemetryExport http.HandlerFunc
 
 	// LookupTXT asks DNS for a tenant domain's proof record (domains.go);
 	// nil uses the system resolver. Tests set it.
@@ -106,6 +136,14 @@ type Module struct {
 	// page or File Sharing serves: neither may become a tenant's domain.
 	CoreNames func() []string
 	HostTaken func(ctx context.Context, host string) bool
+
+	// A tenant's own identity provider (identity.go): checking and sealing
+	// its settings, what to enter at the provider, starting a sign-in, and
+	// the platform's own address.
+	PrepareProvider   func(ctx context.Context, p tenant.Provider, in SignInInput) (tenant.Provider, error)
+	ProviderAddresses func(ctx context.Context, p tenant.Provider) (redirect, metadata string)
+	StartProvider     func(w http.ResponseWriter, r *http.Request, id string, s SignInStart)
+	PublicAddress     func(ctx context.Context) string
 
 	// domains caches verified tenant domains for DomainHosts (domains.go).
 	domains domainCache
@@ -126,6 +164,9 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	m := &Module{DB: db, Report: r}
 	auditIndex(ctx, db)
+	if _, err := db.Exec(ctx, flowColumns); err != nil {
+		slog.WarnContext(ctx, "Tenancy: tenants cannot save Flows yet; Core tries again on its next start", "error", err)
+	}
 	enforceOpened(ctx, db)
 	m.kinds = installQuotas(ctx, db)
 	// Work confined to a tenant runs as the application role; until it is
@@ -135,6 +176,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	} else {
 		platform.SetAppRole("")
 	}
+	platform.SetScopedRole(r.ScopedRole)
 	return m, nil
 }
 
@@ -198,7 +240,7 @@ func (m *Module) AppRoleWarning(ctx context.Context) (detail, action string, ok 
 	}
 	role := AppRoleName()
 	detail = "Core could not prepare the database role " + role + " that work inside a tenant runs as, so tenant members' Notifications and API Keys pages are unavailable."
-	action = "As a database superuser, run: CREATE ROLE " + role + " NOLOGIN NOINHERIT; GRANT " + role + " TO <the role Core signs in as>;"
+	action = "As a database superuser, run: CREATE ROLE " + role + " NOLOGIN NOINHERIT; GRANT " + role + " TO <the role Core signs in as>; and the same for " + ScopedRoleName() + "."
 	if p := m.Report.AppRoleProblem; p != "" {
 		action = strings.TrimRight(p, ".; ") + "."
 	}

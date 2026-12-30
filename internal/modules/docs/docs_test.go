@@ -124,7 +124,9 @@ func newHarness(t *testing.T) *harness {
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active'`,
 		`CREATE TABLE IF NOT EXISTS iam_groups(id uuid PRIMARY KEY,name text NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
 		`CREATE TABLE IF NOT EXISTS iam_group_members(group_id uuid NOT NULL,user_id uuid NOT NULL,tenant_id bigint NOT NULL DEFAULT 1)`,
-		`CREATE TABLE IF NOT EXISTS tenant_members(tenant_id bigint NOT NULL,user_id uuid NOT NULL,removed_at timestamptz)`,
+		`CREATE TABLE IF NOT EXISTS tenant_members(tenant_id bigint NOT NULL,user_id uuid NOT NULL,role text NOT NULL DEFAULT 'viewer',removed_at timestamptz)`,
+		`CREATE TABLE IF NOT EXISTS tenant_groups(id uuid PRIMARY KEY,tenant_id bigint NOT NULL,name text NOT NULL)`,
+		`CREATE TABLE IF NOT EXISTS tenant_group_members(group_id uuid NOT NULL,user_id uuid NOT NULL)`,
 	} {
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
@@ -144,6 +146,14 @@ func newHarness(t *testing.T) *harness {
 		c := platform.WithUser(r.Context(), platform.User{ID: r.Header.Get("X-Test-User"), Username: r.Header.Get("X-Test-Name"), Role: r.Header.Get("X-Test-Role")})
 		if tn := r.Header.Get("X-Test-Tenant"); tn == "2" {
 			c = tenant.With(c, 2)
+			// The gate gives a member's tenant role and lowers the instance
+			// role to operator at most.
+			if u := platform.ContextUser(c); u.Role == "admin" {
+				u.Role = "operator"
+				c = tenant.WithRole(platform.WithUser(c, u), "admin")
+			} else {
+				c = tenant.WithRole(c, u.Role)
+			}
 		} else {
 			c = tenant.With(c, tenant.Platform)
 		}

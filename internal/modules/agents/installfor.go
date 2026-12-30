@@ -29,6 +29,8 @@ type InstallRequest struct {
 	Profile          string   `json:"profile,omitempty"`
 	Shares           []string `json:"shares,omitempty"`
 	RemoteAssistance bool     `json:"remoteAssistance,omitempty"`
+	// ForTenant dedicates the server to a tenant (docs/TENANTS.md).
+	ForTenant int64 `json:"forTenant,omitempty"`
 }
 
 // Installed is an install command with the key it holds.

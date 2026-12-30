@@ -140,7 +140,7 @@ func Run(ctx context.Context, s *Spec, env *Env) Result {
 	timeout := s.Timeout()
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	ctx = withGuard(ctx, &dialGuard{allowMetadata: s.AllowMetadata})
+	ctx = withGuard(ctx, guardFor(s))
 	start := time.Now()
 	var r Result
 	func() {

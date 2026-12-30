@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
 )
@@ -31,20 +33,41 @@ ALTER TABLE cloud_settings ADD COLUMN approve_change boolean NOT NULL DEFAULT tr
 INSERT INTO module_migrations VALUES('cloud',4);`
 
 // changeKinds are the operations of this file.
-var changeKinds = map[string]bool{"resize": true, "stop": true, "start": true}
+var changeKinds = map[string]bool{"resize": true, "stop": true, "start": true, "reboot": true, "rescue": true, "unrescue": true, "rebuild": true, "snapshot": true}
 
-// ChangeInput asks to resize, stop or start a server. Type is the new size
-// of a resize. Confirm is the server's name, typed, for a change that
-// interrupts it (stop) or needs it stopped (resize).
+// sentOnce are the changes that are never sent again after a lost answer:
+// a second reboot, rebuild or snapshot is another one, not the same.
+var sentOnce = map[string]bool{"reboot": true, "rescue": true, "unrescue": true, "rebuild": true, "snapshot": true}
+
+const changeChoices = "Resize, stop, start, reboot, rescue, end rescue, rebuild or snapshot"
+
+// ChangeInput asks for a change of a server. Type is the new size of a
+// resize. Confirm is the server's name, typed, for a change that
+// interrupts it (stop, reboot, rescue, rebuild) or needs it stopped
+// (resize). Image is what a rebuild installs: an image of the catalog, or
+// one of this server's own snapshots by its ID here (SnapshotID). SSHKeys
+// are the keys, by their IDs here, that may sign in to the rescue system.
 type ChangeInput struct {
-	Kind    string `json:"kind"`
-	Type    string `json:"type"`
-	Confirm string `json:"confirm"`
+	Kind       string   `json:"kind"`
+	Type       string   `json:"type"`
+	Confirm    string   `json:"confirm"`
+	Image      string   `json:"image"`
+	SnapshotID string   `json:"snapshotId"`
+	SSHKeys    []string `json:"sshKeys"`
+	// Name is a snapshot's; empty names it after the server and the day.
+	Name string `json:"name"`
+	// Check answers what would be done, with every check, and does nothing.
+	// Restart lets it judge a resize or a start as if the server was
+	// stopped already, for a Flow that stops it first.
+	Check   bool `json:"check"`
+	Restart bool `json:"restart"`
 }
 
 // interrupts says whether a change stops what runs on the server, or
 // needs it stopped: it asks for the typed name and a recent sign-in.
-func interrupts(kind string) bool { return kind == "stop" || kind == "resize" }
+func interrupts(kind string) bool {
+	return kind == "stop" || kind == "resize" || kind == "reboot" || kind == "rescue" || kind == "unrescue" || kind == "rebuild"
+}
 
 // changeable says why a server may not be resized, stopped or started
 // through WeManageIt, from its record and what the provider last reported
@@ -53,14 +76,46 @@ func changeable(s Server, c Connection, kind, typ, status string) string {
 	switch {
 	case s.Origin != "created" || s.Ownership != "this" || s.ExternalID == "":
 		return "WeManageIt changes only servers it created itself"
-	case s.PoolID != "":
+	case s.PoolID != "" && kind != "reboot" && kind != "snapshot":
 		return "This server is its pool's; change the pool instead"
 	case !c.Actions:
 		return "This connection does not allow changes"
 	case !slicesContains([]string{"booting", "enrolled", "enrol_failed"}, s.State):
 		return "This server cannot be changed in its current state"
 	}
+	info, _ := providerInfo(c.Provider)
+	if ability := map[string]string{"reboot": "reboot", "rescue": "rescue", "unrescue": "rescue", "rebuild": "rebuild", "snapshot": "snapshot"}[kind]; ability != "" && !slicesContains(info.Abilities, ability) {
+		return info.Label + " has no such action in its API"
+	}
 	switch kind {
+	case "reboot":
+		if status != "running" {
+			return "The server is not running"
+		}
+	case "rescue":
+		if s.Rescue {
+			return "The server is already in its rescue system"
+		}
+		if status != "running" {
+			return "Start the server before rescuing it"
+		}
+	case "unrescue":
+		if !s.Rescue {
+			return "The server is not in its rescue system"
+		}
+	case "rebuild":
+		switch {
+		case !c.Destroy:
+			return "A rebuild erases the server's disk, and this connection does not allow destroying"
+		case s.Protected || s.ProviderProtected:
+			return "This server is protected"
+		case s.Rescue:
+			return "End the rescue system first"
+		}
+	case "snapshot":
+		if status != "running" && status != "off" {
+			return "Wait until the server is running or stopped"
+		}
 	case "stop":
 		if status == "off" {
 			return "The server is already stopped"
@@ -79,12 +134,12 @@ func changeable(s Server, c Connection, kind, typ, status string) string {
 			return "Stop the server before resizing it"
 		}
 	default:
-		return "Resize, stop or start"
+		return changeChoices
 	}
 	return ""
 }
 
-// changeServer asks for a resize, stop or start.
+// changeServer asks for a change of a server.
 func (m *Module) changeServer(w http.ResponseWriter, r *http.Request) {
 	ctx, u := r.Context(), platform.CurrentUser(r)
 	if !m.may(ctx, u, ProvisionRight) {
@@ -98,127 +153,239 @@ func (m *Module) changeServer(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Type = strings.TrimSpace(in.Type)
 	if !changeKinds[in.Kind] || len(in.Type) > 100 {
-		platform.Error(w, 400, "Resize, stop or start")
+		platform.Error(w, 400, changeChoices)
 		return
 	}
-	if in.Kind != "resize" {
-		in.Type = ""
+	// A rebuild erases the server: it needs the separated right as a
+	// destroy does.
+	if in.Kind == "rebuild" && !m.may(ctx, u, DestroyRight) {
+		platform.Error(w, 403, "Rebuilding erases a server, so it needs the Destroy Cloud Servers right")
+		return
 	}
 	sv, ok := m.visible(w, r, viewer{user: u, admin: true}, r.PathValue("id"))
 	if !ok {
 		return
 	}
+	a := m.asker(w, r, in.Check)
+	o, code, msg := m.requestChange(ctx, u, sv, in, changeOptions{asker: a}, func(details map[string]any) platform.AuditEntry {
+		return platform.Entry(r, "cloud.server."+in.Kind, sv.ID, "success", details)
+	})
+	a.answer(w, o, code, msg)
+}
+
+// changeOptions say how a change was asked for: Origin schedule is the
+// snapshot schedule's own, which waits for no approval because the
+// schedule was a person's decision.
+type changeOptions struct {
+	Origin string
+	*asker
+}
+
+// snapshotMonthly estimates a snapshot's month from the whole disk, the
+// most it can hold; ok is false when the price is not known.
+func (m *Module) snapshotMonthly(ctx context.Context, sv Server) (int64, bool) {
+	p := m.unitPrice(ctx, m.DB, sv.ProviderID, priceSnapshotGB)
+	return p * int64(sv.DiskGB), p > 0 && sv.DiskGB > 0
+}
+
+// monthlyRail checks more monthly cost against the connection's rail,
+// under its lock.
+func (m *Module) monthlyRail(ctx context.Context, tx pgx.Tx, c Connection, more int64, exclude string) error {
+	_, total, err := usage(ctx, tx, c.ID, exclude)
+	if err != nil {
+		return err
+	}
+	if most, _ := parseMicros(c.MaxMonthly); total+more > most {
+		return railError{msg: fmt.Sprintf("This would bring the estimated monthly cost to %s %s, above the connection's %s", formatMicros(total+more), c.Currency, c.MaxMonthly)}
+	}
+	return nil
+}
+
+// prepare completes a change's request: what a rebuild installs, who may
+// sign in to the rescue system, a snapshot's name.
+func (m *Module) prepare(ctx context.Context, sv Server, c Connection, in ChangeInput, req map[string]string) (int, string) {
+	switch in.Kind {
+	case "resize":
+		req["type"], req["from"] = in.Type, sv.Type
+	case "rescue":
+		if c.Provider != Hetzner {
+			break
+		}
+		keys, err := m.resourceIDs(ctx, c.ID, "ssh-key", "", in.SSHKeys)
+		if err != nil {
+			return 400, err.Error()
+		}
+		if len(keys) == 0 {
+			return 400, "Choose at least one SSH key: the rescue system is reached only with it"
+		}
+		req["sshKeys"] = strings.Join(keys, ",")
+	case "rebuild":
+		if in.SnapshotID != "" {
+			var ext, name string
+			if m.DB.QueryRow(ctx, `SELECT external_id,name FROM cloud_resources WHERE id::text=$1 AND provider_id::text=$2 AND kind='snapshot' AND origin='created' AND server_id::text=$3 AND gone_at IS NULL AND status='available'`,
+				in.SnapshotID, c.ID, sv.ID).Scan(&ext, &name) != nil {
+				return 400, "Choose one of this server's own snapshots"
+			}
+			req["image"], req["imageName"] = ext, "snapshot "+name
+			break
+		}
+		var ok bool
+		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind='image' AND item=$2)`, c.ID, in.Image).Scan(&ok)
+		if !ok {
+			return 400, "Choose an image from the connection's catalog"
+		}
+		req["image"], req["imageName"] = in.Image, in.Image
+	case "snapshot":
+		name := clip(in.Name, 80)
+		if name == "" {
+			name = sv.Name + " " + m.now().UTC().Format("2006-01-02 15:04")
+		}
+		if !nameRE.MatchString(name) {
+			return 400, "The snapshot's name has letters, digits, spaces and simple punctuation"
+		}
+		req["snapshot"] = name
+	}
+	return 0, ""
+}
+
+// requestChange asks for a change of a server as u: every check of a
+// person's change applies, whoever asks.
+func (m *Module) requestChange(ctx context.Context, u platform.User, sv Server, in ChangeInput, opts changeOptions, audit func(details map[string]any) platform.AuditEntry) (Operation, int, string) {
+	const failed = "Could not ask for the change"
+	fail := func(code int, msg string) (Operation, int, string) { return Operation{}, code, msg }
+	if in.Kind != "resize" {
+		in.Type = ""
+	}
 	st, _, err := m.settings(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not read the Cloud settings")
-		return
+		return fail(500, "Could not read the Cloud settings")
 	}
 	if st.Paused {
-		platform.Error(w, 409, errPaused.Error())
-		return
+		return fail(409, errPaused.Error())
 	}
 	c, err := m.connection(ctx, sv.ProviderID)
 	if err != nil {
-		platform.Error(w, 404, "There is no such provider connection")
-		return
+		return fail(404, "There is no such provider connection")
 	}
-	if why := changeable(sv, c, in.Kind, in.Type, sv.Status); why != "" {
-		platform.Error(w, 409, why)
-		return
+	assumed := func(status string) string {
+		if in.Check && in.Restart && (in.Kind == "resize" || in.Kind == "start") && status == "running" {
+			return "off"
+		}
+		return status
 	}
-	if interrupts(in.Kind) && strings.TrimSpace(in.Confirm) != sv.Name {
-		platform.Error(w, 400, "Type the server's name, "+sv.Name+", to confirm")
-		return
+	if why := changeable(sv, c, in.Kind, in.Type, assumed(sv.Status)); why != "" {
+		return fail(409, why)
+	}
+	if opts.Origin == "" && !in.Check && interrupts(in.Kind) && strings.TrimSpace(in.Confirm) != sv.Name {
+		return fail(400, "Type the server's name, "+sv.Name+", to confirm")
+	}
+	req := map[string]string{"name": sv.Name, "externalId": sv.ExternalID, "location": sv.Location}
+	if code, msg := m.prepare(ctx, sv, c, in, req); code != 0 {
+		return fail(code, msg)
 	}
 	// The provider's own record, fresh: its tags prove it is WeManageIt's,
 	// and its status is the one judged.
 	p, _, err := m.provider(ctx, c.ID)
 	if err != nil {
-		platform.Error(w, 502, err.Error())
-		return
+		return fail(502, err.Error())
 	}
 	x, found, err := m.ownedForChange(ctx, p, sv)
 	if err != nil || !found {
 		if err == nil {
 			err = errors.New("The provider no longer has this server")
 		}
-		platform.Error(w, 409, clip(err.Error(), 300))
-		return
+		return fail(409, clip(err.Error(), 300))
 	}
-	if why := changeable(sv, c, in.Kind, in.Type, x.Status); why != "" {
-		platform.Error(w, 409, why)
-		return
+	if why := changeable(sv, c, in.Kind, in.Type, assumed(x.Status)); why != "" {
+		return fail(409, why)
 	}
-	if interrupts(in.Kind) && m.StepUp != nil && !m.StepUp(w, r) {
-		return
+	if interrupts(in.Kind) && !opts.asker.signedIn() {
+		return fail(-1, "")
 	}
-	label := changeLabel(in.Kind, sv.Name, in.Type, c.Name)
+	label := changeLabel(in.Kind, sv.Name, firstNonEmpty(in.Type, req["imageName"]), c.Name)
 	servers := []string{}
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
 	}
-	if err := m.gate(ctx, u, "cloud.server."+in.Kind, label, servers, false); err != nil {
-		platform.Error(w, 409, err.Error())
-		return
+	if err := m.gate(ctx, u, "cloud.server."+in.Kind, label, servers, opts.Origin != ""); err != nil {
+		return fail(409, err.Error())
 	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 500, "Could not ask for the change")
-		return
+		return fail(500, failed)
 	}
 	defer tx.Rollback(ctx)
 	if err = m.lockProvider(ctx, tx, c.ID); err != nil {
-		platform.Error(w, 500, "Could not ask for the change")
-		return
+		return fail(500, failed)
 	}
 	var monthly int64
-	if in.Kind == "resize" {
+	switch in.Kind {
+	case "resize":
 		// The rails with the new size in place of the old.
-		if monthly, _, _, err = m.checkRails(ctx, tx, c, in.Type, sv.Location, sv.ID); err != nil {
-			var re railError
-			if errors.As(err, &re) {
-				platform.Error(w, 409, re.msg)
-				return
-			}
-			platform.Error(w, 500, "Could not ask for the change")
-			return
+		monthly, _, _, err = m.checkRails(ctx, tx, c, in.Type, sv.Location, sv.ID)
+	case "snapshot":
+		var known bool
+		if monthly, known = m.snapshotMonthly(ctx, sv); !known {
+			return fail(409, "The price of a snapshot is not known; read the catalog again")
 		}
+		err = m.monthlyRail(ctx, tx, c, monthly, "")
 	}
-	opID, state := platform.ID(), "queued"
-	if st.ApproveChange {
+	if err != nil {
+		var re railError
+		if errors.As(err, &re) {
+			return fail(409, re.msg)
+		}
+		return fail(500, failed)
+	}
+	shown := label
+	if in.Kind == "resize" {
+		shown += " (now " + sv.Type + "), about " + formatMicros(monthly) + " " + c.Currency + " a month"
+	}
+	if done, code, msg := m.settle(ctx, opts.asker, u, shown, c.Currency, monthly, in.Kind, sv.ID, req); done {
+		return fail(code, msg)
+	}
+	opID, state, origin, approvedBy := platform.ID(), "queued", firstNonEmpty(opts.Origin, "manual"), opts.asker.approvedBy(st)
+	if opts.Origin == "" && approvedBy == "" && (st.ApproveChange || in.Kind == "rebuild" && st.ApproveDestroy) {
 		state = "approval"
 	}
-	req, _ := json.Marshal(map[string]string{"name": sv.Name, "externalId": sv.ExternalID, "type": in.Type, "from": sv.Type, "location": sv.Location})
-	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,state,request,monthly,requested_by,requested_by_id,created_at)
- VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10)`, opID, c.ID, sv.ID, in.Kind, state, req, monthly, u.Username, u.ID, m.now().UTC()); err != nil {
+	raw, _ := json.Marshal(req)
+	if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,origin,state,request,monthly,requested_by,requested_by_id,created_at,answered_by)
+ VALUES($1::uuid,$2::uuid,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, opID, c.ID, sv.ID, in.Kind, origin, state, raw, monthly, u.Username, u.ID, m.now().UTC(), approvedBy); err != nil {
 		if strings.Contains(err.Error(), "cloud_operations_one_open") {
-			platform.Error(w, 409, "This server already has a change waiting")
-			return
+			return fail(409, "This server already has a change waiting")
 		}
-		platform.Error(w, 500, "Could not ask for the change")
-		return
+		return fail(500, failed)
 	}
 	if state == "approval" {
-		if err := m.openApproval(ctx, tx, st, u, opID, label, fmt.Sprintf("%s asks to %s.", u.Username, strings.ToLower(label[:1])+label[1:])); err != nil {
-			platform.Error(w, 409, err.Error())
-			return
+		text := fmt.Sprintf("%s asks to %s.", u.Username, strings.ToLower(label[:1])+label[1:])
+		if in.Kind == "rebuild" {
+			text += " Everything on the server's disk is erased."
+		}
+		if err := m.openApproval(ctx, tx, st, u, opID, label, text); err != nil {
+			return fail(409, err.Error())
 		}
 	}
 	details := map[string]any{"operation": opID, "connection": c.Name, "name": sv.Name, "externalId": sv.ExternalID, "approval": state == "approval"}
-	if in.Kind == "resize" {
-		details["from"], details["to"], details["monthly"] = sv.Type, in.Type, formatMicros(monthly)+" "+c.Currency
+	if approvedBy != "" {
+		details["approvedBy"] = approvedBy
 	}
-	if err = platform.WriteAudit(ctx, tx, platform.Entry(r, "cloud.server."+in.Kind, sv.ID, "success", details)); err != nil {
-		platform.Error(w, 500, "Could not ask for the change")
-		return
+	switch in.Kind {
+	case "resize":
+		details["from"], details["to"], details["monthly"] = sv.Type, in.Type, formatMicros(monthly)+" "+c.Currency
+	case "rebuild":
+		details["image"] = req["imageName"]
+	case "snapshot":
+		details["snapshot"], details["monthly"] = req["snapshot"], formatMicros(monthly)+" "+c.Currency
+	}
+	if err = platform.WriteAudit(ctx, tx, audit(details)); err != nil {
+		return fail(500, failed)
 	}
 	if err = live.Publish(ctx, tx, "/cloud"); err != nil || tx.Commit(ctx) != nil {
-		platform.Error(w, 500, "Could not ask for the change")
-		return
+		return fail(500, failed)
 	}
 	m.syncSoon("")
 	o, _ := m.operation(ctx, opID)
-	platform.JSON(w, 202, o)
+	return o, 0, ""
 }
 
 func changeLabel(kind, name, typ, conn string) string {
@@ -227,6 +394,16 @@ func changeLabel(kind, name, typ, conn string) string {
 		return "Resize cloud server " + name + " to " + typ + " on " + conn
 	case "stop":
 		return "Stop cloud server " + name + " on " + conn
+	case "reboot":
+		return "Reboot cloud server " + name + " on " + conn
+	case "rescue":
+		return "Restart cloud server " + name + " into its rescue system on " + conn
+	case "unrescue":
+		return "Restart cloud server " + name + " out of its rescue system on " + conn
+	case "rebuild":
+		return "Rebuild cloud server " + name + " with " + typ + " on " + conn
+	case "snapshot":
+		return "Snapshot cloud server " + name + " on " + conn
 	}
 	return "Start cloud server " + name + " on " + conn
 }
@@ -292,10 +469,16 @@ func (m *Module) runChange(ctx context.Context, id string) error {
 	if err != nil {
 		return refuse("The connection is gone")
 	}
-	if o.kind == "resize" {
+	if o.kind == "resize" || o.kind == "snapshot" {
 		// The rails again, under the lock: prices, other servers and the
-		// rails themselves may have changed while it waited.
-		if _, _, _, err := m.checkRails(ctx, tx, c, o.request["type"], o.request["location"], o.server); err != nil {
+		// rails themselves may have changed while it waited. The change
+		// itself is already counted (usage counts waiting ones).
+		if o.kind == "resize" {
+			_, _, _, err = m.checkRails(ctx, tx, c, o.request["type"], o.request["location"], o.server)
+		} else {
+			err = m.monthlyRail(ctx, tx, c, 0, "")
+		}
+		if err != nil {
 			var re railError
 			if errors.As(err, &re) {
 				return refuse(re.msg)
@@ -341,7 +524,7 @@ func (m *Module) mayChange(ctx context.Context, o opRow, sv Server, status strin
 	if sv.EnvironmentID != "" {
 		servers = append(servers, sv.EnvironmentID)
 	}
-	if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server."+o.kind, changeLabel(o.kind, sv.Name, o.request["type"], c.Name), servers, false); err != nil {
+	if err := m.gate(ctx, platform.User{ID: o.requestedByID, Username: o.requestedBy}, "cloud.server."+o.kind, changeLabel(o.kind, sv.Name, firstNonEmpty(o.request["type"], o.request["imageName"]), c.Name), servers, o.origin != "manual"); err != nil {
 		return "The change calendar refuses it now: " + clip(err.Error(), 200)
 	}
 	return ""
@@ -406,16 +589,31 @@ func (m *Module) sendChange(ctx context.Context, p Provider, o opRow) error {
 		m.finish(ctx, o, "failed", "", why+"; nothing was sent", "")
 		return nil
 	}
-	if o.kind == "resize" {
+	undo := func() {}
+	switch {
+	case o.kind == "resize":
 		err = p.Resize(ctx, sv.ExternalID, o.request["type"])
-	} else {
+	case sentOnce[o.kind]:
+		var act ActInput
+		if act, undo, err = m.actInput(ctx, sv, o); err != nil {
+			m.finish(ctx, o, "failed", "", clip(err.Error(), 200)+"; nothing was sent", "")
+			return nil
+		}
+		err = p.Act(ctx, sv.ExternalID, o.kind, act)
+	default:
 		err = p.Power(ctx, sv.ExternalID, o.kind)
 	}
 	if err != nil {
 		var pe *ProviderError
 		if errors.As(err, &pe) && pe.Definite {
-			m.finish(ctx, o, "failed", "", "The provider refused the change", pe.Error())
-			m.alert(ctx, "cloud-operation:"+o.id, "warning", "Changing cloud server "+sv.Name+" failed", clip(pe.Error(), 300))
+			undo()
+			answer := pe.Error()
+			if strings.Contains(answer, "cloud-config") || strings.Contains(answer, "onboarding") {
+				// A provider may repeat the request, the new key included.
+				answer = fmt.Sprintf("The provider answered %d; its message repeated the request and is not kept", pe.Status)
+			}
+			m.finish(ctx, o, "failed", "", "The provider refused the change", answer)
+			m.alert(ctx, "cloud-operation:"+o.id, "warning", "Changing cloud server "+sv.Name+" failed", clip(answer, 300))
 			return nil
 		}
 		// The answer did not arrive. The next round reads the server: a
@@ -432,7 +630,17 @@ func (m *Module) sendChange(ctx context.Context, p Provider, o opRow) error {
 // keeps the record's size and price in step with a resize at once, so the
 // rails count the new price before the next read.
 func (m *Module) changed(ctx context.Context, o opRow, x Machine) {
-	answer := map[string]string{"resize": "Resized to " + o.request["type"], "stop": "Stopping", "start": "Starting"}[o.kind]
+	answer := map[string]string{"resize": "Resized to " + o.request["type"], "stop": "Stopping", "start": "Starting", "reboot": "Rebooting", "rescue": "Restarting into the rescue system",
+		"unrescue": "Restarting from its own disk", "rebuild": "Rebuilding with " + o.request["imageName"], "snapshot": "Taking snapshot " + o.request["snapshot"]}[o.kind]
+	switch o.kind {
+	case "rescue", "unrescue":
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET rescue=$2 WHERE id::text=$1`, o.server, o.kind == "rescue")
+	case "rebuild":
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_servers SET rescue=false,image=$2 WHERE id::text=$1`, o.server, clip(o.request["imageName"], 64))
+	case "snapshot":
+		// The snapshot is written for a while yet; the next reads show it.
+		_, _ = m.DB.Exec(ctx, `UPDATE cloud_providers SET resources_at=NULL WHERE id::text=$1`, o.provider)
+	}
 	if o.kind == "resize" {
 		price, vcpus, memoryMB, known := m.priceOf(ctx, m.DB, o.provider, o.request["type"], o.request["location"])
 		if known {
@@ -463,6 +671,10 @@ func (m *Module) reconcileChange(ctx context.Context, p Provider, o opRow) {
 	giveUp := func() {
 		m.finish(ctx, o, "failed", "", "The provider did not confirm the change; it was not sent again. Check the provider account", "")
 		m.alert(ctx, "cloud-operation:"+o.id, "warning", "Changing cloud server "+sv.Name+" is not confirmed", "Check the provider account.")
+	}
+	if sentOnce[o.kind] {
+		m.reconcileOnce(ctx, p, o, sv)
+		return
 	}
 	x, found, err := m.ownedForChange(ctx, p, sv)
 	switch {
@@ -510,3 +722,122 @@ func (m *Module) reconcileChange(ctx context.Context, p Provider, o opRow) {
 // changeSettle is how long a sent change is given to show before it is
 // asked for again.
 const changeSettle = 2 * time.Minute
+
+// actInput is what a change that is sent once sends. For a rebuild that
+// installs the agent again it issues the single-use key and puts the
+// server back to booting before anything is sent; undo takes that back
+// when the provider certainly did nothing.
+func (m *Module) actInput(ctx context.Context, sv Server, o opRow) (ActInput, func(), error) {
+	undo := func() {}
+	in := ActInput{Image: o.request["image"]}
+	if k := o.request["sshKeys"]; k != "" {
+		in.SSHKeys = strings.Split(k, ",")
+	}
+	_, installation, err := m.settings(ctx)
+	if err != nil {
+		return in, undo, errors.New("Could not read the Cloud settings")
+	}
+	switch o.kind {
+	case "snapshot":
+		in.Name = snapshotName(o.request["snapshot"], o.id)
+		in.Tags = map[string]string{tagInstall: installation, tagServer: sv.ID, tagOp: o.id}
+	case "rebuild":
+		info, _ := providerInfo(sv.Provider)
+		if !slicesContains(info.Abilities, "reinstall") {
+			break
+		}
+		st, _, err := m.settings(ctx)
+		if err != nil {
+			return in, undo, errors.New("Could not read the Cloud settings")
+		}
+		ttl := time.Duration(st.EnrolMinutes) * time.Minute
+		var key MachineInstall
+		switch {
+		case sv.EnvironmentID != "" && m.Reinstall != nil:
+			key, err = m.Reinstall(ctx, "Cloud: "+sv.Name, sv.EnvironmentID, ttl)
+		case sv.EnvironmentID == "" && m.Install != nil:
+			key, err = m.Install(ctx, "Cloud: "+sv.Name, sv.Name, ttl, true)
+		default:
+			err = errors.New("Servers cannot enrol in this edition")
+		}
+		if err != nil {
+			return in, undo, err
+		}
+		var base *Baseline
+		if st.Baseline {
+			// Hardened again as when it was created, with the rules its
+			// firewall template has now.
+			var template string
+			_ = m.DB.QueryRow(ctx, `SELECT COALESCE(request->>'firewallTemplate','') FROM cloud_operations WHERE server_id::text=$1 AND kind='create' LIMIT 1`, sv.ID).Scan(&template)
+			base = &Baseline{Rules: m.templateRules(ctx, template)}
+		}
+		if in.UserData, err = userData(key, sv.Name, base); err != nil {
+			m.revoke(ctx, key.KeyID)
+			return in, undo, err
+		}
+		var before struct {
+			key, state string
+			by         *time.Time
+		}
+		if err = m.DB.QueryRow(ctx, `SELECT key_id,state,enrol_by FROM cloud_servers WHERE id::text=$1`, sv.ID).Scan(&before.key, &before.state, &before.by); err == nil {
+			_, err = m.DB.Exec(ctx, `UPDATE cloud_servers SET key_id=$2,state='booting',enrol_by=$3 WHERE id::text=$1`, sv.ID, key.KeyID, key.ExpiresAt)
+		}
+		if err != nil {
+			m.revoke(ctx, key.KeyID)
+			return in, undo, errors.New("Could not record the new key")
+		}
+		undo = func() {
+			m.revoke(ctx, key.KeyID)
+			_, _ = m.DB.Exec(context.WithoutCancel(ctx), `UPDATE cloud_servers SET key_id=$2,state=$3,enrol_by=$4 WHERE id::text=$1 AND key_id=$5`, sv.ID, before.key, before.state, before.by, key.KeyID)
+		}
+	}
+	return in, undo, nil
+}
+
+func (m *Module) revoke(ctx context.Context, key string) {
+	if key != "" && m.RevokeKey != nil {
+		_ = m.RevokeKey(context.WithoutCancel(ctx), key)
+	}
+}
+
+// reconcileOnce follows a change that is never sent again: a snapshot is
+// looked for by its operation; what cannot be seen at the provider ends as
+// not confirmed.
+func (m *Module) reconcileOnce(ctx context.Context, p Provider, o opRow, sv Server) {
+	if o.sentAt != nil && m.now().Sub(*o.sentAt) < changeSettle {
+		return
+	}
+	switch o.kind {
+	case "snapshot":
+		if r, found, err := m.findSnapshot(ctx, p, o.id, sv.ExternalID); err == nil && found {
+			m.finish(ctx, o, "done", "", "", "Found snapshot "+r.ID+" after the answer was lost")
+			_, _ = m.DB.Exec(ctx, `UPDATE cloud_providers SET resources_at=NULL WHERE id::text=$1`, o.provider)
+			return
+		}
+		if o.sentAt != nil && m.now().Sub(*o.sentAt) < recoveryWindow {
+			return
+		}
+	case "rescue", "unrescue":
+		if x, found, err := m.ownedForChange(ctx, p, sv); err == nil && found && o.kind == "rescue" && x.Rescue {
+			m.changed(ctx, o, x)
+			return
+		}
+	}
+	m.finish(ctx, o, "failed", "", "The provider's answer did not arrive, and the change was not sent again. Look at the server", "")
+	m.alert(ctx, "cloud-operation:"+o.id, "warning", "Changing cloud server "+sv.Name+" is not confirmed", "The provider's answer to "+strings.ToLower(changeLabel(o.kind, sv.Name, o.request["imageName"], "its connection"))+" did not arrive, and it was not sent again. Look at the server.")
+}
+
+// findSnapshot looks an operation's snapshot up at the provider: it names
+// the operation and was taken of the server.
+func (m *Module) findSnapshot(ctx context.Context, p Provider, op, server string) (Resource, bool, error) {
+	list, err := p.Resources(ctx)
+	if err != nil {
+		return Resource{}, false, err
+	}
+	for _, r := range list {
+		if r.Kind == "snapshot" && r.Tags[tagOp] == op && r.Attached == server {
+			return r, true, nil
+		}
+	}
+	return Resource{}, false, nil
+}

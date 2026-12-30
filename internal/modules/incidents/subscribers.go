@@ -108,7 +108,7 @@ func (m *Module) SendToContact(ctx context.Context, id string, n alerts.Notifica
 	if n.Body != "" {
 		n.Alert.Message = n.Body
 	}
-	ctx = alerts.WithFromName(ctx, n.FromName)
+	ctx = alerts.WithFromAddress(alerts.WithFromName(ctx, n.FromName), n.FromAddress)
 	if err = m.sendContact(ctx, ownerID, "", kind, f, n); err != nil {
 		msg := scrub(err.Error())
 		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result=$2 WHERE id::text=$1`, id, msg)
@@ -120,13 +120,13 @@ func (m *Module) SendToContact(ctx context.Context, id string, n alerts.Notifica
 
 // ScheduleExists says whether an on-call schedule exists.
 func (m *Module) ScheduleExists(ctx context.Context, scheduleID string) bool {
-	_, _, err := m.loadSchedule(ctx, m.DB, scheduleID)
+	_, _, err := m.loadSchedule(own(ctx), m.DB, scheduleID)
 	return err == nil
 }
 
 // OnCallNow is who a schedule puts on call now: one person, or none.
 func (m *Module) OnCallNow(ctx context.Context, scheduleID string) ([]string, error) {
-	_, ro, err := m.loadSchedule(ctx, m.DB, scheduleID)
+	_, ro, err := m.loadSchedule(own(ctx), m.DB, scheduleID)
 	if errors.Is(err, errNotFound) {
 		return []string{}, nil
 	}

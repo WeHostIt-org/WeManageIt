@@ -14,7 +14,7 @@ import {
 import { Check, Clock, Copy, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
-import { LiveNotice } from "../../../components/ui";
+import { Field, LiveNotice } from "../../../components/ui";
 import PanelView from "../panels/PanelView";
 import type { Annotation } from "../panels/types";
 import {
@@ -582,3 +582,70 @@ export const splitList = (s: string) =>
     .split(/[\n,]/)
     .map((x) => x.trim())
     .filter(Boolean);
+
+// IntervalHint says what an interval means: the default it falls back to,
+// and the samples per second it writes for the series it collects.
+export function IntervalHint({
+  seconds,
+  effective,
+  series,
+}: {
+  seconds: number;
+  effective?: number;
+  series?: number;
+}) {
+  const every = seconds > 0 ? seconds : (effective ?? 15);
+  return (
+    <span className="help-text">
+      {seconds > 0 ? "" : `0 uses the default (every ${every} s). `}
+      {series
+        ? `About ${Math.round(series / every).toLocaleString()} samples per second for ${series.toLocaleString()} series.`
+        : "Shorter intervals give fresher data and write more samples."}
+    </span>
+  );
+}
+
+// StoredSecret is a stored secret's field: empty keeps it, and it can be removed.
+export function StoredSecret({
+  label,
+  hint,
+  stored,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  stored: boolean;
+  value: string | undefined;
+  onChange: (v: string | undefined) => void;
+}) {
+  const removed = stored && value === "";
+  return (
+    <div>
+      <Field label={label} hint={hint} keepHint>
+        <input
+          type="password"
+          autoComplete="new-password"
+          value={value ?? ""}
+          placeholder={
+            removed
+              ? "Removed when saved"
+              : stored
+                ? "Set; type to replace"
+                : ""
+          }
+          onChange={(e) => onChange(e.target.value || undefined)}
+        />
+      </Field>
+      {stored && value === undefined && (
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => onChange("")}
+        >
+          Remove the Stored {label}
+        </button>
+      )}
+    </div>
+  );
+}

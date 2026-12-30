@@ -45,7 +45,7 @@ func (g GCS) base() string {
 	return "https://storage.googleapis.com"
 }
 
-func (g GCS) send(ctx context.Context, method, u string, body io.Reader, size int64, contentType string) (*http.Response, error) {
+func (g GCS) send(ctx context.Context, method, u string, body io.Reader, size int64, contentType string, headers ...string) (*http.Response, error) {
 	c, err := g.client(ctx)
 	if err != nil {
 		return nil, err
@@ -59,6 +59,9 @@ func (g GCS) send(ctx context.Context, method, u string, body io.Reader, size in
 	}
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
+	}
+	for i := 0; i+1 < len(headers); i += 2 {
+		req.Header.Set(headers[i], headers[i+1])
 	}
 	res, err := c.Do(req)
 	if err != nil {
@@ -126,6 +129,29 @@ func (g GCS) Get(ctx context.Context, key string) (io.ReadCloser, Object, error)
 		return nil, Object{}, err
 	}
 	return res.Body, meta.object(), nil
+}
+
+func (g GCS) Range(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	res, err := g.send(ctx, "GET", g.object(key)+"?alt=media", nil, 0, "", "Range", byteRange(offset, length))
+	if err != nil {
+		return nil, err
+	}
+	return partial(res, offset, length)
+}
+
+func (g GCS) Stat(ctx context.Context, key string) (Object, error) {
+	res, err := g.send(ctx, "GET", g.object(key), nil, 0, "")
+	if err != nil {
+		return Object{}, err
+	}
+	defer res.Body.Close()
+	var meta gcsObject
+	if err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&meta); err != nil {
+		return Object{}, err
+	}
+	o := meta.object()
+	o.Key = key
+	return o, nil
 }
 
 func (g GCS) Delete(ctx context.Context, key string) error {

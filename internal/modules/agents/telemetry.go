@@ -240,11 +240,12 @@ type agentPayload struct {
 }
 
 type agentScrape struct {
-	Job      string `json:"job"`
-	Instance string `json:"instance"`
-	Text     string `json:"text"`
-	Error    string `json:"error"`
-	Millis   int64  `json:"millis"`
+	Job      string   `json:"job"`
+	Instance string   `json:"instance"`
+	Text     string   `json:"text"`
+	Error    string   `json:"error"`
+	Millis   int64    `json:"millis"`
+	Notes    []string `json:"notes,omitempty"`
 }
 
 // labels drops the labels only Core sets; the writer overwrites them too.
@@ -292,7 +293,7 @@ func telemetryPayload(in agentprotocol.Telemetry) agentPayload {
 		out.Logs = append(out.Logs, model.LogLine{T: l.T, Labels: agentLabels(l.Labels), Severity: l.Severity, Body: l.Body, Attrs: l.Attrs})
 	}
 	for _, s := range in.Scrapes {
-		out.Scrapes = append(out.Scrapes, agentScrape{Job: s.Job, Instance: s.Instance, Text: s.Text, Error: s.Error, Millis: s.Millis})
+		out.Scrapes = append(out.Scrapes, agentScrape{Job: s.Job, Instance: s.Instance, Text: s.Text, Error: s.Error, Millis: s.Millis, Notes: s.Notes})
 	}
 	return out
 }

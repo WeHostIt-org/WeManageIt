@@ -15,6 +15,7 @@ import {
   type FormEvent,
 } from "react";
 import { Pin, Star } from "lucide-react";
+import { PageGuide } from "./PageGuide";
 import { message } from "../lib/api";
 import {
   addItem,
@@ -107,9 +108,9 @@ export function PageStar({ title }: { title?: string }) {
     current.owners[0];
   if (drawn?.id !== id) return null;
   const item = title ? current.item : null;
-  if (!current.page && !item && !current.pin) return null;
   return (
     <>
+      <PageGuide />
       {current.page && <StarButton page={current.page} />}
       {item && <ItemStar item={item} name={title!} announce />}
       {current.pin && <PinViewButton names={current.pin} starred={item} />}

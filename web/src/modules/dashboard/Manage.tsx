@@ -41,7 +41,7 @@ import {
   type Folder,
   type FolderPermission,
   type LibraryPanel,
-  type Preferences,
+  type PreferencesView,
   type Template,
 } from "./model";
 import { PermissionTable, folderPath } from "./DashboardSettings";
@@ -49,6 +49,7 @@ import { registryId } from "./panels";
 import { panelTypes } from "../observe/panels/registry";
 import { HelpTip } from "../../components/HelpTip";
 import { Playlists } from "./Playlists";
+import { DefaultHomes } from "./Home";
 import "../observe/editor/observe-editor.css";
 
 // Manage lists a person's dashboards and the folders they may see:
@@ -56,10 +57,10 @@ import "../observe/editor/observe-editor.css";
 // rename, reorder, move between folders, delete; folders with their
 // permissions; library panels and where they are used; the default
 // dashboard and the page the app opens after sign-in.
-export default function Manage() {
+export default function Manage({ admin }: { admin: boolean }) {
   const [list, setList] = useState<DashboardSummary[] | null>(null),
     [folders, setFolders] = useState<Folder[]>([]),
-    [prefs, setPrefs] = useState<Preferences | null>(null),
+    [prefs, setPrefs] = useState<PreferencesView | null>(null),
     [templates, setTemplates] = useState<Template[]>([]),
     [error, setError] = useState(""),
     [note, setNote] = useState(""),
@@ -171,7 +172,8 @@ export default function Manage() {
   const dashboardActions = (d: DashboardSummary) => {
     const i = own.findIndex((x) => x.id === d.id);
     const canChange =
-      d.access === "admin" || d.access === "edit" || d.access === undefined;
+      !d.provisionedFrom &&
+      (d.access === "admin" || d.access === "edit" || d.access === undefined);
     return [
       {
         label: "Open",
@@ -179,7 +181,7 @@ export default function Manage() {
       },
       {
         label: "Make default",
-        disabled: prefs?.defaultDashboardId === d.id,
+        disabled: prefs?.defaultDashboardId === d.id || !prefs?.ownHome,
         onSelect: () =>
           void run(
             savePreferences({
@@ -217,7 +219,9 @@ export default function Manage() {
       {
         label: "Delete",
         danger: true,
-        disabled: d.access !== undefined && d.access !== "admin",
+        disabled:
+          !!d.provisionedFrom ||
+          (d.access !== undefined && d.access !== "admin"),
         onSelect: () => setDeleting(d),
       },
     ];
@@ -273,6 +277,9 @@ export default function Manage() {
           { id: "dashboards", label: "Dashboards" },
           { id: "library", label: "Library Panels" },
           { id: "playlists", label: "Playlists" },
+          ...(admin && pageServed(currentEdition(), "Overview")
+            ? [{ id: "home", label: "Default for Everyone" }]
+            : []),
         ]}
       >
         {tab === "dashboards" && (
@@ -327,7 +334,9 @@ export default function Manage() {
                             folder: current,
                             parentId: current.parentId ?? "",
                           }),
-                        disabled: current.access !== "admin",
+                        disabled:
+                          current.access !== "admin" ||
+                          !!current.provisionedFrom,
                       },
                       {
                         label: "Permissions",
@@ -343,7 +352,9 @@ export default function Manage() {
                         label: "Delete Folder",
                         danger: true,
                         onSelect: () => setFolderDelete(current),
-                        disabled: current.access !== "admin",
+                        disabled:
+                          current.access !== "admin" ||
+                          !!current.provisionedFrom,
                       },
                     ]}
                   />
@@ -449,6 +460,11 @@ export default function Manage() {
                                   {d.description}
                                 </small>
                               )}
+                              {d.provisionedFrom && (
+                                <small className="row-detail">
+                                  Provisioned from {d.provisionedFrom}
+                                </small>
+                              )}
                             </th>
                             <td>
                               {(d.tags ?? []).map((t) => (
@@ -485,18 +501,28 @@ export default function Manage() {
         )}
         {tab === "library" && <Library folders={folders} />}
         {tab === "playlists" && <Playlists />}
+        {tab === "home" && (
+          <DefaultHomes dashboards={list ?? []} onSaved={() => void load()} />
+        )}
       </Tabs>
       {/* A standalone app has no Overview: it always opens on its own home. */}
       {prefs && pageServed(currentEdition(), "Overview") && (
         <Panel title="After You Sign In">
           <fieldset className="dg-choices">
             <legend>Open this page first</legend>
+            {!prefs.ownHome && (
+              <small>
+                An administrator chose the home page for everyone:{" "}
+                {prefs.home?.name}.
+              </small>
+            )}
             {(["overview", "dashboard", "start"] as const).map((p) => (
               <label key={p}>
                 <input
                   type="radio"
                   name="start-page"
                   checked={prefs.startPage === p}
+                  disabled={!prefs.ownHome}
                   onChange={() => {
                     setPrefs({ ...prefs, startPage: p });
                     void run(

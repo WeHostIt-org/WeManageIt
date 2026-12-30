@@ -149,7 +149,13 @@ func series(t *testing.T, w *httptest.ResponseRecorder, panel string) (int, stri
 	var d PublicData
 	_ = json.Unmarshal(w.Body.Bytes(), &d)
 	res := d.Panels[panel]["A"]
-	return len(res.Frames), res.Error
+	n := 0
+	for _, f := range res.Frames {
+		if len(f.Fields) > 0 { // no data is one frame without fields
+			n++
+		}
+	}
+	return n, res.Error
 }
 
 func TestPublicDashboardOffByDefault(t *testing.T) {

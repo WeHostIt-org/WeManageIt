@@ -134,6 +134,18 @@ try {
   await createWorkspace(page);
   const workspaces = await call("/api/workspaces", undefined, "GET");
   const ws = (workspaces.workspaces ?? workspaces)[0].id;
+  // Cloud providers are off until an administrator turns them on.
+  const policy = await call("/api/ai/policy", undefined, "GET");
+  await call(
+    "/api/ai/policy/providers/ai_anthropic",
+    {
+      cloudMode: "all",
+      keyMode: "per_user",
+      version: policy.providers.find((p) => p.name === "ai_anthropic").policy
+        .version,
+    },
+    "PUT",
+  );
   const cred = await call("/api/connection-resources", {
     workspaceId: ws,
     name: "Claude",
@@ -266,12 +278,24 @@ try {
     panel().getByRole("region", { name: "Conversations" }),
   ).toContainText(/1 conversation|Clear Conversation/);
 
+  // What the reply's requests used, and cost, beside its output.
+  await page.reload();
+  await page.getByRole("button", { name: /^Ops Assistant/ }).click();
+  await page.getByRole("tab", { name: "Executions" }).click();
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /Agent/ })
+    .first()
+    .click();
+  await expect(page.locator(".nd-used")).toHaveText(
+    /^2 AI requests · 400 tokens in · 28 out · \$0\.0011$/,
+  );
+  await shot("cost");
+
   // AI Usage: the calls by model and Flow, and a limit.
-  await page.goto(base);
-  await openArea(page, "Automation");
-  await nav("AI Usage");
+  await page.goto(base + "/#AI%20usage");
   await expect(
-    page.getByRole("heading", { name: "AI Usage", exact: true }),
+    page.getByRole("heading", { name: /^AI Usage/, level: 1 }),
   ).toBeVisible();
   await expect(page.locator(".ai-provider")).toContainText("Anthropic");
   const byModel = page.getByRole("table").first();

@@ -133,6 +133,9 @@ func (m *Module) egressClient(ctx context.Context, timeout time.Duration) *http.
 	if m.testClient != nil {
 		return m.testClient
 	}
+	if inTenant(ctx) {
+		return m.tenantClient(ctx, timeout)
+	}
 	allowed := map[string]bool{}
 	for _, h := range m.settings(ctx).PrivateHosts {
 		allowed[h] = true

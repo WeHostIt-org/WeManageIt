@@ -26,6 +26,10 @@ type PersonalNote struct {
 	// InboxAlways puts it in the inbox even below the person's minimum
 	// level (the inbox is quiet); a mute still stops it.
 	InboxAlways bool
+	// FromName and FromAddress are who email comes from, when not
+	// WeManageIt itself: a service desk writing to its customer. A digest
+	// mixes senders and comes from WeManageIt.
+	FromName, FromAddress string
 }
 
 // QuietUntil is when a person's quiet hours end, if they are on now.
@@ -73,6 +77,7 @@ func (m *Module) Personal(ctx context.Context, userID string, p PersonalNote) er
 			Link: m.link(ctx, p.Link), ReceivedAt: now}
 		n := notification(e)
 		n.Title, n.Body = p.Title, p.Body
+		n.FromName, n.FromAddress = p.FromName, p.FromAddress
 		n.Key = "wmi-personal-" + sub.ID
 		if e.Link != "" {
 			n.Links = append(n.Links, alerts.Link{Kind: "open", Label: "Open", URL: e.Link})

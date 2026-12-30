@@ -2,23 +2,31 @@
 
 AI Agent gives each item to a model with tools. The model may call the tools, read their results and call more, until it answers or reaches a limit. Its tools are the nodes connected to its **Tools** handle, at the bottom of the node: HTTP Request, Code, the data nodes, Run Flow, Run Action, the WeManageIt nodes, [MCP Client](mcp-client.md) nodes and [Vector Store Query](vector-store-query.md), the agent's retriever ([Retrieval in Flows](../FLOWS-RAG.md)). It can remember conversations and stream its reply to a [Chat](chat-trigger.md) node's page or widget.
 
+A saved agent from the [Agent Library](../AGENT-LIBRARY.md#configurations) can give its settings and tools instead: choose it under **Configuration**. **Stay on version** (`configurationVersion`) keeps the node on one version.
+
 Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md).
 
 ## Parameters
 
 | Parameter | What It Does | Default |
 |---|---|---|
+| Configuration (`configuration`) | A saved agent from the Agent Library. Its credential, model, system prompt, limits and web search replace the node's own, and its tools are added. | none |
 | Model Credential (`credential`) | Required. An AI provider Credential: Anthropic, OpenAI, xAI Grok, DeepSeek, Mistral, Google Gemini, Ollama or an OpenAI-compatible endpoint. | none |
 | Model (`model`) | Required. The provider's model name. | `claude-sonnet-5-5` |
 | Effort (`effort`) | For Claude models: `low`, `medium`, `high`, `xhigh` or `max`. Empty is the model's default. | empty |
 | Max reply tokens (`maxTokens`) | 1 to 128,000. | 16,000 |
 | Temperature (`temperature`) | 0 to 2, for providers that take one. Never sent to Claude models. | empty |
+| Web Search (`webSearch`) | Lets the model search the web with its provider's own search; see [Web Search](../FLOWS-AI.md#web-search). | off |
+| Searches per reply (`webSearches`) | With Web Search: the most searches in one reply, 1 to 50, for Anthropic and OpenAI. | 5 |
+| Search only these domains (`searchDomains`) | With Web Search: such as `example.com`. Gemini takes none. | all |
+| Never search these domains (`blockDomains`) | With Web Search, for Anthropic and xAI. Use one of the two lists. | none |
 | System prompt (`system`) | How the agent should behave. | A short operator-assistant prompt |
 | Prompt (`prompt`) | Required. The message for the model. | `{{ $json.chatInput }}` |
 | Memory (`memory`) | `none`, or `conversation`: keep each session's turns for later runs. | `none` |
 | Session key (`sessionKey`) | With memory: which conversation the item belongs to. | `{{ $json.sessionId }}` |
 | Turns to remember (`memoryTurns`) | With memory: how many earlier exchanges go back to the model, 1 to 100. | 10 |
 | Forget after idle days (`retainDays`) | With memory: a session idle this long starts afresh; its turns are archived, not deleted. Empty keeps it while the Flow exists. | empty |
+| Tools for this run (`enabledTools`) | Which connected tools the run may use; see [Choosing Tools per Run](#choosing-tools-per-run). | all |
 | Tool rounds (`maxRounds`) | How many times the model may call tools for one item, 1 to 50. | 10 |
 | Time limit (seconds) (`timeLimit`) | How long one item may take, 10 to 1,800. | 300 |
 | Tool result limit (KiB) (`toolResultKb`) | Each tool result is cut to this size before it goes back to the model, 1 to 1,024. | 64 |
@@ -31,20 +39,32 @@ Providers, keys, prices and limits are described in [AI in Flows](../FLOWS-AI.md
 
 ## Tools
 
-Connect a node's top handle to the agent's **Tools** handle. The node becomes one of the agent's tools: it no longer runs in the Flow's order, and it has no other connections. Triggers, AI Agents, Loop Over Items, Merge and Respond to Webhook cannot be tools.
+Connect a node's top handle to the agent's **Tools** handle. The node becomes one of the agent's tools: it no longer runs in the Flow's order, and it has no other connections. Triggers, Loop Over Items, Merge and Respond to Webhook cannot be tools.
 
 A tool node has these settings in Node Details:
 
 | Setting | Does |
 |---|---|
 | Tool name | The name the model calls it by: letters, digits, `_` and `-`. Empty is the node's name in snake case, such as `restart_stack`. |
-| Tool description | What the tool does, for the model. Empty is the node's **Notes**, or else the node type's description (Vector Store Query has a description of its own). |
-| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. Empty means none, except for Vector Store Query, which takes a required `query`. |
+| Tool description | What the tool does, for the model. Empty is the node's **Notes**, or else the node type's description (Vector Store Query and AI Agent have descriptions of their own). |
+| Tool inputs | The arguments the model gives: a name, a type (`string`, `number`, `integer`, `boolean`, `object` or `array`), a description and whether it is required. The node's parameters read them as `{{ $tool.input.<name> }}`. Empty means none, except for Vector Store Query, which takes a required `query`, and AI Agent, which takes a required `task`. |
 | Require approval | Ask a person before each call. |
 
 A tool call runs the node once with the agent's item as its input, and its first output becomes the tool's result. Each call is recorded as a node run of its own, at the path `<agent>[<item>]><tool>`, so Executions shows every call with its input and output. A failed call goes back to the model as an error, and the model may try something else.
 
 Core checks the model's input against the tool's inputs before the call. A call with a missing or wrongly typed input is not made, and the model is told what was wrong.
+
+### Agents as Tools
+
+An AI Agent can be a tool of another. Connect its top handle to the first agent's **Tools**, and connect its own tools to its **Tools** handle. The first agent gives it a `task` in words; it works on that alone, with its own model, system prompt, tools and limits, and gives back its reply (the JSON reply when it has a schema), with the pages it cited. It sees nothing else of the first agent's conversation, and every call is a conversation of its own. Leave its **Prompt** as it is to use the task, or write one that uses `{{ $tool.input.task }}`.
+
+Agents go up to four deep, counting the first; Save refuses a Flow that goes deeper, or in a circle. The time an inner agent takes counts toward the outer one's **Time limit**, and each agent has its own token budget and its own `ai.call` audit entry. Only the first agent's reply streams. A tool of an inner agent that needs an approval asks for it, and the whole run waits.
+
+### Choosing Tools per Run
+
+**Tools for this run** names the connected tools a run may use, so one agent can serve several purposes. Give an expression that makes a list, such as `{{ $json.tools }}`, or names with commas. A name is the tool's name for the model; the name of an MCP Client node (in snake case, or its tool name) stands for all of its server's tools. Empty, or a value that is missing, is every tool; an empty list is none. A name that is not a tool of the agent fails the node, so a misspelled one is noticed.
+
+This limits what the model is offered. It never adds a tool that is not connected.
 
 ### Approvals
 
@@ -71,7 +91,7 @@ Tools act as the run's owner. The agent can never do more than the person the ru
 }
 ```
 
-With **Reply as** `json`, the item also has `json`, the reply as JSON, and `output` is that JSON as text. With a token budget, `usage` has `budget`, such as `{"inputTokens": 50000}`.
+With **Reply as** `json`, the item also has `json`, the reply as JSON, and `output` is that JSON as text. With **Web Search**, `sources` lists the pages the replies cite, as `{"title", "url"}`, and `usage` has `webSearches`. With a token budget, `usage` has `budget`, such as `{"inputTokens": 50000}`.
 
 `stopReason` is `end`, or `max_rounds` when the agent ran out of tool rounds before answering. `usage` adds up the item's model calls; `costUsd` is left out when the model has no price. `toolCalls` lists each call with its input and its result or error, cut to 2,000 characters. A model that refuses the request fails the node with an error that says so, and the run takes its normal error path.
 

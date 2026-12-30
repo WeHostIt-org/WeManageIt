@@ -107,6 +107,7 @@ export const groupNames: Record<string, string> = {
   oncall: "Read On Call",
   observe: "Show Charts",
   "alert-actions": "Acknowledge, Silence and Resolve Alerts",
+  page: "Page On-Call",
   containers: "Restart Containers",
   run: "Run Allowed Actions and Procedures",
   approvals: "Answer Approvals",

@@ -3,13 +3,18 @@ package llm
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
 )
+
+// geminiCallID starts the IDs given to calls Gemini sent without one.
+const geminiCallID = "call_wmi_"
 
 // gemini calls Google's generateContent API.
 type gemini struct {
@@ -25,6 +30,10 @@ type gmPart struct {
 	FunctionResponse *gmResponse `json:"functionResponse,omitempty"`
 	ThoughtSignature string      `json:"thoughtSignature,omitempty"`
 	Thought          bool        `json:"thought,omitempty"`
+	// ToolCall and ToolResponse are Google's own searches, sent back as
+	// they came.
+	ToolCall     json.RawMessage `json:"toolCall,omitempty"`
+	ToolResponse json.RawMessage `json:"toolResponse,omitempty"`
 }
 
 type gmBlob struct {
@@ -53,6 +62,15 @@ type gmReply struct {
 	Candidates []struct {
 		Content      gmContent `json:"content"`
 		FinishReason string    `json:"finishReason"`
+		Grounding    struct {
+			WebSearchQueries []string `json:"webSearchQueries"`
+			GroundingChunks  []struct {
+				Web struct {
+					URI   string `json:"uri"`
+					Title string `json:"title"`
+				} `json:"web"`
+			} `json:"groundingChunks"`
+		} `json:"groundingMetadata"`
 	} `json:"candidates"`
 	UsageMetadata struct {
 		PromptTokenCount        int64 `json:"promptTokenCount"`
@@ -69,6 +87,13 @@ type gmReply struct {
 func gmContents(msgs []Message) []gmContent {
 	// A function response names its call; the calls are earlier.
 	names := map[string]string{}
+	// Google's call IDs go back with the call and its answer; ours do not.
+	idOf := func(id string) string {
+		if strings.HasPrefix(id, geminiCallID) {
+			return ""
+		}
+		return id
+	}
 	var out []gmContent
 	for _, m := range msgs {
 		c := gmContent{Role: "user"}
@@ -85,7 +110,7 @@ func gmContents(msgs []Message) []gmContent {
 				c.Parts = append(c.Parts, gmPart{InlineData: &gmBlob{MimeType: p.MediaType, Data: p.Data}})
 			case PartToolUse:
 				names[p.ID] = p.Name
-				gp := gmPart{FunctionCall: &gmCall{Name: p.Name, Args: p.Input}}
+				gp := gmPart{FunctionCall: &gmCall{ID: idOf(p.ID), Name: p.Name, Args: p.Input}}
 				// Gemini's thought signature rides on the call it came with.
 				if p.Raw != nil {
 					var sig struct{ Signature string }
@@ -94,6 +119,11 @@ func gmContents(msgs []Message) []gmContent {
 					}
 				}
 				c.Parts = append(c.Parts, gp)
+			case PartOpaque:
+				var gp gmPart
+				if p.Provider == "gemini" && json.Unmarshal(p.Raw, &gp) == nil {
+					c.Parts = append(c.Parts, gp)
+				}
 			case PartToolResult:
 				var res any
 				if json.Unmarshal([]byte(p.Text), &res) != nil {
@@ -103,7 +133,7 @@ func gmContents(msgs []Message) []gmContent {
 				if p.IsError {
 					key = "error"
 				}
-				c.Parts = append(c.Parts, gmPart{FunctionResponse: &gmResponse{Name: names[p.ToolUseID], Response: map[string]any{key: res}}})
+				c.Parts = append(c.Parts, gmPart{FunctionResponse: &gmResponse{ID: idOf(p.ToolUseID), Name: names[p.ToolUseID], Response: map[string]any{key: res}}})
 			}
 		}
 		if len(c.Parts) > 0 {
@@ -155,12 +185,25 @@ func (g *gemini) Chat(ctx context.Context, req Request) (Response, error) {
 	if len(cfg) > 0 {
 		body["generationConfig"] = cfg
 	}
+	var tools []map[string]any
+	if ws := req.WebSearch; ws != nil {
+		if len(ws.Allowed)+len(ws.Blocked) > 0 {
+			return Response{}, errors.New("Google Search takes no list of domains; leave the web search domains empty for Gemini")
+		}
+		tools = append(tools, map[string]any{"googleSearch": map[string]any{}})
+		if len(req.Tools) > 0 {
+			body["toolConfig"] = map[string]any{"includeServerSideToolInvocations": true, "functionCallingConfig": map[string]any{"mode": "VALIDATED"}}
+		}
+	}
 	if len(req.Tools) > 0 {
 		decls := make([]map[string]any, len(req.Tools))
 		for i, t := range req.Tools {
 			decls[i] = map[string]any{"name": t.Name, "description": t.Description, "parameters": gmSchema(t.Schema)}
 		}
-		body["tools"] = []map[string]any{{"functionDeclarations": decls}}
+		tools = append(tools, map[string]any{"functionDeclarations": decls})
+	}
+	if len(tools) > 0 {
+		body["tools"] = tools
 	}
 	raw, _ := json.Marshal(body)
 	method := "generateContent"
@@ -190,7 +233,8 @@ func (g *gemini) Chat(ctx context.Context, req Request) (Response, error) {
 			r.Model = reply.ModelVersion
 		}
 		if u := reply.UsageMetadata; u.PromptTokenCount+u.CandidatesTokenCount > 0 {
-			r.Usage = Usage{Input: u.PromptTokenCount - u.CachedContentTokenCount, Output: u.CandidatesTokenCount + u.ThoughtsTokenCount,
+			searches := r.Usage.WebSearches
+			r.Usage = Usage{WebSearches: searches, Input: u.PromptTokenCount - u.CachedContentTokenCount, Output: u.CandidatesTokenCount + u.ThoughtsTokenCount,
 				CacheRead: u.CachedContentTokenCount}
 		}
 		if reply.PromptFeedback != nil && reply.PromptFeedback.BlockReason != "" {
@@ -200,13 +244,22 @@ func (g *gemini) Chat(ctx context.Context, req Request) (Response, error) {
 			if c.FinishReason != "" {
 				finish = c.FinishReason
 			}
+			r.Usage.WebSearches = max(r.Usage.WebSearches, int64(len(c.Grounding.WebSearchQueries)))
+			for _, g := range c.Grounding.GroundingChunks {
+				r.Sources = addSource(r.Sources, g.Web.Title, g.Web.URI)
+			}
 			for _, p := range c.Content.Parts {
 				switch {
 				case p.Thought:
+				case p.ToolCall != nil || p.ToolResponse != nil:
+					raw, _ := json.Marshal(p)
+					r.Message.Content = append(r.Message.Content, Part{Type: PartOpaque, Provider: "gemini", Raw: raw})
 				case p.FunctionCall != nil:
 					id := p.FunctionCall.ID
 					if id == "" {
-						id = fmt.Sprintf("call_%d", len(r.Message.ToolCalls())+1)
+						// An ID names one call of a whole conversation:
+						// approvals and resumed runs go by it.
+						id = geminiCallID + rand.Text()
 					}
 					args := p.FunctionCall.Args
 					if len(args) == 0 {

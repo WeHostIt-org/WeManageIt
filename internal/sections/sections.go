@@ -426,6 +426,7 @@ var eventSections = map[string]string{
 	"alert.observability_rule":               "observe/alert-rules",
 	"alert.observability_datasource":         "observe/data-sources",
 	"alert.observability_report":             "observe/snapshots",
+	"alert.app_report":                       "automation/apps",
 	"alert.network_quality":                  "observe/network-quality",
 	"alert.delivery_report":                  "automation/delivery-metrics",
 	"alert.analytics_report":                 "observe/web-analytics",

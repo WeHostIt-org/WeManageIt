@@ -1,0 +1,7 @@
+{"catalogId":1,"locale":{"currencyCode":"EUR","subsidiary":"FR","taxRate":20},"plans":[{"planCode":"project"}],
+ "addons":[
+  {"planCode":"b3-8.consumption","pricings":[{"price":5000000,"intervalUnit":"hour"}]},
+  {"planCode":"b3-16.consumption","pricings":[{"price":10000000,"intervalUnit":"hour"}]},
+  {"planCode":"snapshot.consumption","pricings":[{"price":1510,"intervalUnit":"hour"}]},
+  {"planCode":"volume.classic.consumption","pricings":[{"price":6040,"intervalUnit":"hour"}]}
+ ],"products":[]}

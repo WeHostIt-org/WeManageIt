@@ -7,7 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"net/http"
 	"net/http/httptest"
@@ -344,5 +346,54 @@ func TestChangeWindowDefersDeliveries(t *testing.T) {
 	json.Unmarshal(f.request(t, "GET", "/api/webhooks/"+f.trigger.ID+"/deliveries", nil, 200), &page)
 	if len(page.Items) != 1 || page.Items[0].Outcome != "accepted" || page.Items[0].JobID == "" {
 		t.Fatalf("redelivery: %+v", page.Items)
+	}
+}
+
+func TestPushRunsAnAction(t *testing.T) {
+	f := setup(t, "github")
+	ctx, action := context.Background(), platform.ID()
+	if _, err := f.m.DB.Exec(ctx, `CREATE TABLE IF NOT EXISTS actions(id uuid PRIMARY KEY,version int NOT NULL DEFAULT 1)`); err != nil {
+		t.Fatal(err)
+	}
+	trigger := Trigger{Name: "Run it", RepositoryID: f.trigger.RepositoryID, Action: "action.run", TargetID: action, Enabled: true, Version: f.trigger.Version}
+	f.request(t, "PUT", "/api/webhooks/"+f.trigger.ID, trigger, 400)
+	if _, err := f.m.DB.Exec(ctx, `INSERT INTO actions(id) VALUES($1)`, action); err != nil {
+		t.Fatal(err)
+	}
+	f.request(t, "PUT", "/api/webhooks/"+f.trigger.ID, trigger, 200)
+	var got Push
+	var refused error
+	version := 1
+	f.m.PrepareAction = func(_ context.Context, id string, p Push) (Start, []Guard, error) {
+		if got = p; id != action {
+			t.Errorf("Action %s", id)
+		}
+		return func(ctx context.Context, tx pgx.Tx, u platform.User) (string, error) {
+			if refused != nil {
+				return "", refused
+			}
+			j, err := f.m.Jobs.EnqueueTx(ctx, tx, u, "git.sync", "action-run:"+platform.ID(), "Action: Test", map[string]string{})
+			return j.ID, err
+		}, []Guard{{Table: "actions", ID: id, Version: version}}, nil
+	}
+	// Each push has its own run, also while the one before still waits.
+	var j jobs.Job
+	for _, c := range []string{"a", "b"} {
+		w := f.push("github", c, f.secret, payload(strings.Repeat(c, 40), "main"))
+		status(t, w, 202)
+		if json.Unmarshal(w.Body.Bytes(), &j); j.ID == "" || j.Label != "Action: Test" || got != (Push{"services", "main", strings.Repeat(c, 40)}) {
+			t.Fatalf("%s for %+v", w.Body, got)
+		}
+	}
+	// One that may not run is refused, and says why.
+	refused = errors.New("changed by somebody else")
+	c := payload(strings.Repeat("c", 40), "main")
+	status(t, f.push("github", "c", f.secret, c), 409)
+	refused, version = nil, 2
+	status(t, f.push("github", "c", f.secret, c), 409)
+	var history struct{ Items []Delivery }
+	json.Unmarshal(f.request(t, "GET", "/api/webhooks/"+f.trigger.ID+"/deliveries", nil, 200), &history)
+	if len(history.Items) != 3 || history.Items[0].Outcome != "blocked" || !strings.Contains(history.Items[0].Detail, "somebody else") {
+		t.Fatalf("%+v", history.Items)
 	}
 }

@@ -269,16 +269,23 @@ try {
     repositoryId: repo.id,
     path: ".",
   });
-  for (const [action, targetId, kind] of [
+  const action = await api("/actions", "POST", {
+    name: "On push",
+    runtime: "deno",
+    script:
+      "export async function main(commit: string, branch: string) { return commit; }",
+  });
+  for (const [kindOf, targetId, kind] of [
     ["git.deploy", "", "git.deploy"],
     ["stack.refresh", stack.id, "git.refresh"],
     ["procedure.run", procedure.id, "procedure.run"],
     ["gitops.refresh", sync.id, "gitops.plan"],
+    ["action.run", action.id, "action.run"],
   ]) {
     const t = await api("/webhooks", "POST", {
-      name: action,
+      name: kindOf,
       repositoryId: repo.id,
-      action,
+      action: kindOf,
       targetId,
       enabled: true,
     });
@@ -295,7 +302,7 @@ try {
       headers: {
         "Content-Type": "application/json",
         "X-Github-Event": "push",
-        "X-Github-Delivery": action,
+        "X-Github-Delivery": kindOf,
         "X-Hub-Signature-256":
           "sha256=" +
           crypto.createHmac("sha256", s.secret).update(body).digest("hex"),

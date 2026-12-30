@@ -49,6 +49,8 @@ type Catalog struct {
 	// ProxmoxClusters are the clusters a verify step may verify guest
 	// backups of: administrators only.
 	ProxmoxClusters []CatalogEntry `json:"proxmoxClusters"`
+	// Monitors are the uptime monitors a check step may run.
+	Monitors []CatalogEntry `json:"monitors"`
 	// Probes are what a verify step may verify in this edition.
 	Probes    []string `json:"probes"`
 	StepTypes []string `json:"stepTypes"`
@@ -76,7 +78,7 @@ type PublishRequest struct {
 
 // refLabels name each kind of reference in messages.
 var refLabels = map[string]string{"service": "Service", "server": "Server", "action": "Action", "procedure": "Procedure", "flow": "Flow",
-	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential", "cutover-provider": "DNS or route provider", "proxmox-cluster": "Proxmox cluster"}
+	"runbook": "Runbook", "backup-policy": "Backup policy", "credential": "Credential", "cutover-provider": "DNS or route provider", "proxmox-cluster": "Proxmox cluster", "uptime-monitor": "Uptime monitor"}
 
 // useLevel is the level a person needs to put a reference in a step.
 func useLevel(kind string) int {

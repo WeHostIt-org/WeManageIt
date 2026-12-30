@@ -3,7 +3,7 @@ package secanalytics
 // File integrity monitoring (phase SA2). Each Server where it is turned on
 // is scanned by its agent on a schedule (agentprotocol.FIMScanTask): the
 // agent sends metadata and SHA-256 hashes of the files below the watched
-// paths, never their contents, and with sensors the host's users, groups,
+// paths, never their contents (but see fimdiff.go), and with sensors the host's users, groups,
 // kernel modules and containers with host access. Core keeps the last scan
 // as the baseline (fim_baselines) and records what changed (fim_changes),
 // which detection rules over the "fim" source turn into hits and alerts.
@@ -49,6 +49,11 @@ type FIMConfig struct {
 	Paths         []string `json:"paths"`
 	Exclude       []string `json:"exclude"`
 	Sensors       bool     `json:"sensors"`
+	// Diffs keeps what changed inside the configuration files on the fixed
+	// list, secrets masked; it holds only while the installation allows it.
+	Diffs bool `json:"diffs"`
+	// GroupID is the group this choice comes from; empty for a Server's own.
+	GroupID string `json:"groupId,omitempty"`
 	// EveryMinutes is how often the Server is scanned (15–1440).
 	EveryMinutes int `json:"everyMinutes"`
 	// Budgets of one scan, within the agent's hard caps.
@@ -122,9 +127,9 @@ type querier interface {
 func readFIM(ctx context.Context, q querier, env string) (FIMConfig, error) {
 	c := defaultFIM(env)
 	var paths, exclude []byte
-	err := q.QueryRow(ctx, `SELECT enabled,paths,exclude,sensors,every_minutes,max_files,max_mb,max_file_mb,cpu_percent,version,updated_at,updated_by
+	err := q.QueryRow(ctx, `SELECT enabled,paths,exclude,sensors,every_minutes,max_files,max_mb,max_file_mb,cpu_percent,version,updated_at,updated_by,diffs,COALESCE(group_id::text,'')
  FROM fim_hosts WHERE environment_id::text=$1`, env).Scan(&c.Enabled, &paths, &exclude, &c.Sensors, &c.EveryMinutes, &c.MaxFiles, &c.MaxMB,
-		&c.MaxFileMB, &c.CPUPercent, &c.Version, &c.UpdatedAt, &c.UpdatedBy)
+		&c.MaxFileMB, &c.CPUPercent, &c.Version, &c.UpdatedAt, &c.UpdatedBy, &c.Diffs, &c.GroupID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return c, nil
 	}
@@ -148,7 +153,10 @@ type FIMSettings struct {
 	Stopped bool `json:"stopped"`
 	// Concurrency is how many Servers are scanned at once (1–8).
 	Concurrency int `json:"concurrency"`
-	Version     int `json:"version"`
+	// Diffs allows keeping what changed inside configuration files, on the
+	// Servers and groups that turn it on.
+	Diffs   bool `json:"diffs"`
+	Version int  `json:"version"`
 }
 
 func readFIMSettings(ctx context.Context, q querier) (FIMSettings, error) {
@@ -397,16 +405,33 @@ func (m *Module) applyScan(ctx context.Context, env string, cfg FIMConfig, res a
 		out.Dropped = len(changes) - fimMaxChanges
 		changes = changes[:fimMaxChanges]
 	}
+	hashes := map[string][2]string{}
+	for _, c := range changes {
+		var h [2]string
+		if c.before != nil {
+			h[0] = c.before.SHA256
+		}
+		if c.after != nil {
+			h[1] = c.after.SHA256
+		}
+		if c.kind == "file" && c.change != "metadata" {
+			hashes[c.path] = h
+		}
+	}
+	diffs, err := m.applyTexts(ctx, tx, env, first, hashes, res)
+	if err != nil {
+		return out, err
+	}
 	if len(changes) > 0 {
-		var ps, ks, cs, cats, bs, as []string
+		var ps, ks, cs, cats, bs, as, fs []string
 		var ds []bool
 		for _, c := range changes {
 			ps, ks, cs, cats, ds = append(ps, c.path), append(ks, c.kind), append(cs, c.change), append(cats, fimCategory(c.path, c.kind)), append(ds, c.during)
-			bs, as = append(bs, jsonOrEmpty(c.before)), append(as, jsonOrEmpty(c.after))
+			bs, as, fs = append(bs, jsonOrEmpty(c.before)), append(as, jsonOrEmpty(c.after)), append(fs, diffs[c.path])
 		}
-		if _, err = tx.Exec(ctx, `INSERT INTO fim_changes(environment_id,path,kind,change,category,during_update,before,after,detected_at)
- SELECT $1::uuid,p,k,c,cat,d,NULLIF(b,'')::jsonb,NULLIF(a,'')::jsonb,$2 FROM unnest($3::text[],$4::text[],$5::text[],$6::text[],$7::bool[],$8::text[],$9::text[]) AS x(p,k,c,cat,d,b,a)`,
-			env, now, ps, ks, cs, cats, ds, bs, as); err != nil {
+		if _, err = tx.Exec(ctx, `INSERT INTO fim_changes(environment_id,path,kind,change,category,during_update,before,after,detected_at,diff)
+ SELECT $1::uuid,p,k,c,cat,d,NULLIF(b,'')::jsonb,NULLIF(a,'')::jsonb,$2,NULLIF(f,'')::jsonb FROM unnest($3::text[],$4::text[],$5::text[],$6::text[],$7::bool[],$8::text[],$9::text[],$10::text[]) AS x(p,k,c,cat,d,b,a,f)`,
+			env, now, ps, ks, cs, cats, ds, bs, as, fs); err != nil {
 			return out, err
 		}
 	}
@@ -482,7 +507,11 @@ func (m *Module) scanOne(ctx context.Context, env, agent string) (fimResult, err
 	}
 	ctx, cancel := context.WithTimeout(ctx, (agentprotocol.FIMMaxSeconds+60)*time.Second)
 	defer cancel()
-	res, err := m.FIMScan(ctx, agent, cfg.request())
+	req := cfg.request()
+	if req.Texts, err = diffsOn(ctx, m.DB, env); err != nil {
+		return fimResult{}, err
+	}
+	res, err := m.FIMScan(ctx, agent, req)
 	switch {
 	case err != nil && strings.Contains(err.Error(), errAgentPredatesFIM):
 		m.noteFIM(ctx, env, "old_agent", err.Error())

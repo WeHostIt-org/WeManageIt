@@ -3,6 +3,7 @@ package observability
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"net/http"
 	"slices"
@@ -282,6 +283,8 @@ func tenantQueryError(w http.ResponseWriter, err error) {
 	case strings.Contains(err.Error(), "reserved label"):
 		platform.Error(w, 400, clip(err.Error()))
 	default:
+		// The reason stays with the platform: it can name the store.
+		slog.Warn("A tenant's metrics query failed", "error", clip(err.Error()))
 		platform.Error(w, 400, "Could not run this query")
 	}
 }

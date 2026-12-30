@@ -205,6 +205,21 @@ func (m *Module) tenantInbox(ctx context.Context, tx pgx.Tx, origin tenant.ID, e
 	return tag.RowsAffected(), nil
 }
 
+// TenantNote puts a note in the inbox of a member of the tenant ctx works
+// for; a push device they registered there shows it too.
+func (m *Module) TenantNote(ctx context.Context, userID, title, body, link, level, about string) error {
+	to := tenant.Of(ctx)
+	wide := tenant.AsPlatform(ctx)
+	tag, err := m.DB.Exec(wide, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,created_at,tenant_id)
+ SELECT u.id,0,'event',$2,$3,$7,$4,$8,$5,$6 FROM users u WHERE u.id::text=$1 AND u.status='active'
+ AND EXISTS(SELECT 1 FROM tenant_members x WHERE x.user_id=u.id AND x.tenant_id=$6 AND x.removed_at IS NULL)`,
+		userID, clipText(title, 500), clipText(body, 4000), level, m.now(), int64(to), link, about)
+	if err != nil || tag.RowsAffected() == 0 {
+		return err
+	}
+	return live.Publish(tenant.With(wide, to), m.DB, "/notifications")
+}
+
 // inboxVisible says whether reach lets a person see an inbox item: an
 // alert about a server or resource they cannot read is left out, as on
 // the Alerts page.

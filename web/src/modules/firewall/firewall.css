@@ -1,0 +1,62 @@
+/* Firewall (docs/FIREWALL.md): the posture score and the investigation
+   timeline. */
+.fw-score {
+  display: grid;
+  grid-template-columns: minmax(140px, auto) 1fr;
+  gap: var(--space-24);
+  align-items: start;
+  margin-bottom: var(--space-12);
+}
+.fw-score > p {
+  margin: 0;
+}
+.fw-score > p > strong {
+  display: block;
+  font-size: 2.5rem;
+  line-height: 1.1;
+}
+.fw-chip[aria-pressed="true"] {
+  border-color: var(--cyan);
+  background: var(--selected);
+  color: var(--cyan);
+}
+.fw-day {
+  margin: var(--space-16) 0 var(--space-4);
+  font-size: var(--text-detail);
+}
+.fw-timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fw-timeline > li {
+  display: grid;
+  grid-template-columns: 5.5rem 9.5rem 1fr;
+  gap: var(--space-8);
+  align-items: start;
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--divider);
+}
+.fw-timeline > li:last-child {
+  border-bottom: 0;
+}
+.fw-timeline > li > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .fw-score,
+  .fw-timeline > li {
+    grid-template-columns: 1fr;
+  }
+}
+.fw-preview {
+  margin-top: var(--space-12);
+}
+.fw-preview td:nth-child(-n + 4) {
+  white-space: nowrap;
+}
+.fw-preview td .muted {
+  max-width: 12rem;
+  white-space: normal;
+}

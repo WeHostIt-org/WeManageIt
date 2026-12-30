@@ -479,6 +479,12 @@ func expToClassic(p *expDP) (les []float64, counts []uint64) {
 // recently used tenth is forgotten (those series restart from zero, which
 // PromQL's rate treats as a counter reset). It is safe for concurrent use.
 type DeltaConverter struct {
+	*deltaTable
+	scope string
+}
+
+// deltaTable is what a converter and its scopes share.
+type deltaTable struct {
 	mu   sync.Mutex
 	max  int
 	tick uint64
@@ -500,7 +506,14 @@ func NewDeltaConverter(max int) *DeltaConverter {
 	if max <= 0 {
 		max = DefaultDeltaSeries
 	}
-	return &DeltaConverter{max: max, m: map[string]*deltaState{}}
+	return &DeltaConverter{deltaTable: &deltaTable{max: max, m: map[string]*deltaState{}}}
+}
+
+// For returns the converter for one sender's series, such as an ingest
+// token's: two senders whose series have the same labels keep their own
+// totals.
+func (c *DeltaConverter) For(scope string) *DeltaConverter {
+	return &DeltaConverter{deltaTable: c.deltaTable, scope: scope + "\x00"}
 }
 
 // Add adds a delta ending at tNS to the series key and returns the
@@ -508,6 +521,7 @@ func NewDeltaConverter(max int) *DeltaConverter {
 // refused (ok false), so a retried request is not counted twice.
 func (c *DeltaConverter) Add(key string, startNS, tNS uint64, v float64) (float64, bool) {
 	_ = startNS
+	key = c.scope + key
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.tick++

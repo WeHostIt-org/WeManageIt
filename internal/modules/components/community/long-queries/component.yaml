@@ -1,0 +1,6 @@
+kind: script
+name: Long-Running PostgreSQL Queries
+description: Lists what has been running on a PostgreSQL database for longer than some seconds, and what each query waits for.
+version: "1.0"
+runtime: sql
+dialect: postgresql

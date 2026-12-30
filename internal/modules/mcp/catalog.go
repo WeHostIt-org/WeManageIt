@@ -739,7 +739,7 @@ func (m *Module) catalog() []spec {
 			InputSchema: obj(map[string]any{"q": str("Words to find"), "limit": num("At most this many passages (5 by default)", 1, 20)}, "q"), Annotations: readOnly()},
 			Domain: "docs", Tier: "read", Node: "overview/search", Cap: "available", read: docsSearch})
 	}
-	return append(list, m.changeTools()...)
+	return append(append(list, m.cloudTools()...), m.changeTools()...)
 }
 
 // masked runs a read and masks secrets in what it returns.

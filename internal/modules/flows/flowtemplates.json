@@ -295,5 +295,61 @@
       ],
       "settings": {}
     }
+  },
+  {
+    "id": "cloud-server-setup",
+    "name": "Set Up a New Cloud Server",
+    "description": "Choose it as a cloud server's or pool's Flow. When the server is ready it starts a check of your Ansible playbook on that server alone and tells you to review it, and it tells you again when the server is about to be destroyed.",
+    "category": "Cloud",
+    "fill": ["Check Playbook: the Ansible environment", "Review the Check and Server Is Leaving: the alerters", "A check changes nothing by itself: open it from the alert and ask for the real run"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 100], "settings": {} },
+        { "id": "event", "name": "What Happened", "type": "core.switch", "typeVersion": 1, "position": [260, 100], "settings": {},
+          "parameters": { "mode": "rules", "fallback": false, "rules": [
+            { "name": "Ready", "conditions": { "combinator": "and", "conditions": [{ "left": "{{ $json.event }}", "operator": "string:equals", "right": "ready" }] } },
+            { "name": "Leave", "conditions": { "combinator": "and", "conditions": [{ "left": "{{ $json.event }}", "operator": "string:equals", "right": "leave" }] } } ] } },
+        { "id": "playbook", "name": "Check Playbook", "type": "wmi.iac.playbook", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "environment": "", "limit": "{{ $json.server.name }}" } },
+        { "id": "review", "name": "Review the Check", "type": "wmi.alert", "typeVersion": 1, "position": [780, 0], "settings": {},
+          "parameters": { "mode": "notify", "level": "info", "title": "{{ $('Start').item.json.server.name }} is ready: review its playbook check", "message": "Open the check under IaC Runs and ask for the real run." } },
+        { "id": "leaving", "name": "Server Is Leaving", "type": "wmi.alert", "typeVersion": 1, "position": [520, 200], "settings": {},
+          "parameters": { "mode": "notify", "level": "info", "title": "{{ $json.server.name }} is about to be destroyed", "message": "It ran at {{ $json.server.provider }} in {{ $json.server.location }}." } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "event" },
+        { "id": "e2", "source": "event", "sourceHandle": "out0", "target": "playbook" },
+        { "id": "e3", "source": "playbook", "target": "review" },
+        { "id": "e4", "source": "event", "sourceHandle": "out1", "target": "leaving" }
+      ],
+      "settings": {}
+    }
+  },
+  {
+    "id": "cloud-temporary-server",
+    "name": "Run a Job on a Temporary Cloud Server",
+    "description": "Creates a cloud server, waits for its agent, runs one command on it, such as a CI job or a restore drill, and destroys it. A time to live destroys it as well if the run stops halfway. Creating and destroying each wait for an Approval.",
+    "category": "Cloud",
+    "fill": ["Create Server: the connection, size, location and image", "Run Job: the command", "Create Server: a time to live longer than the job takes"],
+    "graph": {
+      "nodes": [
+        { "id": "start", "name": "Start", "type": "trigger.manual", "typeVersion": 1, "position": [0, 0], "settings": {} },
+        { "id": "create", "name": "Create Server", "type": "wmi.cloud.create", "typeVersion": 1, "position": [260, 0], "settings": {},
+          "parameters": { "connection": "", "name": "job-{{ String($execution.id).slice(0, 8) }}", "type": "", "location": "", "image": "ubuntu-24.04", "ttlHours": 4, "role": "temporary" } },
+        { "id": "agent", "name": "Wait for Agent", "type": "wmi.cloud.wait", "typeVersion": 1, "position": [520, 0], "settings": {},
+          "parameters": { "server": "{{ $json.server.id }}", "minutes": 20 } },
+        { "id": "job", "name": "Run Job", "type": "wmi.server.command", "typeVersion": 1, "position": [780, 0], "settings": {},
+          "parameters": { "servers": "{{ $json.server.serverId }}", "command": "uptime", "timeout": 600, "failOnError": false } },
+        { "id": "destroy", "name": "Destroy Server", "type": "wmi.cloud.destroy", "typeVersion": 1, "position": [1040, 0], "settings": {},
+          "parameters": { "server": "{{ $('Create Server').item.json.server.id }}" } }
+      ],
+      "edges": [
+        { "id": "e1", "source": "start", "target": "create" },
+        { "id": "e2", "source": "create", "target": "agent" },
+        { "id": "e3", "source": "agent", "target": "job" },
+        { "id": "e4", "source": "job", "target": "destroy" }
+      ],
+      "settings": {}
+    }
   }
 ]

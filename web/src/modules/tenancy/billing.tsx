@@ -2,6 +2,7 @@
 // link tenants to an outside billing system, read its signals and
 // override them; a tenant's members read their own billing status.
 // WeManageIt holds no prices, invoices or payment details.
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import { Copy } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -113,6 +114,12 @@ export function BillingPanel({ onOpen }: { onOpen: (tenant: number) => void }) {
               [
                 "Brake",
                 `At most ${settings.brakeLimit} automatic suspensions in 24 hours`,
+              ],
+              [
+                "Reminder to decide",
+                settings.reviewDays
+                  ? `${settings.reviewDays} days after a suspension`
+                  : "Off",
               ],
               [
                 "Signal address",
@@ -452,6 +459,7 @@ function SettingsDialog({
     [auto, setAuto] = useState(settings.autoSuspend),
     [grace, setGrace] = useState(String(settings.graceDays)),
     [brake, setBrake] = useState(String(settings.brakeLimit)),
+    [review, setReview] = useState(String(settings.reviewDays)),
     [sources, setSources] = useState(settings.signalSources.join("\n"));
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -463,6 +471,7 @@ function SettingsDialog({
           autoSuspend: auto,
           graceDays: Number(grace),
           brakeLimit: Number(brake),
+          reviewDays: Number(review),
           signalSources: sources
             .split(/[\s,]+/)
             .map((v) => v.trim())
@@ -474,6 +483,7 @@ function SettingsDialog({
       errs.fail(err, {
         grace: ["grace period"],
         brake: ["brake"],
+        review: ["reminder"],
         sources: ["allowed source", "allow-list"],
       });
     } finally {
@@ -486,7 +496,7 @@ function SettingsDialog({
         <ErrorBox error={errs.error} stay />
         <SettingScope
           scope="instance"
-          value={[signals, auto, grace, brake, sources]}
+          value={[signals, auto, grace, brake, review, sources]}
         />
         <label className="check">
           <input
@@ -547,6 +557,24 @@ function SettingsDialog({
             required
             value={brake}
             onChange={(e) => setBrake(e.target.value)}
+          />
+        </Field>
+        <Field
+          label="Remind Me to Decide After (days)"
+          hint="This many days after a tenant was suspended for billing, you are reminded to archive it or hold billing. 0 for never. Nothing is archived or deleted by itself."
+          keepHint
+          {...errs.field("review")}
+        >
+          <input
+            name="review"
+            type="number"
+            min={0}
+            max={365}
+            step={1}
+            inputMode="numeric"
+            required
+            value={review}
+            onChange={(e) => setReview(e.target.value)}
           />
         </Field>
         <Field
@@ -642,6 +670,7 @@ export function TenantBillingPanel({
               ],
               ["Overdue since", when(data.overdueSince)],
               ["Read-only from", when(data.suspendsAt)],
+              ["Decide about it on", when(data.reviewAt)],
               [
                 "Tenant",
                 <Status tone={statusTone(data.tenantStatus)}>
@@ -976,7 +1005,7 @@ export function OwnBillingPanel() {
   }, []);
   return (
     <section className="panel tenancy-panel">
-      <h2>Billing</h2>
+      <PanelTitle>Billing</PanelTitle>
       <ErrorBox error={error} />
       {!data ? (
         !error && <p aria-busy="true">Loading…</p>
@@ -987,6 +1016,8 @@ export function OwnBillingPanel() {
               This tenant is read-only because payment is overdue. Its servers
               keep running and nothing is deleted. Contact your provider to
               restore it.
+              {data.reviewAt &&
+                ` If it stays unpaid, your provider decides about closing it after ${formatDateTime(data.reviewAt)}.`}
             </div>
           )}
           {!data.suspendedForBilling && data.readOnlyFrom && (

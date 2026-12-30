@@ -220,7 +220,7 @@ func (m *Module) RecheckDomains(ctx context.Context, now time.Time) error {
 // platform staff as an alert.
 func (m *Module) tellDomain(ctx context.Context, t tenant.ID, slug, name, severity, title, body string) {
 	_, err := m.DB.Exec(ctx, `INSERT INTO user_notifications(user_id,event_id,event,title,body,link,severity,context,tenant_id)
- SELECT x.user_id,0,'event',$2,$3,'/tenant/domains',$4,'Domains',$1 FROM tenant_members x JOIN users u ON u.id=x.user_id
+ SELECT x.user_id,0,'event',$2,$3,'#tenant/domains',$4,'Domains',$1 FROM tenant_members x JOIN users u ON u.id=x.user_id
  WHERE x.tenant_id=$1 AND x.removed_at IS NULL AND x.role IN ('owner','admin') AND u.status='active'`, int64(t), title, body, severity)
 	if err != nil {
 		slog.WarnContext(ctx, "Tenancy: tenant owners were not told about their domain", "tenant", int64(t), "error", err)

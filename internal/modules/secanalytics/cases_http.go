@@ -43,6 +43,7 @@ func (m *Module) registerCases(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cases/{id}/merge", m.mergeCase)
 	mux.HandleFunc("PUT /api/cases/{id}/incident", m.linkIncident)
 	mux.HandleFunc("POST /api/cases/{id}/responses", m.recordResponse)
+	mux.HandleFunc("POST /api/cases/{id}/accounts", m.requestAccount)
 	mux.HandleFunc("GET /api/cases/{id}/export", m.exportCase)
 }
 
@@ -109,13 +110,8 @@ func (m *Module) fillResponses(ctx context.Context, c *Case) {
 		if it.Kind != "response" || !isUUID(it.Ref) {
 			continue
 		}
-		table := map[string]string{"crowdsec": "crowdsec_requests", "fail2ban": "fail2ban_requests"}[it.Source]
-		if table == "" {
-			continue
-		}
-		var state string
-		if m.DB.QueryRow(ctx, `SELECT state FROM `+table+` WHERE id::text=$1`, it.Ref).Scan(&state) == nil {
-			it.State = state
+		if q, err := m.responseRequest(ctx, it.Source, it.Ref); err == nil {
+			it.State = q.state
 		}
 	}
 }
@@ -885,15 +881,17 @@ func (m *Module) linkIncident(w http.ResponseWriter, r *http.Request) {
 	m.respondCase(w, r, v, c.ID, 200)
 }
 
-// ResponseInput records a response made through CrowdSec or Fail2ban.
+// ResponseInput records a response made elsewhere: a ban (crowdsec,
+// fail2ban), a Server's isolation or release (firewall), or a secret's
+// rotation (secret).
 type ResponseInput struct {
 	Tool    string `json:"tool"`
 	Request string `json:"request"`
 }
 
-// recordResponse ties a ban request the reader just made, through its own
+// recordResponse ties a request the reader just made, through its own
 // module, rights, confirmation, approvals and audit, to the Case. Nothing
-// here bans: it only records which request was made.
+// here acts: it only records which request was made.
 func (m *Module) recordResponse(w http.ResponseWriter, r *http.Request) {
 	c, v, ok := m.loadCase(w, r)
 	if !ok {
@@ -908,26 +906,17 @@ func (m *Module) recordResponse(w http.ResponseWriter, r *http.Request) {
 	if !decode(w, r, 1024, &in) {
 		return
 	}
-	table := map[string]string{"crowdsec": "crowdsec_requests", "fail2ban": "fail2ban_requests"}[in.Tool]
-	if table == "" || !isUUID(in.Request) {
-		platform.Error(w, 400, "Name a CrowdSec or Fail2ban request")
+	if responseTools[in.Tool].query == "" || !isUUID(in.Request) {
+		platform.Error(w, 400, "Name a CrowdSec, Fail2ban, firewall or secret rotation request")
 		return
 	}
-	value := "value"
-	if in.Tool == "fail2ban" {
-		value = "host(address)"
-	}
-	var op, target, state, targets string
-	err := m.DB.QueryRow(ctx, `SELECT op,`+value+`,state,targets::text FROM `+table+` WHERE id::text=$1 AND requested_by=$2 AND created_at > $3`,
-		in.Request, u.ID, m.now().Add(-time.Hour)).Scan(&op, &target, &state, &targets)
-	if err != nil {
+	q, err := m.responseRequest(ctx, in.Tool, in.Request)
+	if err != nil || q.by != u.ID || q.at.Before(m.now().Add(-time.Hour)) {
 		platform.Error(w, 404, "No such request of yours in the last hour")
 		return
 	}
-	title := fmt.Sprintf("%s %s with %s", severityName(op), target, map[string]string{"crowdsec": "CrowdSec", "fail2ban": "Fail2ban"}[in.Tool])
-	it := newItem{Kind: "response", Source: in.Tool, Ref: strings.ToLower(in.Request), Title: title,
-		Data: map[string]string{"op": op, "value": target}, ObservedAt: ptrTime(m.now())}
-	m.insertItems(w, r, v, c, []newItem{it}, "cases.response", map[string]any{"tool": in.Tool, "request": in.Request, "op": op})
+	it := responseItem(in.Tool, in.Request, q, m.now())
+	m.insertItems(w, r, v, c, []newItem{it}, "cases.response", map[string]any{"tool": in.Tool, "request": in.Request, "op": q.op})
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }

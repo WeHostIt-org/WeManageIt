@@ -148,7 +148,11 @@ Limit a step with `role`, `page` or `module`. Give `target` several names to say
 
 ### Tours In Other Languages
 
-A tour may carry `translations`, by language and then by step `id`. The browser's languages are tried in order. What is missing shows in English.
+Tours are in English, German, Spanish, French and Portuguese. The browser's languages are tried in order, and English is used when none of them is there. The app itself is in English, so a tour keeps the names of pages, tabs and buttons as the screen shows them.
+
+The words of a language are in one file, `web/src/modules/onboarding/words/<language>.ts`, by tour and then by step `id`. Only a browser that asks for the language fetches it. To add a language, copy a file, translate it, and add it to `languages.ts`. When you add or change a tour, change its words there too: the unit tests fail when a language lacks a step, or changes a **bold** name, a key or a link.
+
+A plugin's tour is shown in the language the plugin wrote it in.
 
 ### Tours From Plugins
 

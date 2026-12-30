@@ -59,10 +59,14 @@ func (m *Module) deliverPages(ctx context.Context) error {
 			if err == nil {
 				// A browser may confirm before this is written: delivered_at
 				// then says so, and nothing is waited for.
+				var set Settings
+				if set, err = m.settings(ctx, m.DB); err != nil {
+					return err
+				}
 				_, err = m.DB.Exec(ctx, `UPDATE incident_pages p SET state='sent',attempts=attempts+1,sent_at=now(),last_error='',
- confirm_by=CASE WHEN p.delivered_at IS NULL AND p.event IN ('trigger','escalate','reminder') AND s.push_confirm_seconds>0
- AND EXISTS(SELECT 1 FROM contact_methods c WHERE c.id=p.contact_method_id AND c.kind=$2) THEN $3::timestamptz+make_interval(secs=>s.push_confirm_seconds) END
- FROM incident_settings s WHERE s.id=1 AND p.id=$1`, d.id, alerts.WebPush, m.now())
+ confirm_by=CASE WHEN p.delivered_at IS NULL AND p.event IN ('trigger','escalate','reminder') AND $4>0
+ AND EXISTS(SELECT 1 FROM contact_methods c WHERE c.id=p.contact_method_id AND c.kind=$2) THEN $3::timestamptz+make_interval(secs=>$4) END
+ WHERE p.id=$1`, d.id, alerts.WebPush, m.now(), set.PushConfirmSeconds)
 				if d.contact != "" {
 					_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result='sent',last_sent_at=now() WHERE id::text=$1`, d.contact)
 				}
@@ -136,7 +140,7 @@ func (m *Module) notification(ctx context.Context, i Incident, event string) ale
 	_ = m.DB.QueryRow(ctx, `SELECT b.url FROM asset_runbooks b JOIN incident_resources r ON r.asset_id=b.asset_id WHERE r.incident_id::text=$1 AND b.kind='url' ORDER BY b.position LIMIT 1`, i.ID).Scan(&runbook)
 	if runbook != "" {
 		n.Links = append(n.Links, alerts.Link{Kind: "runbook", Label: "Runbook", URL: runbook})
-	} else if m.RunbookLink != nil {
+	} else if m.RunbookLink != nil && !inTenant(ctx) {
 		if name, hash := m.RunbookLink(ctx, &i); hash != "" {
 			n.Links = append(n.Links, alerts.Link{Kind: "runbook", Label: "Runbook: " + name, URL: m.base(ctx) + "/" + hash})
 		}

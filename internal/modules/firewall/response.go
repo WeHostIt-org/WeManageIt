@@ -859,7 +859,7 @@ func (m *Module) operatorAddresses(ctx context.Context) []netip.Prefix {
 // spoofableSources record a packet's source address without a completed
 // connection (a dropped SYN, a UDP packet, a single packet an IDS
 // signature matched), so anyone can forge it.
-var spoofableSources = []string{"host_fw", "ids", "netflow"}
+var spoofableSources = []string{"host_fw", "ids", "netflow", applianceSource}
 
 // forwardedSources name the client from forwarded headers when the proxy is
 // set to trust them.
@@ -946,13 +946,17 @@ func (m *Module) candidates(ctx context.Context, ruleID string, spec ResponseSpe
 	all := scope == nil
 	rows, err := m.DB.Query(ctx, `SELECT host(e.src_ip),sum(e.weight),array_agg(DISTINCT e.source),COALESCE(array_agg(DISTINCT e.environment_id::text) FILTER (WHERE e.environment_id IS NOT NULL),'{}'),
  ARRAY(SELECT DISTINCT f.name FROM fw_threat_entries t JOIN fw_threat_feeds f ON f.id=t.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block' AND f.confidence>=$5
-  AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6)),
+  AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6)
+  UNION SELECT f.name FROM fw_threat_matches x JOIN fw_threat_feeds f ON f.id=x.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block' AND f.confidence>=$5
+  AND x.address=e.src_ip AND x.via<>'' AND x.last_seen>=$1),
  EXISTS(SELECT 1 FROM fw_active_responses r WHERE r.rule_id::text=$9 AND r.address=e.src_ip AND r.expires_at>$6)
  FROM sec_events e WHERE e.at>=$1 AND NOT e.ip_truncated AND e.src_ip IS NOT NULL AND masklen(e.src_ip)=CASE WHEN family(e.src_ip)=4 THEN 32 ELSE 128 END
  AND (cardinality($2::text[])=0 OR e.source=ANY($2)) AND e.action=ANY($3)
  AND ($10 OR e.environment_id::text=ANY($11))
  AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM fw_threat_entries t JOIN fw_threat_feeds f ON f.id=t.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block'
-  AND f.confidence>=$5 AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6)))
+  AND f.confidence>=$5 AND t.network >>= e.src_ip AND (t.expires_at IS NULL OR t.expires_at>$6))
+  OR EXISTS(SELECT 1 FROM fw_threat_matches x JOIN fw_threat_feeds f ON f.id=x.feed_id WHERE f.id::text=ANY($4) AND f.enabled AND f.action='block'
+  AND f.confidence>=$5 AND x.address=e.src_ip AND x.via<>'' AND x.last_seen>=$1))
  GROUP BY e.src_ip HAVING sum(e.weight)>=$7 AND count(DISTINCT e.source)>=$8 ORDER BY 2 DESC,1 LIMIT 500`,
 		now.Add(-time.Duration(spec.WindowMinutes)*time.Minute), nonNil(spec.Sources), spec.Actions, feeds, spec.MinConfidence, now, spec.Threshold, spec.MinSources, ruleID,
 		all, nonNil(scope))

@@ -1,3 +1,4 @@
+import { PanelTitle } from "../tenancy/title";
 import { useDeferredValue, useState } from "react";
 import { ListState } from "../../components/ListState";
 import { Empty, SectionTitle, TableWrap } from "../../components/ui";
@@ -193,7 +194,7 @@ export default function NetworkInventory({
   return (
     <>
       {own ? (
-        <h2>Network</h2>
+        <PanelTitle>Network</PanelTitle>
       ) : (
         <SectionTitle
           helpDoc="network"

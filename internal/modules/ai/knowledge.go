@@ -31,6 +31,7 @@ import (
 
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/secretscan"
 )
 
@@ -251,7 +252,7 @@ func (m *Module) knowledgeItems(ctx context.Context) ([]knowledgeItem, error) {
  WHERE tenant_id=$1 ORDER BY number DESC LIMIT 5000`); err != nil {
 		return nil, fmt.Errorf("incidents: %w", err)
 	}
-	if m.RecoveryDocs != nil {
+	if m.RecoveryDocs != nil && tenant.Of(ctx) == tenant.Platform {
 		docs, err := m.RecoveryDocs(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("recovery plans: %w", err)
@@ -297,6 +298,7 @@ func (m *Module) registerKnowledge(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ai/knowledge", m.knowledgeStatus)
 	mux.HandleFunc("POST /api/ai/knowledge/reindex", m.knowledgeReindex)
 	mux.HandleFunc("GET /api/ai/knowledge/search", m.knowledgeSearchHTTP)
+	m.registerTenantKnowledge(mux)
 }
 
 func (m *Module) knowledgeState(ctx context.Context) KnowledgeState {
@@ -388,7 +390,7 @@ func (m *Module) reindex(ctx context.Context, p Policy) {
 		// restricted spaces are indexed too; they are kept from cloud
 		// models when passages are found.
 		for i, c := range chunks(it.title + "\n\n" + it.body) {
-			if len(rows) >= maxKnowledgeChunks {
+			if len(rows) >= chunkLimit(ctx) {
 				skipped++
 				break
 			}
@@ -453,6 +455,23 @@ func knowledgePath(source, ref string) string {
 // knowledgeSearch finds the passages nearest to q that the person may open.
 // For a cloud model, passages from restricted Docs spaces are left out.
 func (m *Module) knowledgeSearch(ctx context.Context, u platform.User, q string, n int, cloud bool, sources ...string) ([]KnowledgeHit, error) {
+	if m.AssistantRead == nil {
+		return m.findKnowledge(ctx, q, n, cloud, sources, nil)
+	}
+	principal := knowledgePrincipal(u)
+	return m.findKnowledge(ctx, q, n, cloud, sources, func(source, ref string) bool {
+		node, capability := knowledgePlace(source)
+		if d := m.Decide(ctx, Question{UserID: u.ID, Node: node, Capability: capability}); !d.Allowed {
+			return false
+		}
+		_, err := m.AssistantRead(ctx, u.ID, principal, "GET", knowledgePath(source, ref), nil)
+		return err == nil
+	})
+}
+
+// findKnowledge is knowledgeSearch with opens deciding, last, whether the
+// person may open an item.
+func (m *Module) findKnowledge(ctx context.Context, q string, n int, cloud bool, sources []string, opens func(source, ref string) bool) ([]KnowledgeHit, error) {
 	p, err := m.policy(ctx, nil)
 	if err != nil || !p.Knowledge {
 		return nil, errors.New("The Knowledge store is off in the AI policy")
@@ -490,7 +509,6 @@ func (m *Module) knowledgeSearch(ctx context.Context, u platform.User, q string,
 	// as it is now: a passage of an item changed since it was indexed, or
 	// in a space restricted since, is not used. One passage per item;
 	// passages are always masked for secrets.
-	principal := knowledgePrincipal(u)
 	seen := map[string]bool{}
 	var out []KnowledgeHit
 	checks, stale := 0, false
@@ -501,14 +519,10 @@ func (m *Module) knowledgeSearch(ctx context.Context, u platform.User, q string,
 			continue
 		}
 		seen[key] = true
-		if checks >= n*2 || m.AssistantRead == nil {
+		if checks >= n*2 || opens == nil {
 			break
 		}
 		checks++
-		node, capability := knowledgePlace(h.source)
-		if d := m.Decide(ctx, Question{UserID: u.ID, Node: node, Capability: capability}); !d.Allowed {
-			continue
-		}
 		now, ok := m.itemNow(ctx, h.source, h.ref)
 		if !ok || itemHash(now) != h.hash {
 			stale = true
@@ -517,7 +531,7 @@ func (m *Module) knowledgeSearch(ctx context.Context, u platform.User, q string,
 		if cloud && now.restricted {
 			continue
 		}
-		if _, err := m.AssistantRead(ctx, u.ID, principal, "GET", knowledgePath(h.source, h.ref), nil); err != nil {
+		if !opens(h.source, h.ref) {
 			continue
 		}
 		out = append(out, KnowledgeHit{Source: h.source, Ref: h.ref, Title: h.title, Text: secretscan.Mask(h.body, true), Score: math.Round(scores[i]*1000) / 1000})

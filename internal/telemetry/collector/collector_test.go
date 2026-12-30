@@ -63,6 +63,7 @@ func TestOTel(t *testing.T) {
 		{Core: "https://wmi.example.com", Signals: []string{"metrics", "logs", "traces"}, Syslog: "rfc3164", CA: true},
 		{Core: "https://wmi.example.com", Signals: []string{"traces"}, Passthrough: true},
 		{Core: "https://wmi.example.com", Syslog: "rfc5424"},
+		{Core: "https://wmi.example.com", Syslog: "raw"},
 	} {
 		out, err := OTel(p)
 		if err != nil {
@@ -199,6 +200,7 @@ func TestListeners(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{`prometheus.exporter.statsd "listener"`, `mapping_config_path  = "/etc/alloy/statsd-mapping.yml"`, `parse_dogstatsd_tags = true`,
+		`relay_addr           = "sets:9125"`, `concat(prometheus.exporter.statsd.listener.targets, [{"__address__" = "sets:9598"}])`,
 		`scrape_interval = "10s"`, `scrape_interval = "15s"`, `bearer_token = sys.env("WMI_STATSD_TOKEN")`, `bearer_token = sys.env("WMI_GRAPHITE_TOKEN")`,
 		`targets         = [{"__address__" = "graphite:9108"}]`, `url          = "https://wmi.example.com/ingest/v1/write"`, `regex         = "(go|process|promhttp)_.*"`} {
 		if !strings.Contains(cfg, want) {

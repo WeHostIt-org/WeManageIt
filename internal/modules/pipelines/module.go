@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"regexp"
 	"strings"
@@ -123,6 +124,9 @@ type Module struct {
 	// Trash snapshots a pipeline into its workspace's trash before it is
 	// deleted.
 	Trash func(ctx context.Context, tx pgx.Tx, kind, id, actor string) error
+	// DuckDB runs a DuckDB model's script with the settings of its Action,
+	// and returns the result it wrote.
+	DuckDB func(ctx context.Context, actionID, script string, out io.Writer) (json.RawMessage, error)
 	// Now is the clock; tests move it.
 	Now func() time.Time
 }
@@ -360,23 +364,27 @@ func (m *Module) models(ctx context.Context, p Pipeline, schema string) ([]Model
 	if p.FolderID == nil {
 		return nil, nil, errors.New("The pipeline's folder was deleted; choose another")
 	}
-	rows, err := m.DB.Query(ctx, `SELECT id::text,name,script,version FROM actions WHERE folder_id::text=$1 AND runtime='sql' ORDER BY name`, *p.FolderID)
+	rows, err := m.DB.Query(ctx, `SELECT id::text,name,script,version,runtime FROM actions WHERE folder_id::text=$1 AND runtime IN ('sql','duckdb') ORDER BY name`, *p.FolderID)
 	if err != nil {
 		return nil, nil, err
 	}
 	defer rows.Close()
 	var models, problems []Model
 	for rows.Next() {
-		var id, action, sealed string
+		var id, action, sealed, runtime string
 		var version int
-		if err := rows.Scan(&id, &action, &sealed, &version); err != nil {
+		if err := rows.Scan(&id, &action, &sealed, &version, &runtime); err != nil {
 			return nil, nil, err
 		}
 		script, err := m.Vault.Open(sealed)
 		if err != nil {
 			return nil, nil, errors.New("Could not decrypt the script of " + action)
 		}
-		model, err := Parse(script, schema)
+		engine := "postgresql"
+		if runtime == "duckdb" {
+			engine = "duckdb"
+		}
+		model, err := Parse(script, engine, schema)
 		model.ActionID, model.Action, model.Version = id, action, version
 		if err != nil {
 			model.Error = err.Error()

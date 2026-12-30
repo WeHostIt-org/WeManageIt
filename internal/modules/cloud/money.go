@@ -53,3 +53,9 @@ func formatMicros(v int64) string {
 	}
 	return s
 }
+
+// formatSmall writes a unit price with four decimals.
+func formatSmall(v int64) string {
+	n := (v + 50) / 100
+	return fmt.Sprintf("%d.%04d", n/10000, n%10000)
+}

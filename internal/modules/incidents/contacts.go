@@ -59,14 +59,14 @@ var builtinContact = map[string][]string{"ntfy": {"url", "token"}, "gotify": {"u
 var phone = regexp.MustCompile(`^\+[1-9][0-9]{6,14}$`)
 
 func (m *Module) registerContacts(private *http.ServeMux) {
-	private.HandleFunc("GET /api/me/contact-methods", m.listContacts)
-	private.HandleFunc("POST /api/me/contact-methods", m.saveContact)
-	private.HandleFunc("PUT /api/me/contact-methods/{id}", m.saveContact)
-	private.HandleFunc("DELETE /api/me/contact-methods/{id}", m.deleteContact)
-	private.HandleFunc("POST /api/me/contact-methods/{id}/verify", m.verifyContact)
-	private.HandleFunc("POST /api/me/contact-methods/{id}/test", m.testContact)
-	private.HandleFunc("GET /api/me/notification-rules", m.getRules)
-	private.HandleFunc("PUT /api/me/notification-rules", m.putRules)
+	private.HandleFunc("GET /api/me/contact-methods", personal(m.listContacts))
+	private.HandleFunc("POST /api/me/contact-methods", personal(m.saveContact))
+	private.HandleFunc("PUT /api/me/contact-methods/{id}", personal(m.saveContact))
+	private.HandleFunc("DELETE /api/me/contact-methods/{id}", personal(m.deleteContact))
+	private.HandleFunc("POST /api/me/contact-methods/{id}/verify", personal(m.verifyContact))
+	private.HandleFunc("POST /api/me/contact-methods/{id}/test", personal(m.testContact))
+	private.HandleFunc("GET /api/me/notification-rules", personal(m.getRules))
+	private.HandleFunc("PUT /api/me/notification-rules", personal(m.putRules))
 	private.HandleFunc("GET /api/users/{id}/contact-summary", m.contactSummary)
 }
 
@@ -131,6 +131,7 @@ func hintOf(kind string, f map[string]string) string {
 // against the SSRF guard: no private or metadata addresses unless an
 // administrator allowed the host.
 func (m *Module) checkContact(ctx context.Context, kind string, f map[string]string) error {
+	ctx = home(ctx)
 	if kind == alerts.WebPush {
 		return errors.New("turn push notifications on in the browser that is to get them")
 	}
@@ -179,6 +180,9 @@ func (m *Module) checkContact(ctx context.Context, kind string, f map[string]str
 // guardHost refuses hosts that resolve to private, loopback, link-local or
 // metadata addresses, unless an administrator listed the host.
 func (m *Module) guardHost(ctx context.Context, host string) error {
+	if err := m.allowed(ctx, host); err != nil {
+		return err
+	}
 	s, err := m.settings(ctx, m.DB)
 	if err == nil && slices.Contains(s.PrivateHosts, strings.ToLower(host)) {
 		return nil
@@ -215,6 +219,9 @@ func (m *Module) pageClient(ctx context.Context) *http.Client {
 	transport := &http.Transport{Proxy: nil, TLSHandshakeTimeout: 10 * time.Second, MaxIdleConns: 4,
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			host, _, _ := net.SplitHostPort(address)
+			if err := m.allowed(ctx, host); err != nil {
+				return nil, err
+			}
 			d := *dialer
 			if !allowed[strings.ToLower(host)] {
 				d.Control = func(_, addr string, _ syscall.RawConn) error {
@@ -461,7 +468,7 @@ func (m *Module) verifyContactOf(w http.ResponseWriter, r *http.Request, o owner
 		platform.Error(w, 500, "Could not verify")
 		return
 	}
-	platform.Audit(m.DB, r, o.audit+".verify", id, "success")
+	m.audit(r, o.audit+".verify", id, "success")
 	c, _ := scanContact(m.DB.QueryRow(ctx, `SELECT `+contactColumns+` FROM contact_methods WHERE id::text=$1`, id))
 	platform.JSON(w, 200, c)
 }
@@ -521,7 +528,7 @@ func (m *Module) testContactOf(w http.ResponseWriter, r *http.Request, o owner, 
 		_, _ = m.DB.Exec(ctx, `UPDATE contact_methods SET last_result=$2 WHERE id::text=$1`, id, out.Message)
 	}
 	_ = m.recordTest(ctx, o, id)
-	platform.Audit(m.DB, r, o.audit+".test", id, map[bool]string{true: "success", false: "failed"}[out.OK])
+	m.audit(r, o.audit+".test", id, map[bool]string{true: "success", false: "failed"}[out.OK])
 	platform.JSON(w, 200, out)
 }
 
@@ -548,6 +555,7 @@ func scrub(s string) string {
 // email and SMS through the paging provider that applies, others to their
 // own destination, always through the guarded client.
 func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind string, f map[string]string, n alerts.Notification) error {
+	ctx = home(ctx)
 	if kind == alerts.WebPush {
 		if m.Push == nil {
 			return errPermanent
@@ -559,6 +567,9 @@ func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind strin
 		}
 		return err
 	}
+	if inTenant(ctx) && m.AsTenant != nil {
+		ctx = m.AsTenant(ctx)
+	}
 	client := m.pageClient(ctx)
 	if kind == "email" || kind == "sms" {
 		p, err := m.providerFor(ctx, incidentID, kind)
@@ -568,6 +579,9 @@ func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind strin
 		recipient := f["address"]
 		if kind == "sms" {
 			recipient = f["number"]
+		}
+		if err := m.allowedProvider(ctx, p); err != nil {
+			return err
 		}
 		d := p.destination
 		if p.Kind == "email" {
@@ -579,6 +593,9 @@ func (m *Module) sendContact(ctx context.Context, userID, incidentID, kind strin
 			d.Fields["to"] = recipient
 		}
 		if p.ID == "" {
+			if inTenant(ctx) && m.TenantMail != nil {
+				return m.TenantMail(ctx, recipient, n.Alert.Title, bodyOf(n))
+			}
 			// The instance's mail settings (as password resets use).
 			if m.SendMail == nil {
 				return errors.New("no email provider is set up")

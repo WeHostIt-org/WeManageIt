@@ -91,7 +91,7 @@ const css = [
     .matchAll(/^import "\.\/(.+\.css)";/gm),
 ]
   .map((m) => m[1])
-  .concat("modules/wiki/wiki.css")
+  .concat("modules/wiki/wiki.css", "components/diagram-viewer.css")
   .map((f) => fs.readFileSync(path.join(web, "src", f), "utf8"))
   .join("\n")
   .replace(/^@import .*$/gm, "");

@@ -51,6 +51,9 @@ export type TenantOffer = {
   tenant: string;
   slug: string;
   role: string;
+  roleName?: string;
   note: string;
   expiresAt: string;
+  /** The tenant's own identity provider, when it can accept with it. */
+  provider?: string;
 };

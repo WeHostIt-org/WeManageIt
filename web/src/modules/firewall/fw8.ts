@@ -1,5 +1,11 @@
 // FW8 types and pure helpers: investigations, hunts, reports and the
 // Alerts tab (docs/FIREWALL.md).
+import type {
+  LinkedCase,
+  LinkedDetection,
+  LinkedFileChange,
+  ServerPosture,
+} from "./insight";
 import type { Tone } from "../../components/workspace";
 import type { SecurityEvent } from "./model";
 
@@ -24,6 +30,8 @@ export type IPNote = {
 };
 
 export type AddressInvestigation = {
+  cases: LinkedCase[];
+  detections: LinkedDetection[];
   query: string;
   single: boolean;
   geo: string;
@@ -93,6 +101,11 @@ export type AddressInvestigation = {
 };
 
 export type HostInvestigation = {
+  cases: LinkedCase[];
+  detections: LinkedDetection[];
+  fileChanges: LinkedFileChange[];
+  posture: ServerPosture | null;
+  generatedAt: string;
   environmentId: string;
   server: string;
   state: string;

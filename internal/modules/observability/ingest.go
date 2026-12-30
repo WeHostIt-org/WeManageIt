@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/snmp"
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
 )
@@ -151,7 +153,7 @@ func (m *Module) otlp(signal string) http.HandlerFunc {
 		var err error
 		switch signal {
 		case "metrics":
-			b, err = ingest.DecodeOTLPMetricsWith(m.delta, ct, "", body)
+			b, err = ingest.DecodeOTLPMetricsWith(m.delta.For(t.ID), ct, "", body)
 		case "logs":
 			b, err = ingest.DecodeOTLPLogs(ct, "", body)
 		case "traces":
@@ -235,6 +237,8 @@ type AgentScrape struct {
 	Text     string `json:"text"`
 	Error    string `json:"error"`
 	Millis   int64  `json:"millis"`
+	// Notes say what an SNMP device lacks (snmp.go).
+	Notes []string `json:"notes,omitempty"`
 }
 
 // AgentCheckin stores telemetry an agent sent for its server. The agent's
@@ -282,9 +286,16 @@ func (m *Module) AgentCheckin(ctx context.Context, environmentID string, raw []b
 		}
 		of := from
 		of.Owner = owner
+		// One tenant's series never use up what the server's own may have.
+		of.Source = "tenant:" + owner
+		ob.Logs = m.owners.admit(owner, ob.Logs, time.Now())
 		_ = m.write(ctx, of, *ob)
 	}
 	for _, s := range p.Scrapes {
+		if strings.HasPrefix(s.Job, agentprotocol.SNMPJob) {
+			m.agentSNMP(ctx, environmentID, s)
+			continue
+		}
 		if s.Error != "" {
 			continue
 		}
@@ -316,20 +327,27 @@ type AgentConfig struct {
 	AllowPaths       []string         `json:"allowPaths"`
 	Redact           bool             `json:"redact"`
 	Scrapes          []AgentScrapeJob `json:"scrapes"`
+	// SNMP are the devices it reads, with their secrets.
+	SNMP []snmp.Device `json:"snmp,omitempty"`
 	// The host collectors (hostcollect.go); absent when none are on.
 	Host           []agentprotocol.HostCollect `json:"host,omitempty"`
 	HostCPUPercent int                         `json:"hostCpuPercent,omitempty"`
 	CertPaths      []string                    `json:"certPaths,omitempty"`
 }
 
+// eventChannelRe is a Windows Event Log channel's name.
+var eventChannelRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,254}$`)
+
 // AgentLogSource is a log source on a server.
 type AgentLogSource struct {
-	Kind    string   `json:"kind"` // journald, file, containers
-	Units   []string `json:"units,omitempty"`
-	Paths   []string `json:"paths,omitempty"`
-	Labels  []string `json:"labels,omitempty"` // container label filters k=v
-	Mode    string   `json:"mode,omitempty"`   // overrides the server's mode
-	Pattern string   `json:"multilineStart,omitempty"`
+	Kind  string   `json:"kind"` // journald, file, containers, eventlog
+	Units []string `json:"units,omitempty"`
+	// Channels are the Windows Event Log's; none is System and Application.
+	Channels []string `json:"channels,omitempty"`
+	Paths    []string `json:"paths,omitempty"`
+	Labels   []string `json:"labels,omitempty"` // container label filters k=v
+	Mode     string   `json:"mode,omitempty"`   // overrides the server's mode
+	Pattern  string   `json:"multilineStart,omitempty"`
 }
 
 // AgentScrapeJob is a scrape an agent runs on its own network.
@@ -419,6 +437,7 @@ func (m *Module) AgentConfigFor(ctx context.Context, environmentID string) Agent
 		cfg.AllowPaths = defaultAllowPaths
 	}
 	cfg.Scrapes = m.agentScrapes(ctx, environmentID)
+	cfg.SNMP = m.agentDevices(ctx, environmentID)
 	m.addHostCollectors(ctx, environmentID, &cfg)
 	return cfg
 }
@@ -512,7 +531,14 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 		in.AllowPaths = []string{}
 	}
 	var stored []string
-	_ = m.DB.QueryRow(r.Context(), `SELECT allow_paths FROM obs_agent_logs WHERE environment_id=$1`, env).Scan(&stored)
+	var storedSources []byte
+	_ = m.DB.QueryRow(r.Context(), `SELECT allow_paths, sources FROM obs_agent_logs WHERE environment_id=$1`, env).Scan(&stored, &storedSources)
+	allowed := []string{"System", "Application", "Setup"}
+	var was []AgentLogSource
+	_ = json.Unmarshal(storedSources, &was)
+	for _, s := range was {
+		allowed = append(allowed, s.Channels...)
+	}
 	for _, p := range in.AllowPaths {
 		if !isAdmin(r) && !writerMayAllow(p) && !slices.Contains(stored, p) {
 			platform.Error(w, 403, "allowPaths: only an administrator may allow paths outside /var/log ("+p+")")
@@ -530,6 +556,23 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 	for _, s := range in.Sources {
 		switch s.Kind {
 		case "journald", "containers":
+		case "eventlog":
+			if len(s.Channels) > 64 {
+				platform.Error(w, 400, "sources: at most 64 channels")
+				return
+			}
+			for _, ch := range s.Channels {
+				if !eventChannelRe.MatchString(ch) {
+					platform.Error(w, 400, "sources: "+ch+" is not a Windows Event Log channel, such as Security")
+					return
+				}
+				// Security and the applications' own logs tell more than a
+				// server's writers may see on it.
+				if !isAdmin(r) && !slices.ContainsFunc(allowed, func(a string) bool { return strings.EqualFold(a, ch) }) {
+					platform.Error(w, 403, "sources: only an administrator may add the Windows Event Log channel "+ch)
+					return
+				}
+			}
 		case "file":
 			allow := in.AllowPaths
 			if len(allow) == 0 {
@@ -542,7 +585,7 @@ func (m *Module) putAgentLogs(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		default:
-			platform.Error(w, 400, "sources: kind is journald, file or containers")
+			platform.Error(w, 400, "sources: kind is journald, file, containers or eventlog")
 			return
 		}
 	}

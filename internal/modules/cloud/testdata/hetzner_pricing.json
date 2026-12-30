@@ -1,0 +1,4 @@
+{"pricing":{"currency":"EUR","vat_rate":"19.00",
+ "image":{"price_per_gb_month":{"net":"0.0110000000","gross":"0.0130900000"}},
+ "volume":{"price_per_gb_month":{"net":"0.0440000000","gross":"0.0523600000"}},
+ "primary_ips":[{"type":"ipv4","prices":[{"location":"fsn1","price_hourly":{"net":"0.0008","gross":"0.00095"},"price_monthly":{"net":"0.5000000000","gross":"0.5950000000"}}]}]}}

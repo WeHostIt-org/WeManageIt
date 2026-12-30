@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgproto3"
+
+	"wemanageit/internal/platform/scram"
 )
 
 // fakePostgres is a server that signs people in the way it is told to and
@@ -122,7 +124,7 @@ func (f *fakePostgres) serve(conn net.Conn, certificate tls.Certificate) {
 		}
 		text := string(answer.Data)
 		i := strings.LastIndex(text, ",p=")
-		verifier, _ := scramWith(f.password, salt, 4096)
+		verifier, _ := scram.With(f.password, salt, 4096)
 		_, keys, _ := strings.Cut(verifier[len("SCRAM-SHA-256$4096:"):], "$")
 		stored64, server64, _ := strings.Cut(keys, ":")
 		stored, _ := base64.StdEncoding.DecodeString(stored64)

@@ -1,5 +1,12 @@
 import { LoadingPlaceholder } from "../../../components/Skeleton";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { Archive, Pencil, Play, Plus, Square, Upload } from "lucide-react";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
@@ -10,6 +17,8 @@ import { modelTypes } from "./AIBuild";
 import { parseCases, skipsByDefault } from "./evalcases";
 import { formatDate, formatDateTime } from "../../../lib/datetime";
 import { HelpTip } from "../../../components/HelpTip";
+
+const CodeEditor = lazy(() => import("../../actions/CodeEditor"));
 
 // Evaluations (docs/FLOW-EVALUATIONS.md): datasets of test cases run
 // against the Flow, or one AI Agent or LLM Call node, as test runs, and
@@ -22,6 +31,7 @@ type CheckKind =
   | "includes"
   | "number"
   | "duration"
+  | "code"
   | "judge";
 type Check = {
   kind: CheckKind;
@@ -72,6 +82,8 @@ type EvalResult = {
 type EvalRun = {
   id: string;
   version: number;
+  // The editor's changes ran, not the saved version.
+  unsaved?: boolean;
   target: string;
   state: string;
   startedBy: string;
@@ -112,9 +124,22 @@ const KINDS: [CheckKind, string, string][] = [
     "The field is within a tolerance of the expected number.",
   ],
   ["duration", "Finished Within", "The run took at most this many seconds."],
+  [
+    "code",
+    "Custom Code",
+    "Your JavaScript scores the output. It returns true or false, a score from 0 to 1, or {score, reason}.",
+  ],
   ["judge", "AI Judge", "A model scores the output against a rubric."],
 ];
 const kindTitle = (k: string) => KINDS.find((x) => x[0] === k)?.[1] ?? k;
+const starterCode = `// output, expected and input are the case's; seconds is how long it took.
+// state is "done" or "failed", and error says why it failed.
+return output.reply.length < 400
+  ? { score: 1, reason: "Short enough" }
+  : { score: 0.5, reason: output.reply.length + " characters" };`;
+// runLabel names what a run ran: a version, or changes made since one.
+const runLabel = (r: { version: number; unsaved?: boolean }) =>
+  r.unsaved ? `changes to v${r.version}` : `v${r.version}`;
 const pct = (s: number | null | undefined) =>
   s === null || s === undefined ? "–" : Math.round(s * 100) + "%";
 const short = (v: unknown) => {
@@ -130,6 +155,7 @@ export function Evaluations({
   workspaceId,
   canWrite,
   canRun,
+  dirty,
   onOpenRun,
 }: {
   flowId: string;
@@ -139,6 +165,8 @@ export function Evaluations({
   workspaceId: string;
   canWrite: boolean;
   canRun: boolean;
+  // The editor holds changes that are not saved.
+  dirty: boolean;
   onOpenRun: (job: string) => void;
 }) {
   const [list, setList] = useState<Evaluation[] | null>(null);
@@ -185,7 +213,7 @@ export function Evaluations({
               <small className="muted">
                 {e.cases} {e.cases === 1 ? "case" : "cases"}
                 {e.lastRun
-                  ? ` · ${pct(e.lastRun.score)} on v${e.lastRun.version}`
+                  ? ` · ${pct(e.lastRun.score)} on ${runLabel(e.lastRun)}`
                   : " · not run"}
               </small>
             </button>
@@ -208,6 +236,7 @@ export function Evaluations({
             graph={graph}
             canWrite={canWrite}
             canRun={canRun}
+            dirty={dirty}
             onEdit={() => setEditing(current)}
             onOpenRun={onOpenRun}
             onError={setError}
@@ -257,6 +286,7 @@ function EvaluationView({
   graph,
   canWrite,
   canRun,
+  dirty,
   onEdit,
   onOpenRun,
   onError,
@@ -267,6 +297,7 @@ function EvaluationView({
   graph: Graph;
   canWrite: boolean;
   canRun: boolean;
+  dirty: boolean;
   onEdit: () => void;
   onOpenRun: (job: string) => void;
   onError: (e: string) => void;
@@ -278,7 +309,10 @@ function EvaluationView({
   const [compare, setCompare] = useState("");
   const [detail, setDetail] = useState<EvalRun | null>(null);
   const [other, setOther] = useState<EvalRun | null>(null);
-  const [runVersion, setRunVersion] = useState(version);
+  // 0 runs the editor's unsaved changes.
+  const [chosenVersion, setRunVersion] = useState(version);
+  const unsaved = dirty && canWrite;
+  const runVersion = chosenVersion || (unsaved ? 0 : version);
   const [caseDialog, setCaseDialog] = useState<
     EvalCase | "new" | "import" | "run" | null
   >(null);
@@ -332,15 +366,18 @@ function EvaluationView({
   const byVersion = useMemo(() => {
     const seen = new Map<number, EvalRun>();
     for (const r of runs)
-      if (r.state === "done" && !seen.has(r.version)) seen.set(r.version, r);
+      if (r.state === "done" && !r.unsaved && !seen.has(r.version))
+        seen.set(r.version, r);
     return [...seen.values()].sort((a, b) => a.version - b.version).slice(-12);
   }, [runs]);
 
   async function start() {
     try {
-      const r = await api<EvalRun>(base + "/runs", "POST", {
-        version: runVersion,
-      });
+      const r = await api<EvalRun>(
+        base + "/runs",
+        "POST",
+        runVersion ? { version: runVersion } : { graph },
+      );
       setShown(r.id);
       void load();
     } catch (err) {
@@ -372,6 +409,7 @@ function EvaluationView({
                 value={runVersion}
                 onChange={(x) => setRunVersion(Number(x.target.value))}
               >
+                {unsaved && <option value={0}>Unsaved Changes</option>}
                 {Array.from({ length: version }, (_, i) => version - i).map(
                   (v) => (
                     <option key={v} value={v}>
@@ -388,7 +426,8 @@ function EvaluationView({
                 title={cases.length === 0 ? "Add cases first" : undefined}
                 onClick={() => void start()}
               >
-                <Play size={15} /> Run On v{runVersion}
+                <Play size={15} />{" "}
+                {runVersion ? `Run On v${runVersion}` : "Run Unsaved Changes"}
               </button>
             </span>
           )}
@@ -408,7 +447,7 @@ function EvaluationView({
       {running && (
         <div className="ev-progress" role="status">
           <span>
-            Running on v{running.version}: {running.done} of {running.total}{" "}
+            Running on {runLabel(running)}: {running.done} of {running.total}{" "}
             cases
             {running.done ? `, ${running.passed} passed` : ""}
           </span>
@@ -491,7 +530,7 @@ function EvaluationView({
                       className="link-button"
                       onClick={() => setShown(r.id)}
                     >
-                      v{r.version}
+                      {runLabel(r)}
                     </button>
                   </td>
                   <td>
@@ -532,7 +571,7 @@ function EvaluationView({
         <section aria-label="Results">
           <div className="ev-results-head">
             <h4>
-              Results On v{detail.version} · {pct(detail.score)}
+              Results On {runLabel(detail)} · {pct(detail.score)}
             </h4>
             <span className="field-inline">
               <label htmlFor="ev-compare">Compare With</label>
@@ -546,7 +585,7 @@ function EvaluationView({
                   .filter((r) => r.id !== detail.id && r.state === "done")
                   .map((r) => (
                     <option key={r.id} value={r.id}>
-                      v{r.version} · {pct(r.score)} · {formatDate(r.startedAt)}
+                      {runLabel(r)} · {pct(r.score)} · {formatDate(r.startedAt)}
                     </option>
                   ))}
               </select>
@@ -559,7 +598,7 @@ function EvaluationView({
                 <tr>
                   <th>Case</th>
                   <th>Score</th>
-                  {other && <th>v{other.version}</th>}
+                  {other && <th>{runLabel(other)}</th>}
                   <th>Checks</th>
                   <th>Output</th>
                   <th>Time</th>
@@ -1090,7 +1129,7 @@ function EvaluationEditor({
           value:
             c.kind === "number" || c.kind === "duration"
               ? Number(c.value ?? 0)
-              : c.kind === "regex" || c.kind === "judge"
+              : c.kind === "regex" || c.kind === "judge" || c.kind === "code"
                 ? String(c.value ?? "")
                 : undefined,
         })),
@@ -1158,7 +1197,18 @@ function EvaluationEditor({
               <select
                 aria-label="Check"
                 value={c.kind}
-                onChange={(e) => set(i, { kind: e.target.value as CheckKind })}
+                onChange={(e) => {
+                  const kind = e.target.value as CheckKind;
+                  set(i, {
+                    kind,
+                    value:
+                      kind === "code"
+                        ? starterCode
+                        : c.kind === "code"
+                          ? ""
+                          : c.value,
+                  });
+                }}
               >
                 {KINDS.map(([k, t]) => (
                   <option key={k} value={k}>
@@ -1166,7 +1216,7 @@ function EvaluationEditor({
                   </option>
                 ))}
               </select>
-              {c.kind !== "duration" && c.kind !== "judge" && (
+              {!["duration", "judge", "code"].includes(c.kind) && (
                 <input
                   aria-label="Field"
                   placeholder="Field (empty: the whole output)"
@@ -1220,6 +1270,25 @@ function EvaluationEditor({
               <HelpTip as="small" doc="flows.builder" className="muted ev-hint">
                 {KINDS.find((k) => k[0] === c.kind)?.[2]}
               </HelpTip>
+              {c.kind === "code" && (
+                <div className="ev-code">
+                  <Suspense
+                    fallback={
+                      <div className="code-editor-host loading">
+                        Loading editor…
+                      </div>
+                    }
+                  >
+                    <CodeEditor
+                      label="Scoring script"
+                      value={String(c.value ?? "")}
+                      declarations=""
+                      language="javascript"
+                      onChange={(value) => set(i, { value })}
+                    />
+                  </Suspense>
+                </div>
+              )}
             </div>
           ))}
           {checks.length < 20 && (

@@ -1,6 +1,7 @@
 package flows
 
 import (
+	"context"
 	"encoding/pem"
 	"fmt"
 	"net/http"
@@ -13,6 +14,7 @@ import (
 	"testing"
 
 	"wemanageit/internal/modules/credentials"
+	gitrepo "wemanageit/internal/modules/git"
 )
 
 // gitFixture is a local bare repository with two commits' worth of
@@ -155,6 +157,18 @@ func TestGitNodeOverHTTPS(t *testing.T) {
 	// 127.0.0.1 is private: refused until it is a private host.
 	_, err := f.run("core.git", map[string]any{"operation": "clone", "repository": repo}, nil)
 	wantErr(t, err, "private network address blocked")
+	// So is a dbt project's repository, unless an administrator saved it.
+	commit := ""
+	fetch := func(private bool, token string) error {
+		return f.m.ReadRepository(context.Background(), repo, "main", "oauth2", token, private, func(t *gitrepo.Tree) error { commit = t.Commit(); return nil })
+	}
+	wantErr(t, fetch(false, "glpat-token-1234"), "private network address blocked")
+	if err := fetch(true, "glpat-token-1234"); err != nil || commit != g.head() {
+		t.Fatalf("an administrator's repository: %v %s", err, commit)
+	}
+	if err := fetch(true, "wrong-token-98"); err == nil || strings.Contains(err.Error(), "wrong-token-98") {
+		t.Fatalf("a wrong token: %v", err)
+	}
 	f.m.testSettings.PrivateHosts = []string{"127.0.0.1"}
 	out := f.must("core.git", map[string]any{"operation": "clone", "repository": repo}, nil)
 	if out[0].JSON["commit"] != g.head() || out[0].JSON["count"] != 3 {

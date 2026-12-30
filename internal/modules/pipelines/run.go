@@ -480,6 +480,10 @@ func (m *Module) materialize(ctx context.Context, conn *pgx.Conn, p Pipeline, md
 	}
 	// Consumer contracts: the columns this model needs upstream.
 	for _, req := range md.Requires {
+		if md.Engine == "duckdb" && strings.HasPrefix(req.Table, lakeSchema+".") {
+			// The model's script checks these.
+			continue
+		}
 		have, err := tableColumns(ctx, conn, quoted(req.Table))
 		if err != nil {
 			return fail(err)
@@ -500,6 +504,22 @@ func (m *Module) materialize(ctx context.Context, conn *pgx.Conn, p Pipeline, md
 	sql := substitute(md.SQL)
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Minute)
 	defer cancel()
+	if md.Lake {
+		return m.materializeLake(ctx, p, md, part, params, step, label, out)
+	}
+	stagedParams := params
+	if md.Engine == "duckdb" {
+		staging, err := m.stageDuckDB(ctx, conn, p, md, params, runID, out)
+		if staging != "" {
+			defer func() {
+				_, _ = conn.Exec(context.WithoutCancel(ctx), `DROP TABLE IF EXISTS `+staging)
+			}()
+		}
+		if err != nil {
+			return fail(err)
+		}
+		sql, stagedParams = `SELECT * FROM `+staging, nil
+	}
 	tx, err := conn.Begin(ctx)
 	if err != nil {
 		return fail(err)
@@ -509,7 +529,7 @@ func (m *Module) materialize(ctx context.Context, conn *pgx.Conn, p Pipeline, md
 	if _, err = tx.Exec(ctx, `SET LOCAL statement_timeout = '30min'`); err != nil {
 		return fail(err)
 	}
-	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE wmi_stage ON COMMIT DROP AS `+sql, params...); err != nil {
+	if _, err = tx.Exec(ctx, `CREATE TEMP TABLE wmi_stage ON COMMIT DROP AS `+sql, stagedParams...); err != nil {
 		return fail(fmt.Errorf("the model's SQL failed: %w", err))
 	}
 	cols, err := tableColumns(ctx, tx, "pg_temp.wmi_stage")
@@ -650,14 +670,7 @@ func (m *Module) materialize(ctx context.Context, conn *pgx.Conn, p Pipeline, md
 	if version > 0 {
 		m.record(ctx, snap)
 	}
-	step.State, step.Rows = "succeeded", &rows
-	colsJSON, _ := json.Marshal(cols)
-	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO pipeline_model_state(pipeline_id,model,last_success,last_rows,columns) VALUES($1,$2,now(),$3,$4)
- ON CONFLICT(pipeline_id,model) DO UPDATE SET last_success=now(),last_rows=$3,columns=$4`, p.ID, md.Name, rows, colsJSON)
-	if part != "" {
-		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO pipeline_partitions(pipeline_id,model,partition,rows) VALUES($1,$2,$3,$4)
- ON CONFLICT(pipeline_id,model,partition) DO UPDATE SET rows=$4,materialized_at=now()`, p.ID, md.Name, part, rows)
-	}
+	m.built(ctx, p, md, part, rows, &step)
 	if version > 0 {
 		fmt.Fprintf(out, "%s: %s, %d row(s), version %d\n", label, md.Materialize, rows, version)
 	} else {
@@ -665,6 +678,18 @@ func (m *Module) materialize(ctx context.Context, conn *pgx.Conn, p Pipeline, md
 	}
 	m.pruneSnapshots(ctx, conn, p.ID, md.Name)
 	return step
+}
+
+// built records a model's (or a partition's) successful build.
+func (m *Module) built(ctx context.Context, p Pipeline, md Model, part string, rows int64, step *ModelRun) {
+	step.State, step.Rows = "succeeded", &rows
+	colsJSON, _ := json.Marshal(step.Columns)
+	_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO pipeline_model_state(pipeline_id,model,last_success,last_rows,columns) VALUES($1,$2,now(),$3,$4)
+ ON CONFLICT(pipeline_id,model) DO UPDATE SET last_success=now(),last_rows=$3,columns=$4`, p.ID, md.Name, rows, colsJSON)
+	if part != "" {
+		_, _ = m.DB.Exec(context.WithoutCancel(ctx), `INSERT INTO pipeline_partitions(pipeline_id,model,partition,rows) VALUES($1,$2,$3,$4)
+ ON CONFLICT(pipeline_id,model,partition) DO UPDATE SET rows=$4,materialized_at=now()`, p.ID, md.Name, part, rows)
+	}
 }
 
 // keyIndex names a merge model's key index.

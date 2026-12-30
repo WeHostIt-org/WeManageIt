@@ -150,12 +150,23 @@ func (d *digitalocean) Create(ctx context.Context, in CreateRequest) (Machine, e
 		}
 		tags = append(tags, t)
 	}
-	body := map[string]any{"name": in.Name, "region": in.Location, "size": in.Type, "image": in.Image, "tags": tags, "ipv6": true}
+	body := map[string]any{"name": in.Name, "region": in.Location, "size": in.Type, "image": imageRef(in.Image), "tags": tags, "ipv6": true}
 	if in.UserData != "" {
 		body["user_data"] = in.UserData
 	}
 	if len(in.SSHKeys) > 0 {
 		body["ssh_keys"] = in.SSHKeys
+	}
+	if in.Network != "" {
+		body["vpc_uuid"] = in.Network
+	}
+	if in.Firewall != "" {
+		// A firewall covers the Droplets that carry its tag, so the new one
+		// is behind it from its first boot.
+		if err := d.coverTag(ctx, in.Firewall); err != nil {
+			return Machine{}, &ProviderError{Status: 400, Message: "The firewall could not be put on the new server: " + err.Error(), Definite: true}
+		}
+		body["tags"] = append(tags, firewallTag(in.Firewall))
 	}
 	var res struct {
 		Droplet doDroplet `json:"droplet"`
@@ -260,5 +271,9 @@ func (d *digitalocean) Catalog(ctx context.Context) (Catalog, error) {
 			c.Images = append(c.Images, Place{ID: clip(i.Slug, 64), Name: clip(strings.TrimSpace(i.Distribution+" "+i.Name), 100)})
 		}
 	}
+	// DigitalOcean has no call for these prices: they are the published
+	// ones, in dollars (snapshots 0.06 and volumes 0.10 a gigabyte, 5 for a
+	// reserved address no Droplet uses).
+	c.Prices = map[string]int64{priceSnapshotGB: 60_000, priceVolumeGB: 100_000, priceIP: 5_000_000}
 	return c, nil
 }

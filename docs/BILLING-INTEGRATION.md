@@ -72,7 +72,7 @@ Only tenants with recorded usage in the period are listed, so a page may hold fe
 | `daySum` | The sum of the daily values. For counts it is unit-days: 3 servers for 10 days is 30 |
 | `total` | For `flow_runs`, the runs started in the period. For `ai_tokens`, each calendar month's highest month-to-date figure, added up (exact for whole months). `null` for other kinds |
 
-Kinds are those of [plans and quotas](TENANTS.md#plans-quotas-and-usage): `members`, `servers`, `stacks`, `flows`, `flow_runs`, `api_keys`, `backup_storage` (bytes), `ai_tokens`, `web_events`, `error_events`, `web_imported_rows`, `error_source_maps` (bytes), `sessions`, `api_requests`, and the container caps where set. The export holds IDs and numbers only: no tenant names, people, addresses or prices. A month is complete once the next month's first meter round has run.
+Kinds are those of [plans and quotas](TENANTS.md#plans-quotas-and-usage): `members`, `servers`, `stacks`, `flows`, `flow_runs`, `api_keys`, `backup_storage` (bytes), `ai_tokens`, `web_events`, `error_events`, `web_imported_rows`, `error_source_maps` (bytes), `docs_files` (bytes), `sessions`, `api_requests`, and the container caps where set. The export holds IDs and numbers only: no tenant names, people, addresses or prices. A month is complete once the next month's first meter round has run.
 
 ## 3. Send billing signals
 

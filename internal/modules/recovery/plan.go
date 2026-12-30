@@ -145,6 +145,10 @@ type Step struct {
 	// proxmox-backup verify step restores.
 	Cluster string `json:"cluster,omitempty" yaml:"cluster,omitempty"`
 	VMID    int    `json:"vmid,omitempty" yaml:"vmid,omitempty"`
+	// Monitor is the uptime monitor a check step runs once: the step
+	// passes when the monitor's check does, and keeps its picture (a real
+	// browser or browser journey) as evidence.
+	Monitor string `json:"monitor,omitempty" yaml:"monitor,omitempty"`
 }
 
 // ProbeProxmox is a verify step that restores a Proxmox guest backup
@@ -235,7 +239,7 @@ var fields = map[string][]string{
 	StepFlow:      {"service", "target", "item", "credential", "arguments"},
 	StepRunbook:   {"service", "target", "item"},
 	StepRestore:   {"service", "target", "backup", "credential"},
-	StepCheck:     {"service", "target"},
+	StepCheck:     {"service", "target", "monitor"},
 	StepWait:      {},
 	StepApproval:  {"service", "target"},
 	StepNotify:    {"service", "target"},
@@ -334,6 +338,9 @@ func refsOf(s Step) []Ref {
 	}
 	if s.Cluster != "" {
 		out = append(out, Ref{"proxmox-cluster", s.Cluster})
+	}
+	if s.Monitor != "" {
+		out = append(out, Ref{"uptime-monitor", s.Monitor})
 	}
 	return out
 }
@@ -636,10 +643,10 @@ func normalizeStep(s *Step) error {
 		s.RestoreMode = ""
 	}
 	s.Provider, s.Maintenance = strings.TrimSpace(s.Provider), strings.TrimSpace(s.Maintenance)
-	s.Probe, s.Path, s.Cluster = strings.TrimSpace(s.Probe), strings.TrimSpace(s.Path), strings.TrimSpace(s.Cluster)
+	s.Probe, s.Path, s.Cluster, s.Monitor = strings.TrimSpace(s.Probe), strings.TrimSpace(s.Path), strings.TrimSpace(s.Cluster), strings.TrimSpace(s.Monitor)
 	set := map[string]bool{"service": s.Service != "", "target": s.Target != "", "item": s.Item != "", "backup": s.Backup != "",
 		"credential": s.Credential != "", "arguments": len(s.Arguments) > 0, "provider": s.Provider != "", "records": len(s.Records) > 0,
-		"probe": s.Probe != "", "path": s.Path != "", "cluster": s.Cluster != "", "vmid": s.VMID != 0}
+		"probe": s.Probe != "", "path": s.Path != "", "cluster": s.Cluster != "", "vmid": s.VMID != 0, "monitor": s.Monitor != ""}
 	if s.Maintenance != "" && s.Type != StepMaintenance {
 		return planErr("Step %s: only maintenance steps turn a maintenance page on or off", s.Title)
 	}
@@ -648,7 +655,7 @@ func normalizeStep(s *Step) error {
 			return planErr("Step %s: a %s step takes no %s", s.Title, s.Type, f)
 		}
 	}
-	for _, v := range []string{s.Target, s.Item, s.Backup, s.Credential, s.Cluster} {
+	for _, v := range []string{s.Target, s.Item, s.Backup, s.Credential, s.Cluster, s.Monitor} {
 		if v != "" && !uuidLike.MatchString(v) {
 			return planErr("Step %s refers to something by a malformed ID", s.Title)
 		}
@@ -680,8 +687,8 @@ func normalizeStep(s *Step) error {
 			return planErr("Step %s: a restore step needs a backup policy and a target Server", s.Title)
 		}
 	case StepCheck:
-		if s.Service == "" && s.Target == "" {
-			return planErr("Step %s: a check step needs a service or a Server", s.Title)
+		if s.Service == "" && s.Target == "" && s.Monitor == "" {
+			return planErr("Step %s: a check step needs a service, a Server or an uptime monitor", s.Title)
 		}
 	case StepWait:
 		if s.Minutes < 1 || s.Minutes > 1440 {
@@ -1077,6 +1084,8 @@ func stepValue(s Step, field string) string {
 		return s.Path
 	case "cluster":
 		return s.Cluster
+	case "monitor":
+		return s.Monitor
 	case "vmid":
 		if s.VMID == 0 {
 			return ""
@@ -1265,6 +1274,7 @@ func stepFields(a, b Step) []string {
 	add("path", a.Path != b.Path)
 	add("cluster", a.Cluster != b.Cluster)
 	add("vmid", a.VMID != b.VMID)
+	add("monitor", a.Monitor != b.Monitor)
 	return f
 }
 

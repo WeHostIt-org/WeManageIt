@@ -15,7 +15,7 @@ The **Incidents** workspace area has these pages:
 - **My On-Call**: your shifts for the next 30 days, the incidents you are on, when you are unavailable, your shift swaps, push notifications, your contact methods and your notification rules.
 - **Incident Reports**: time to acknowledge and resolve, and on-call load.
 - **Incident Rules**: the rules in order, each with a switch and up and down buttons, and **Test the Rules**, which shows what a sample alert (type, level and title) would do.
-- **Inbound Integrations**: endpoints for Alertmanager, Grafana and other systems. A new integration shows its endpoint and token once.
+- **Inbound Integrations**: endpoints for Alertmanager, Grafana and other systems, the escalation policy each one pages, and **New Token** and **Delete**. A new integration shows its endpoint and token once.
 - **Incident Settings**: the grouping window (5 minutes by default), the reopen window (30 minutes), how long acknowledge links last (24 hours, at most 168), how long resolved incidents and reviews are kept (730 days, 90 to 3650), the private hosts people may page through, whether everyone who can read an incident sees audit details on its timeline, how long a push page waits for its device (60 seconds), whether low-urgency pages wait for the end of a person's quiet hours, and the office hours reports count with.
 
 Incident Rules, Inbound Integrations and Incident Settings are for administrators and the Incident management right.
@@ -31,6 +31,7 @@ Status's public incidents are now **Status Page Incidents**, in the Status area 
 | Failed executions | Execution rules: root runs of Actions and Flows that fail, in the workspaces, items, folders or tags a rule names. |
 | Vulnerability findings | Vulnerability rules: new findings, with conditions on CVSS, known exploitation (KEV) and whether a fix is available. |
 | Compliance | The compliance module opens incidents through `incidents.Open`. |
+| Service desks | A desk's **Escalation Policy** opens one for new requests of chosen types and for missed SLAs ([Work](WORK.md#on-call)). |
 | By hand | **Declare Incident** (operators). |
 
 Rules are evaluated in order, and the first that matches decides. A rule can open an incident, suppress one (record it but page nobody) or ignore the signal. Conditions include types, levels, servers, stacks, monitors and tags, inventory assets, projects and stages, and **label matchers** (`=`, `!=`, `=~`, `!~` over alert details, such as `label.team` on Observe alert rules).
@@ -128,6 +129,26 @@ Asking for a swap, its answer and the start of a shift reach people through thei
 - **Proposals.** A responder with a scoped key proposes an action: run an Action or Flow, resolve, change severity, or merge. The proposal waits as an approval, and the proposer can never approve it. Approving carries it out **as the approver**.
 - **Context.** `GET /api/incidents/{id}/context` returns everything a responder needs in one read. It never includes secrets or contact methods.
 
+## Inside a Tenant
+
+A [tenant](TENANTS.md) has incidents and on-call of its own under **On-Call** in its sidebar. The platform's incidents are never shown there, and the platform's lists never show a tenant's. The page has these tabs:
+
+- **Overview**: who is on call now, open incidents, the latest incidents, the coming shifts, and whom a page goes to next when nobody answers.
+- **Incidents**, **Schedules**, **Escalation** and **Reports**, as described above. Only the tenant's members can be on a schedule, be paged or own an action item, and an escalation step can page one of the tenant's [groups](TENANTS.md#groups).
+- **You**: your shifts, swaps, contact methods and notification rules. Contact methods belong to you, not to the tenant, and are the same in every tenant you are in. Nobody else in the tenant can see an address.
+- **Set Up** (Owners and Admins): inbound integrations, each with the policy it pages; **Email and SMS**, the mail server or SMS service pages go out through; and the tenant's own incident settings.
+
+Every member reads incidents. Operators, and people with a custom role that has **On-Call**, open them and page people. Whoever is paged or named as a responder can acknowledge, whatever their role. Owners and Admins set up schedules, policies and integrations.
+
+What differs from the platform:
+
+- Incidents come from the tenant's integrations and from people. The platform's alerts, monitors and findings open none, so rules (through the API) are about events only, and incidents name no Servers, Stacks or assets.
+- There are no Alerters, teams, maintenance windows, Runbook suggestions or proposals. Flows, ChatOps rooms and Notifications routes do not run on a tenant's incidents.
+- When nobody can be paged, the tenant's Owners and Admins are told in **Notifications**. No alert opens on the platform.
+- Pages by email and SMS need the tenant's own provider; the platform's is never used. Its passwords are sealed with the tenant's own [data key](TENANCY.md). Pages reach only the outgoing addresses the platform allows the tenant, and never a private address.
+- A tenant's pages go out beside everyone else's. One whose receiver does not answer delays its own pages only.
+- Integrations, acknowledge links and calendars stop with the tenant when it is archived. Incident numbers are shared by the whole instance, so a tenant's own have gaps.
+
 ## API
 
 See the [OpenAPI contract](openapi.json): `/api/incidents…`, `/api/incident-rules…`, `/api/incident-integrations…`, `/api/oncall/…`, `/api/escalation-policies…`, `/api/me/oncall…`, `/api/me/push…`, `/api/me/contact-methods…`, `/api/me/notification-rules`, `/api/incident-providers…`, `/api/incident-assets/…`, `/api/action-items` and `/api/auth/scopes`.
@@ -141,4 +162,6 @@ See the [OpenAPI contract](openapi.json): `/api/incidents…`, `/api/incident-ru
   - **TestIncidentSourcesAndResponders**: Alertmanager and Events v2 integrations, reviews and action items, reports, runbook validation, scoped API keys, proposals answered through approvals, and the context bundle.
   - **TestOnCallPush**: push pages confirmed by the device, fallback and escalation without a confirmation, acknowledging from the notification, joined pages, policy tests and the report.
   - **TestOnCallPeople**: unavailable people, swaps, handoff notes and shift notices, with who may do what.
+  - **TestTenantOnCall**: incidents and on-call inside tenants. Every route is tried on another tenant's and the platform's IDs, and a page goes the whole way from an event to its acknowledge link while another tenant's receiver hangs.
+- `web/tests/tenant-oncall.mjs` covers the tenant's page: a schedule, a policy, an integration, an SMS service, an incident from an event, and what a Viewer sees on a phone.
 - Live checks against real ntfy, Pushover, Twilio, Slack, Teams and Alertmanager are tracked as INC-LIVE.

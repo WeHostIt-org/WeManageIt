@@ -15,6 +15,7 @@ import {
 import { MessageSquareDashed } from "lucide-react";
 import { ErrorBox } from "../../../components/ui";
 import { Status } from "../../../components/workspace";
+import { costText } from "../../../lib/cost";
 import { pageHash } from "../../../lib/workspaces";
 import { Markdown } from "./markdown";
 import { ReplyMemory } from "../memory/ReplyMemory";
@@ -123,6 +124,8 @@ function Message({
                 ? "Local"
                 : "",
             m.masked ? `${m.masked} values masked` : "",
+            m.tokens ? `${m.tokens.toLocaleString()} tokens` : "",
+            costText(m.costUsd),
             m.state && m.state !== "done" ? stateLabel(m.state) : "",
           ]
             .filter(Boolean)

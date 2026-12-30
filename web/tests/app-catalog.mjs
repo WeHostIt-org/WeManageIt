@@ -112,6 +112,13 @@ const options = {
   backup: { repositoryId: "r1", schedule: "0 3 * * *", timezone: "UTC" },
   tile: true,
   limits: true,
+  sso: { provider: "" },
+  database: {
+    install: "i9",
+    host: "postgres-db-1",
+    name: "app_documents",
+    network: "postgres_default",
+  },
 };
 // An app nobody signed that asks for labels a proxy reads.
 const board = {
@@ -184,6 +191,11 @@ const answers = {
   ],
   "/app-catalog/options": {
     routers: [{ id: "proxy/1", name: "Edge Proxy", label: "Edge Proxy" }],
+    providers: [{ id: "idp|1", name: "Accounts", label: "OpenID Connect" }],
+    databases: [
+      { id: "i9", name: "postgres", engine: "postgres", app: "PostgreSQL 17" },
+      { id: "i8", name: "maria", engine: "mariadb", app: "MariaDB 11" },
+    ],
     address: "192.0.2.10",
     monitors: true,
     backups: true,
@@ -269,6 +281,12 @@ const answers = {
     options,
     manifest: paperless.manifest,
     inspection: paperless.inspection,
+    signOn: {
+      provider: "Accounts",
+      issuer: "https://id.example.com/documents/",
+      discovery: "https://id.example.com/documents/config",
+      clientId: "client-of-documents",
+    },
     drift: [
       {
         step: "monitor",
@@ -352,6 +370,112 @@ await t.check("an install is reviewed before it starts", async () => {
 });
 
 await t.check(
+  "an identity provider registers the app, and what it fills in is not asked",
+  async () => {
+    const setting = (name, label, type) => ({
+      ...paperless.manifest.variables[0],
+      name,
+      label,
+      type,
+      default: "",
+      required: false,
+      options: [],
+      advanced: false,
+    });
+    const signing = {
+      ...paperless,
+      manifest: {
+        ...paperless.manifest,
+        variables: [
+          paperless.manifest.variables[0],
+          setting("SSO_ID", "Client ID", "text"),
+          setting("SSO_SECRET", "Client Secret", "secret"),
+        ],
+        sso: {
+          protocol: "oidc",
+          redirectUris: ["${APP_URL}/login"],
+          variables: [],
+          note: "",
+          fills: {
+            enabled: "",
+            issuer: "",
+            discovery: "",
+            clientId: "SSO_ID",
+            clientSecret: "SSO_SECRET",
+          },
+        },
+      },
+    };
+    const page = await t.open("catalog", {
+      ...answers,
+      "/app-catalog/apps/official/paperless-ngx": signing,
+    });
+    await page
+      .getByRole("button", { name: /Install Paperless-ngx/ })
+      .first()
+      .click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Client ID", { exact: true }).waitFor();
+    await dialog
+      .getByLabel("Single Sign-On", { exact: true })
+      .selectOption("idp|1");
+    assert.equal(
+      await dialog.getByLabel("Client ID", { exact: true }).count(),
+      0,
+    );
+    await dialog
+      .getByLabel("Single Sign-On", { exact: true })
+      .scrollIntoViewIfNeeded();
+    await t.shot(page, "app-catalog-sign-on");
+    await dialog.getByRole("button", { name: "Review", exact: true }).click();
+    await dialog.getByText("each pinned by its digest").waitFor();
+    await dialog.getByRole("button", { name: /^Install/ }).click();
+    await page
+      .getByText(/Installing/)
+      .first()
+      .waitFor();
+    assert.deepEqual(page.sent[0].body.options.sso, { provider: "idp|1" });
+    await page.close();
+  },
+);
+
+await t.check("an app can share an installed database server", async () => {
+  const page = await t.open("catalog", {
+    ...answers,
+    "/app-catalog/apps/official/paperless-ngx": {
+      ...paperless,
+      manifest: {
+        ...paperless.manifest,
+        database: { engine: "postgres", unused: [] },
+      },
+    },
+  });
+  await page
+    .getByRole("button", { name: /Install Paperless-ngx/ })
+    .first()
+    .click();
+  const dialog = page.getByRole("dialog");
+  const field = dialog.getByLabel("Database", { exact: true });
+  await field.waitFor();
+  assert.deepEqual(await field.locator("option").allTextContents(), [
+    "Its Own",
+    "postgres (PostgreSQL 17)",
+  ]);
+  await field.selectOption("i9");
+  await field.scrollIntoViewIfNeeded();
+  await t.shot(page, "app-catalog-database");
+  await dialog.getByRole("button", { name: "Review", exact: true }).click();
+  await dialog.getByText("each pinned by its digest").waitFor();
+  await dialog.getByRole("button", { name: /^Install/ }).click();
+  await page
+    .getByText(/Installing/)
+    .first()
+    .waitFor();
+  assert.equal(page.sent[0].body.options.database.install, "i9");
+  await page.close();
+});
+
+await t.check(
   "an unsigned app says so, and each risk is accepted on the review",
   async () => {
     const page = await t.open("catalog", answers);
@@ -391,6 +515,8 @@ await t.check(
       .first()
       .click();
     await page.getByText("The monitor was removed").waitFor();
+    await page.getByText("client-of-documents").waitFor();
+    await page.getByText("app_documents on postgres-db-1").waitFor();
     await t.shot(page, "app-catalog-app", { fullPage: true });
     await page.getByRole("button", { name: "More" }).click();
     await page.getByRole("menuitem", { name: "Uninstall" }).click();

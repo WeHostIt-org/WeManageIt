@@ -13,6 +13,7 @@ import {
   mergePrefs,
   parsePrefs,
   setDateTimePrefs,
+  wallTime,
   weekStartBefore,
   type DateTimePrefs,
 } from "./datetime";
@@ -246,4 +247,32 @@ test("no page formats dates outside lib/datetime.ts", () => {
   };
   walk(src);
   assert.deepEqual(found, [], "use formatDateTime, formatDate or formatTime");
+});
+
+test("a datetime-local value is read on the clocks of a time zone", () => {
+  const read = (v: string, zone: string) =>
+    new Date(wallTime(v, zone)).toISOString();
+  assert.equal(read("2026-12-08T14:05", "UTC"), "2026-12-08T14:05:00.000Z");
+  assert.equal(
+    read("2026-12-08T14:05:09", "America/Toronto"),
+    "2026-12-08T19:05:09.000Z",
+  );
+  assert.equal(
+    read("2026-07-08T00:30", "Asia/Kolkata"),
+    "2026-07-07T19:00:00.000Z",
+  );
+  // The day the clocks change, before and after they do.
+  assert.equal(
+    read("2026-03-08T01:30", "America/Toronto"),
+    "2026-03-08T06:30:00.000Z",
+  );
+  assert.equal(
+    read("2026-03-08T03:30", "America/Toronto"),
+    "2026-03-08T07:30:00.000Z",
+  );
+  assert.equal(
+    read("2026-03-08T02:30", "America/Toronto"),
+    "2026-03-08T07:30:00.000Z",
+  );
+  assert.ok(Number.isNaN(wallTime("", "UTC")));
 });

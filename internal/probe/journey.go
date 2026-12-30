@@ -65,6 +65,9 @@ type Journey struct {
 	// for ScreenshotDays days. Pictures can show what the page shows.
 	Screenshot     bool `json:"screenshot,omitempty"`
 	ScreenshotDays int  `json:"screenshotDays,omitempty"`
+	// ScreenshotAlways also takes the picture when every step passes: a
+	// check asked for as evidence, never a stored setting.
+	ScreenshotAlways bool `json:"-"`
 }
 
 // JourneyCredential fills the secret Name with a field of a Credential.

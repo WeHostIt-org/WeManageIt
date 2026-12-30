@@ -18,7 +18,7 @@ import (
 func (m *Module) metrics(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT m.id::text,m.name,m.type,m.active,COALESCE(m.spec->>'url',''),COALESCE(m.spec->>'hostname',''),COALESCE(m.spec->>'port',''),
  COALESCE(s.status,'unknown'),s.latency_ms,(s.cert->>'chainNotAfter')::timestamptz,(s.cert->>'valid')::boolean
- FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id ORDER BY m.name`)
+ FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.tenant_id=1 ORDER BY m.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not read monitors")
 		return

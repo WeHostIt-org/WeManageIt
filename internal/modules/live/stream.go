@@ -113,6 +113,8 @@ func (m *Module) events(w http.ResponseWriter, r *http.Request) {
 func (m *Module) reader(r *http.Request) func(Event) bool {
 	u := platform.CurrentUser(r)
 	inTenant := tenantOf(r.Context()) != 0
+	// An API key's own scopes and role narrow what it hears.
+	byKey := r.Header.Get("Authorization") != ""
 	type verdict struct {
 		ok bool
 		at time.Time
@@ -131,7 +133,13 @@ func (m *Module) reader(r *http.Request) func(Event) bool {
 				clear(seen)
 			}
 			ok := false
-			if m.CanReadPath != nil {
+			if inTenant && !byKey {
+				// The tenant role a route asks for decides, as it does for
+				// the request itself. The instance role the person acts
+				// with would refuse what a tenant's members may read and
+				// the platform keeps to administrators, such as Flows.
+				ok = true
+			} else if m.CanReadPath != nil {
 				ok = m.CanReadPath(r, "/api"+e.ID)
 			} else {
 				ok = u.Role == "admin"

@@ -1,6 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, Search, X } from "lucide-react";
+import { AppWindow, Check, House, Search, X } from "lucide-react";
+import { OpenView } from "../../lib/pagewidth";
 import { api, message } from "../../lib/api";
 import {
   Badge,
@@ -33,15 +34,17 @@ export function WorkspaceTitle({
   title,
   description,
   action,
+  helpDoc = "workspaces",
 }: {
   workspace: Workspace;
   title?: string;
   description?: string;
   action?: React.ReactNode;
+  helpDoc?: string;
 }) {
   return (
     <SectionTitle
-      helpDoc="workspaces"
+      helpDoc={helpDoc}
       eyebrow={"AUTOMATION · " + workspace.name.toUpperCase()}
       title={title ?? workspace.name}
       description={
@@ -219,6 +222,48 @@ export default function WorkspaceHome({
     }
   }
   const item = items?.find((i) => i.id === selected);
+  // The app the workspace opens with: people who only use the workspace
+  // start in it, the others get a link to it.
+  const [start, setStart] = useState<{ name: string; path: string } | null>(
+      null,
+    ),
+    [startClosed, setStartClosed] = useState("");
+  useEffect(() => {
+    setStart(null);
+    if (!id) return;
+    let current = true;
+    api<{ name: string; path: string; deployed: boolean } | null>(
+      "/apps/default?workspace=" + id,
+    )
+      .then((a) => current && setStart(a?.deployed ? a : null))
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [id]);
+  if (
+    workspace &&
+    start &&
+    startClosed !== workspace.id &&
+    ["viewer", "operator"].includes(workspace.role) &&
+    !initialFolder &&
+    !invitations.length
+  )
+    return (
+      <div className="workspace-start">
+        <OpenView name="Workspace home/App" />
+        <header>
+          <h1>{start.name}</h1>
+          <button type="button" onClick={() => setStartClosed(workspace.id)}>
+            <House size={16} aria-hidden="true" /> Automation Home
+          </button>
+        </header>
+        <iframe
+          title={start.name}
+          src={`/apps/${encodeURIComponent(start.path)}?bare=1`}
+        />
+      </div>
+    );
   if (!workspace)
     return (
       <>
@@ -237,6 +282,24 @@ export default function WorkspaceHome({
   return (
     <>
       <WorkspaceTitle workspace={workspace} title="Automation Home" />
+      {start && (
+        <p className="workspace-start-link">
+          <AppWindow size={16} aria-hidden="true" />{" "}
+          {["viewer", "operator"].includes(workspace.role) ? (
+            <button type="button" onClick={() => setStartClosed("")}>
+              Back to {start.name}
+            </button>
+          ) : (
+            <span>
+              People who use this workspace start in{" "}
+              <a href={"/apps/" + start.path} target="_blank" rel="noreferrer">
+                {start.name}
+              </a>
+              .
+            </span>
+          )}
+        </p>
+      )}
       <Invitations invitations={invitations} onAnswered={onAnswered} />
       <ErrorBox error={error} />
       <form className="workspace-search" onSubmit={search} role="search">

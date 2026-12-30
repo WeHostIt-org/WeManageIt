@@ -45,7 +45,8 @@ CREATE TABLE IF NOT EXISTS flow_eval_results (
  job_id text NOT NULL DEFAULT '', state text NOT NULL, data text NOT NULL DEFAULT '', score double precision NOT NULL DEFAULT 0,
  passed boolean NOT NULL DEFAULT false, duration_ms bigint NOT NULL DEFAULT 0, error text NOT NULL DEFAULT '',
  PRIMARY KEY(run_id, case_id)
-);`
+);
+ALTER TABLE flow_eval_runs ADD COLUMN IF NOT EXISTS unsaved boolean NOT NULL DEFAULT false;`
 
 // Limits.
 const (
@@ -58,7 +59,7 @@ const (
 )
 
 // Check kinds.
-var evalCheckKinds = []string{"equals", "contains", "regex", "includes", "number", "duration", "judge"}
+var evalCheckKinds = []string{"equals", "contains", "regex", "includes", "number", "duration", "code", "judge"}
 
 // Evaluation is a dataset of test cases for a Flow, and how to score them.
 type Evaluation struct {
@@ -97,7 +98,7 @@ type EvalJudge struct {
 // EvalCheck scores an output from 0 to 1. Field is a dotted path into the
 // output (and the expected output); empty is all of it. Value is a
 // Regex's pattern, a Number Within's tolerance, a Finished Within's
-// seconds, or an AI Judge's rubric; the other kinds compare with the
+// seconds, a Custom Code's script, or an AI Judge's rubric; the other kinds compare with the
 // case's expected output.
 type EvalCheck struct {
 	Kind   string  `json:"kind"`
@@ -121,21 +122,23 @@ type EvalCase struct {
 
 // EvalRun is one run of an Evaluation against a Flow version.
 type EvalRun struct {
-	ID           string     `json:"id"`
-	EvaluationID string     `json:"evaluationId"`
-	FlowID       string     `json:"flowId"`
-	Version      int        `json:"version"`
-	Target       string     `json:"target"`
-	State        string     `json:"state"`
-	StartedBy    string     `json:"startedBy"`
-	StartedAt    time.Time  `json:"startedAt"`
-	FinishedAt   *time.Time `json:"finishedAt,omitempty"`
-	Total        int        `json:"total"`
-	Done         int        `json:"done"`
-	Passed       int        `json:"passed"`
-	Score        *float64   `json:"score"`
-	CostUSD      *float64   `json:"costUsd"`
-	Error        string     `json:"error,omitempty"`
+	ID           string `json:"id"`
+	EvaluationID string `json:"evaluationId"`
+	FlowID       string `json:"flowId"`
+	Version      int    `json:"version"`
+	// Unsaved marks a run of the editor's graph, changed since Version.
+	Unsaved    bool       `json:"unsaved"`
+	Target     string     `json:"target"`
+	State      string     `json:"state"`
+	StartedBy  string     `json:"startedBy"`
+	StartedAt  time.Time  `json:"startedAt"`
+	FinishedAt *time.Time `json:"finishedAt,omitempty"`
+	Total      int        `json:"total"`
+	Done       int        `json:"done"`
+	Passed     int        `json:"passed"`
+	Score      *float64   `json:"score"`
+	CostUSD    *float64   `json:"costUsd"`
+	Error      string     `json:"error,omitempty"`
 	// Results are its cases' results, on GET of one run.
 	Results []EvalResult `json:"results,omitempty"`
 }
@@ -204,6 +207,12 @@ func checkEvalConfig(c *EvalConfig, target string, g *Graph) []string {
 			if v, ok := num(ch.Value); !ok || v < 0 {
 				out = append(out, n+": enter a number of 0 or more")
 			}
+		case "code":
+			if strings.TrimSpace(str(ch.Value)) == "" {
+				out = append(out, n+": write the script that scores the output")
+			} else if err := checkEvalCode(str(ch.Value)); err != nil {
+				out = append(out, n+": "+err.Error())
+			}
 		case "judge":
 			judge = true
 			if strings.TrimSpace(str(ch.Value)) == "" {
@@ -251,8 +260,10 @@ func changesThings(n *Node) bool {
 		return false
 	case n.Type == "wmi.stack":
 		return optionOr(n, "operation", "status") != "status"
-	case spec.Group == "wmi", n.Type == "core.subflow", n.Type == "core.sendEmail", n.Type == "core.writeFile", reachesOut(n):
+	case spec.Group == "wmi", n.Type == "core.subflow", n.Type == coderType, n.Type == "core.sendEmail", n.Type == "core.writeFile", reachesOut(n):
 		return true
+	case n.Type == "ai.image":
+		return optionOr(n, "store", "run") == "bucket"
 	case n.Type == "core.database":
 		return optionOr(n, "operation", "executeQuery") != "select"
 	case n.Type == "core.objectStorage":
@@ -384,8 +395,8 @@ func clip1(v any) string {
 	return s
 }
 
-// scoreCheck scores one check that needs no model. judge checks are
-// scored by the caller.
+// scoreCheck scores one check that needs no model or script; judge and
+// code checks are scored by the caller.
 func scoreCheck(ch EvalCheck, output, expected any, duration time.Duration) EvalCheckResult {
 	out := EvalCheckResult{Kind: ch.Kind, Field: ch.Field}
 	got, have := fieldOf(normJSON(output), ch.Field)
@@ -485,10 +496,15 @@ func evalGraph(g Graph, target string) (Graph, error) {
 	}
 	out.Nodes = append(out.Nodes, start, *n)
 	out.Edges = append(out.Edges, Edge{ID: "evaluation_in", Source: start.ID, Target: n.ID})
-	for _, e := range g.Edges {
-		if e.Source == n.ID && e.SourceHandle == toolsHandle {
+	// Its tools, and the tools of the agents among them.
+	for next := []string{n.ID}; len(next) > 0; next = next[1:] {
+		for _, e := range g.Edges {
+			if e.Source != next[0] || e.SourceHandle != toolsHandle {
+				continue
+			}
 			if t := g.node(e.Target); t != nil && out.node(t.ID) == nil {
 				out.Nodes = append(out.Nodes, *t)
+				next = append(next, t.ID)
 			}
 			out.Edges = append(out.Edges, e)
 		}

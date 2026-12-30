@@ -60,8 +60,9 @@ type Store struct {
 	Stats Stats
 
 	mu      sync.Mutex
-	series  map[string]int64 // hex(labels hash) -> id
-	perSrc  map[string]int   // active series created per sender source
+	series  map[string]int64        // hex(labels hash) -> id
+	perSrc  map[string]int          // active series created per sender source
+	owners  map[string]*ownerSeries // the tenants with a series limit
 	head    []headSample
 	exemp   []exemplarRow
 	through atomic.Int64 // compaction watermark (ms); older samples are refused
@@ -177,6 +178,17 @@ func (s *Store) AppendSeries(ctx context.Context, source string, ss []model.Seri
 			s.Stats.SeriesRefused.Add(1)
 			s.Stats.SamplesDropped.Add(int64(len(sr.Samples)))
 			continue
+		}
+		if !known {
+			refused, err := s.ownerRefuses(ctx, sr.Labels, k)
+			if err != nil {
+				return err
+			}
+			if refused {
+				s.Stats.SeriesRefused.Add(1)
+				s.Stats.SamplesDropped.Add(int64(len(sr.Samples)))
+				continue
+			}
 		}
 		id, _, err := s.seriesID(ctx, sr.Labels, source)
 		if err != nil {

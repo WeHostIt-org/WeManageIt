@@ -22,7 +22,14 @@ type SiteRouter struct {
 	Connection string `json:"connection"`
 	Name       string `json:"name"`
 	Label      string `json:"label"`
+	// Caches and Protects say what the plugin can do in front of the site
+	// (API 24).
+	Caches   bool `json:"caches"`
+	Protects bool `json:"protects"`
 }
+
+// SiteRouteOptions are what the provider does in front of a site.
+type SiteRouteOptions struct{ Cache, Protect bool }
 
 // SiteRouteMade is what a plugin's apply handler answers: what it made,
 // for remove, and a short note for the page.
@@ -55,7 +62,8 @@ func (m *Module) siteRouters(ctx context.Context) ([]SiteRouter, map[string]*Ins
 			if name != "" && name != p.Manifest.Name {
 				label += " (" + name + ")"
 			}
-			out = append(out, SiteRouter{ID: id, Plugin: p.ID, Connection: conn, Name: label, Label: c.SiteRoute.Label})
+			out = append(out, SiteRouter{ID: id, Plugin: p.ID, Connection: conn, Name: label, Label: c.SiteRoute.Label,
+				Caches: c.SiteRoute.Purge != "", Protects: c.SiteRoute.Protect})
 			of[id] = p
 		}
 		if p.Manifest.Connection.Multiple {
@@ -96,12 +104,19 @@ func (m *Module) siteRouterOf(ctx context.Context, id string) (*Installed, strin
 
 // SiteRouteApply asks a router to send host to target. key is the same
 // for the same site and host, so the plugin can update what it made.
-func (m *Module) SiteRouteApply(ctx context.Context, router, key, host, target string) (SiteRouteMade, error) {
+func (m *Module) SiteRouteApply(ctx context.Context, router, key, host, target string, opts SiteRouteOptions) (SiteRouteMade, error) {
 	p, conn, err := m.siteRouterOf(ctx, router)
 	if err != nil {
 		return SiteRouteMade{}, err
 	}
-	raw, err := m.runContribution(ctx, p, conn, p.Manifest.Contributes.SiteRoute.Apply, "siteRoute", map[string]any{"key": key, "host": host, "target": target})
+	args := map[string]any{"key": key, "host": host, "target": target}
+	if p.Manifest.Contributes.SiteRoute.Purge != "" {
+		args["cache"] = opts.Cache
+	}
+	if p.Manifest.Contributes.SiteRoute.Protect {
+		args["protect"] = opts.Protect
+	}
+	raw, err := m.runContribution(ctx, p, conn, p.Manifest.Contributes.SiteRoute.Apply, "siteRoute", args)
 	if err != nil {
 		return SiteRouteMade{}, err
 	}
@@ -120,6 +135,20 @@ func (m *Module) SiteRouteRemove(ctx context.Context, router, key, host, id stri
 		return err
 	}
 	_, err = m.runContribution(ctx, p, conn, p.Manifest.Contributes.SiteRoute.Remove, "siteRoute", map[string]any{"key": key, "host": host, "id": id})
+	return err
+}
+
+// SiteRoutePurge asks a router to clear what its cache holds for host.
+func (m *Module) SiteRoutePurge(ctx context.Context, router, key, host, id string) error {
+	p, conn, err := m.siteRouterOf(ctx, router)
+	if err != nil {
+		return err
+	}
+	purge := p.Manifest.Contributes.SiteRoute.Purge
+	if purge == "" {
+		return errors.New(p.Manifest.Name + " cannot clear a cache")
+	}
+	_, err = m.runContribution(ctx, p, conn, purge, "siteRoute", map[string]any{"key": key, "host": host, "id": id})
 	return err
 }
 

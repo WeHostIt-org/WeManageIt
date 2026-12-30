@@ -127,7 +127,13 @@ func controls(p string) bool {
 // scalars after parsing and their dollar signs are doubled, so a value can
 // neither add settings nor name another variable.
 func (m *Manifest) Render(values map[string]string) (string, error) {
-	return render(m.Compose, func(name string) (string, bool) { v, ok := values[name]; return v, ok })
+	return render(m.Compose, func(name string) (string, bool) {
+		if v, ok := values[name]; ok || m.Database == nil {
+			return v, ok
+		}
+		v, ok := m.Database.own()[name]
+		return v, ok
+	})
 }
 
 func render(definition string, value func(string) (string, bool)) (string, error) {
@@ -339,6 +345,7 @@ func (m *Manifest) validateCompose(bad func(string, string, ...any)) {
 			}
 		}
 	}
+	m.validateDatabase(in.Services, bad)
 	if s := m.SSO; s != nil {
 		if s.Protocol != "oidc" && s.Protocol != "saml" {
 			bad("sso.protocol", "use oidc or saml")
@@ -354,6 +361,20 @@ func (m *Manifest) validateCompose(bad func(string, string, ...any)) {
 		for _, v := range s.Variables {
 			if m.variable(v) == nil {
 				bad("sso.variables", "%q is not a variable", v)
+			}
+		}
+		if f := s.Fills; f != nil {
+			if s.Protocol != "oidc" || len(s.RedirectURIs) == 0 {
+				bad("sso.fills", "is for oidc with redirect addresses")
+			}
+			if f.Issuer == "" && f.Discovery == "" {
+				bad("sso.fills", "name the variable for the issuer or for discovery")
+			}
+			for _, x := range []struct{ field, name, kind string }{{"enabled", f.Enabled, "boolean"}, {"issuer", f.Issuer, "text"}, {"discovery", f.Discovery, "text"}, {"clientId", f.ClientID, "text"}, {"clientSecret", f.ClientSecret, "secret"}} {
+				optional := x.field != "clientId" && x.field != "clientSecret"
+				if v := m.variable(x.name); (x.name != "" || !optional) && (v == nil || v.Type != x.kind) {
+					bad("sso.fills."+x.field, "name a variable of type %s", x.kind)
+				}
 			}
 		}
 	}

@@ -38,6 +38,9 @@ type RenderOptions struct {
 	MaxBytes int
 	// ReadyExpression is evaluated until true before the picture is taken.
 	ReadyExpression string
+	// HeightExpression, when set, is evaluated once the page is ready: the
+	// page is then drawn that high, when that is more than Height.
+	HeightExpression string
 }
 
 // ErrRenderRefused is a render whose page is not on Core's origin.
@@ -166,6 +169,22 @@ func Render(ctx context.Context, env *Env, o RenderOptions) ([]byte, error) {
 		case <-ctx.Done():
 			return nil, errors.New("renderer: the page did not finish in time")
 		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	if o.HeightExpression != "" {
+		var ev struct {
+			Result struct {
+				Value any `json:"value"`
+			} `json:"result"`
+		}
+		if err := c.call(ctx, sess, "Runtime.evaluate", map[string]any{"expression": o.HeightExpression, "returnByValue": true}, &ev); err != nil {
+			return nil, fmt.Errorf("renderer: %w", err)
+		}
+		if v, _ := ev.Result.Value.(float64); int(v) > o.Height {
+			o.Height = min(int(v), 8000)
+			if err := c.call(ctx, sess, "Emulation.setDeviceMetricsOverride", map[string]any{"width": o.Width, "height": o.Height, "deviceScaleFactor": 1, "mobile": false}, nil); err != nil {
+				return nil, fmt.Errorf("renderer: %w", err)
+			}
 		}
 	}
 	// Let charts finish drawing.

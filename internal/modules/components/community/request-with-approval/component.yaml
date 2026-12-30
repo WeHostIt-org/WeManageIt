@@ -1,0 +1,8 @@
+kind: flow
+name: Request Form With Approval
+description: A signed-in form asks for something and why. Someone approves it, and an alert says that it can be done.
+version: "1.0"
+fill:
+  - "Request Form: the fields to ask for"
+  - "Wait for Approval: the groups who may approve"
+  - "Tell the Team: the alerters, or leave empty for the routing rules"

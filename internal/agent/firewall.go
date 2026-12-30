@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/fwrules"
 	"wemanageit/internal/platform"
 )
 
@@ -141,13 +142,7 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 	}
 	// WeManageIt's own table (FW5), and whether this agent may change it.
 	res.Managed = c.managedState(ctx)
-	if res.Managed.Writable {
-		for i := range res.Engines {
-			if res.Engines[i].ID == agentprotocol.EngineNftables {
-				res.Engines[i].Capabilities = append(res.Engines[i].Capabilities, agentprotocol.CapApply)
-			}
-		}
-	}
+	addEngineWrites(&res)
 	if in.Logs {
 		max := in.MaxEvents
 		if max <= 0 || max > firewallMaxEvents {
@@ -157,6 +152,32 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 	}
 	res.TookMillis = time.Since(start).Milliseconds()
 	return res
+}
+
+// addEngineWrites adds what the agent can write to the engines it read. CSF
+// and APF keep their rules in iptables, which is where they are read, so
+// they are listed only here.
+func addEngineWrites(res *agentprotocol.FirewallState) {
+	ids := slices.Clone(res.Managed.Engines)
+	if !res.Managed.Writable {
+		ids = nil
+	}
+	for _, id := range ids {
+		caps := []string{agentprotocol.CapDiff, agentprotocol.CapApply, agentprotocol.CapRollback}
+		switch id {
+		case "", fwrules.IPTables, fwrules.CSF, fwrules.APF:
+			caps = append(caps, agentprotocol.CapValidate)
+		}
+		if id == "" {
+			id = agentprotocol.EngineNftables
+		}
+		at := slices.IndexFunc(res.Engines, func(e agentprotocol.FirewallEngine) bool { return e.ID == id })
+		if at < 0 {
+			res.Engines = append(res.Engines, agentprotocol.FirewallEngine{ID: id, State: agentprotocol.FirewallOK, Capabilities: []string{agentprotocol.CapDetect}, Policies: []agentprotocol.FirewallPolicy{}})
+			at = len(res.Engines) - 1
+		}
+		res.Engines[at].Capabilities = append(res.Engines[at].Capabilities, caps...)
+	}
 }
 
 // hostSources is how readFirewall reaches the host; tests replace it.

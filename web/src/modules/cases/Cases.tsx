@@ -75,6 +75,7 @@ import {
   type EvidenceRecord,
   type EvidenceResult,
 } from "./model";
+import { RespondPanel } from "./Respond";
 import "./cases.css";
 import { SettingScope } from "../../components/SettingsSection";
 import { titleCase } from "../../lib/workspaces";
@@ -1664,11 +1665,13 @@ type Dialog =
   "edit" | "add" | "upload" | "share" | "merge" | "incident" | "ban" | null;
 
 function CaseView({
+  user,
   number,
   people,
   onBack,
   onOpen,
 }: {
+  user: User;
   number: number;
   people: CasePerson[];
   onBack: () => void;
@@ -1742,11 +1745,6 @@ function CaseView({
               </button>
             )}
           </>
-        )}
-        {c.can.includes("respond") && banTools && (
-          <button type="button" onClick={() => setDialog("ban")}>
-            Ban Address
-          </button>
         )}
         <a
           className="button"
@@ -1878,6 +1876,18 @@ function CaseView({
           </p>
         </Panel>
       </div>
+      {c.can.includes("respond") && (
+        <RespondPanel
+          c={c}
+          user={user}
+          people={people}
+          onBan={banTools ? () => setDialog("ban") : undefined}
+          onRecorded={(out, text) => {
+            setC(out);
+            setNotice(text);
+          }}
+        />
+      )}
       <Panel title="Timeline" meta="Oldest first">
         {c.items?.length ? (
           <ol className="case-timeline">
@@ -1997,11 +2007,11 @@ function SettingsTab() {
             checked={s.responses}
             onChange={(e) => setS({ ...s, responses: e.target.checked })}
           />{" "}
-          Offer Ban Actions on Cases
+          Offer Responses on Cases
         </label>
         <p className="help-text">
-          Bans still go through CrowdSec or Fail2ban, with their rights,
-          protected addresses and approvals.
+          Banning an address, isolating a Server, rotating a secret and closing
+          an account keep their own rights, confirmations and approvals.
         </p>
       </Panel>
       <Panel title="Targets" flush>
@@ -2134,6 +2144,7 @@ export default function CasesPage({ user }: { user: User }) {
         ) : route.number ? (
           <CaseView
             key={route.number}
+            user={user}
             number={route.number}
             people={people}
             onBack={() => {

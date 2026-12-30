@@ -159,31 +159,14 @@ func (m *Module) Connect(ctx context.Context, workspace, job string) (*pgx.Conn,
 // connect opens the workspace's database as whoever configured it, with
 // its search path and a statement timeout.
 func (m *Module) connect(ctx context.Context, workspace, job string) (*pgx.Conn, Config, error) {
-	c, userID, err := m.load(ctx, workspace)
-	if err != nil {
-		return nil, c, errors.New("Could not load the workspace's data tables")
-	}
-	if !c.Configured {
-		return nil, c, errors.New("This workspace has no data tables yet; a workspace admin chooses a PostgreSQL resource under Data tables")
-	}
-	value, kind, err := m.Resources.ResolveAs(ctx, workspace, userID, job, c.ResourceID)
-	if err != nil {
-		return nil, c, fmt.Errorf("The data tables resource %s cannot be used: %w", c.Resource, err)
-	}
-	if kind != "postgresql" {
-		return nil, c, errors.New("Data tables are PostgreSQL databases")
-	}
-	opened, err := m.Resources.Open(ctx, kind, value)
-	if err != nil {
-		return nil, c, err
-	}
-	if m.Jobs != nil && job != "" {
-		m.Jobs.Mask(ctx, job, opened.DSN)
-	}
 	if err := netguard.Refused(); err != nil {
+		return nil, Config{}, err
+	}
+	dsn, c, value, err := m.open(ctx, workspace, job)
+	if err != nil {
 		return nil, c, err
 	}
-	cfg, err := pgx.ParseConfig(opened.DSN)
+	cfg, err := pgx.ParseConfig(dsn)
 	if err != nil {
 		return nil, c, errors.New("The data tables resource is not a valid connection")
 	}
@@ -197,6 +180,41 @@ func (m *Module) connect(ctx context.Context, workspace, job string) (*pgx.Conn,
 		return nil, c, fmt.Errorf("Could not connect to the data tables database: %s", scrub(err.Error(), value))
 	}
 	return conn, c, nil
+}
+
+// DSN is the connection of a workspace's data tables, as whoever
+// configured it, for runs that attach the database (DuckDB).
+func (m *Module) DSN(ctx context.Context, workspace, job string) (string, Config, error) {
+	dsn, c, _, err := m.open(ctx, workspace, job)
+	return dsn, c, err
+}
+
+func (m *Module) open(ctx context.Context, workspace, job string) (string, Config, map[string]any, error) {
+	c, userID, err := m.load(ctx, workspace)
+	if err != nil {
+		return "", c, nil, errors.New("Could not load the workspace's data tables")
+	}
+	if !c.Configured {
+		return "", c, nil, errors.New("This workspace has no data tables yet; a workspace admin chooses a PostgreSQL resource under Data tables")
+	}
+	value, kind, err := m.Resources.ResolveAs(ctx, workspace, userID, job, c.ResourceID)
+	if err != nil {
+		return "", c, nil, fmt.Errorf("The data tables resource %s cannot be used: %w", c.Resource, err)
+	}
+	if kind != "postgresql" {
+		return "", c, nil, errors.New("Data tables are PostgreSQL databases")
+	}
+	opened, err := m.Resources.Open(ctx, kind, value)
+	if err != nil {
+		return "", c, nil, err
+	}
+	if m.Jobs != nil && job != "" {
+		m.Jobs.Mask(ctx, job, opened.DSN)
+	}
+	if err := netguard.Refused(); err != nil {
+		return "", c, nil, err
+	}
+	return opened.DSN, c, value, nil
 }
 
 // scrub removes a resource's secret-looking values from a message.

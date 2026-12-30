@@ -640,6 +640,21 @@
           "label": "Retrieval in Flows"
         },
         {
+          "file": "AI-SESSIONS.md",
+          "label": "AI Sessions",
+          "pages": ["AI Sessions"]
+        },
+        {
+          "file": "AGENT-LIBRARY.md",
+          "label": "Agent Library",
+          "pages": ["Agent Library"]
+        },
+        {
+          "file": "COMPONENT-CATALOG.md",
+          "label": "Component Catalog",
+          "pages": ["Component Catalog"]
+        },
+        {
           "file": "flow-nodes/README.md",
           "label": "Flow Node Reference"
         },
@@ -647,6 +662,15 @@
           "file": "AUTOMATION-PIPELINES.md",
           "label": "Pipelines",
           "pages": ["Pipelines"]
+        },
+        {
+          "file": "DBT.md",
+          "label": "dbt Projects",
+          "pages": ["Pipelines"]
+        },
+        {
+          "file": "DUCKDB.md",
+          "label": "DuckDB"
         },
         {
           "file": "JOBS.md",
@@ -1085,6 +1109,10 @@
         {
           "file": "GRAFANA-PARITY.md",
           "label": "Grafana feature parity"
+        },
+        {
+          "file": "GRAFANA-COMPARISON.md",
+          "label": "Grafana comparison"
         },
         {
           "file": "PROMQL-CONFORMANCE.md",

@@ -25,6 +25,7 @@ import (
 
 	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // schema4 adds status pages' custom domains and the status base domain.
@@ -326,15 +327,16 @@ type domainRow struct {
 	id, pageID, host, token, state, tls string
 	auto                                bool
 	checkedAt, verifiedAt               *time.Time
+	tenant                              tenant.ID
 	check                               DomainCheck
 }
 
-const domainColumns = `id::text,page_id::text,hostname,token,auto,state,tls,checked_at,"check",verified_at`
+const domainColumns = `id::text,page_id::text,hostname,token,auto,state,tls,checked_at,"check",verified_at,tenant_id`
 
 func scanDomain(row pgx.Row) (domainRow, error) {
 	var d domainRow
 	var raw []byte
-	err := row.Scan(&d.id, &d.pageID, &d.host, &d.token, &d.auto, &d.state, &d.tls, &d.checkedAt, &raw, &d.verifiedAt)
+	err := row.Scan(&d.id, &d.pageID, &d.host, &d.token, &d.auto, &d.state, &d.tls, &d.checkedAt, &raw, &d.verifiedAt, &d.tenant)
 	if err == nil {
 		_ = json.Unmarshal(raw, &d.check)
 	}
@@ -655,11 +657,15 @@ func dnsError(err error) string {
 
 // proveRouting fetches the domain's token over HTTP, following up to three
 // redirects on the same host (to HTTPS too, without checking its
-// certificate: the token is public).
-func (m *Module) proveRouting(ctx context.Context, host, token string) RoutingCheck {
+// certificate: the token is public). With public, a name that leads to a
+// private address is not followed: a tenant chose it.
+func (m *Module) proveRouting(ctx context.Context, host, token string, public bool) RoutingCheck {
 	dial := m.ProofDial
 	if dial == nil {
 		dial = netguard.Guard(&net.Dialer{Timeout: 5 * time.Second}).DialContext
+		if public {
+			dial = netguard.GuardedDialer(false, 5*time.Second).DialContext
+		}
 	}
 	tr := &http.Transport{Proxy: nil, DialContext: dial, TLSClientConfig: &tls.Config{InsecureSkipVerify: true, ServerName: host},
 		DisableKeepAlives: true, TLSHandshakeTimeout: 5 * time.Second, ResponseHeaderTimeout: 10 * time.Second}
@@ -735,7 +741,7 @@ func (m *Module) checkDomain(ctx context.Context, d domainRow) (domainRow, error
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		c.Routing = m.proveRouting(ctx, d.host, d.token)
+		c.Routing = m.proveRouting(ctx, d.host, d.token, d.tenant > tenant.Platform)
 	}()
 	wg.Add(1)
 	go func() {
@@ -774,11 +780,14 @@ func (m *Module) checkDomain(ctx context.Context, d domainRow) (domainRow, error
 		cert = &st
 	}
 	c.Advice = domainAdvice(d.host, c, t, m.servesTLS(), d.tls, cert)
+	if state != "verified" && c.Routing.OK && c.PointsAtCore && !c.TXT.OK {
+		c.Advice = []string{fmt.Sprintf("Requests reach this WeManageIt. To show that the name is yours, create a TXT record _wemanageit-status.%s holding the token.", d.host)}
+	}
 	c.normalize()
 	raw, _ := json.Marshal(c)
 	err := m.DB.QueryRow(ctx, `UPDATE uptime_domains SET "check"=$2,checked_at=now(),
  verified_at=CASE WHEN $3='verified' AND state<>'verified' THEN now() ELSE verified_at END,state=$3 WHERE id=$1 RETURNING `+domainColumns,
-		d.id, raw, state).Scan(&d.id, &d.pageID, &d.host, &d.token, &d.auto, &d.state, &d.tls, &d.checkedAt, &raw, &d.verifiedAt)
+		d.id, raw, state).Scan(&d.id, &d.pageID, &d.host, &d.token, &d.auto, &d.state, &d.tls, &d.checkedAt, &raw, &d.verifiedAt, &d.tenant)
 	if err != nil {
 		return d, err
 	}
@@ -791,9 +800,12 @@ func (m *Module) checkDomain(ctx context.Context, d domainRow) (domainRow, error
 // proves only that requests reach this Core, which a catch-all proxy or a
 // shared host does for any name. The name must also be the owner's: a TXT
 // record holding the token, or DNS pointing at the configured targets.
+//
+// A tenant's name needs the TXT record: a record someone else once pointed
+// here says nothing about which tenant the name belongs to.
 func domainState(c DomainCheck, d domainRow) string {
 	switch {
-	case c.Routing.OK && (c.TXT.OK || c.PointsAtCore):
+	case c.Routing.OK && (c.TXT.OK || c.PointsAtCore && d.tenant <= tenant.Platform):
 		return "verified"
 	case d.verifiedAt != nil || d.state != "pending":
 		return "failed"
@@ -881,6 +893,7 @@ func domainAdvice(host string, c DomainCheck, t targets, servesTLS bool, mode st
 // syncAutoDomains keeps a <slug>.<base domain> row for every published
 // page. It reports whether anything changed.
 func (m *Module) syncAutoDomains(ctx context.Context) (bool, error) {
+	ctx = tenant.AsPlatform(ctx)
 	var base, mode string
 	if err := m.DB.QueryRow(ctx, `SELECT base_domain,base_tls FROM uptime_settings WHERE id=1`).Scan(&base, &mode); err != nil {
 		return false, err
@@ -915,7 +928,7 @@ func (m *Module) syncAutoDomains(ctx context.Context) (bool, error) {
 	}
 	rows.Close()
 	for _, a := range add {
-		tag, err := m.DB.Exec(ctx, `INSERT INTO uptime_domains(id,page_id,hostname,token,auto,tls) VALUES($1,$2,$3,$4,true,$5) ON CONFLICT(hostname) DO NOTHING`,
+		tag, err := m.DB.Exec(ctx, `INSERT INTO uptime_domains(id,page_id,hostname,token,auto,tls,tenant_id) SELECT $1::uuid,p.id,$3,$4,true,$5,p.tenant_id FROM uptime_pages p WHERE p.id=$2::uuid ON CONFLICT(hostname) DO NOTHING`,
 			platform.ID(), a.id, a.host, domainToken(), mode)
 		if err != nil {
 			return changed, err

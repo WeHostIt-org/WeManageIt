@@ -777,6 +777,10 @@ func (m *Manifest) coreRuns() map[string]string {
 		add(x.Apply, "siteRoute")
 		add(x.Remove, "siteRoute")
 	}
+	if x := c.SignOn; x != nil {
+		add(x.Apply, "signOn")
+		add(x.Remove, "signOn")
+	}
 	if x := c.Network; x != nil {
 		add(x.Leases, "network")
 		add(x.Records, "network")

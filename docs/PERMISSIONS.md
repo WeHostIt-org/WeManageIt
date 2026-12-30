@@ -204,6 +204,17 @@ A service account is an automation identity, listed under **Identity & Access �
 
 Keys are made by administrators (identity administrators too) for 1–365 days, never past the account's expiry and never above its role, and are shown once. A key carries the assurance of the session that made it. **Rotate** issues a replacement with the same name and role and shortens the old key to an **overlap** of 0–168 hours, so deployments can switch over before it stops. Every create, rotate, revoke, suspension and change is audited.
 
+### Keys that manage access
+
+A super administrator can turn on **Its keys may manage groups and roles** for a service account, so that [Terraform and Ansible](MANAGE-FROM-CODE.md#groups-and-roles) can keep groups, permissions and role templates in code. It is off by default. The account's own keys can then read and change groups and their manual members, permissions, and role templates and their assignments, and look an account's ID up by its name. Nothing else about accounts opens to them.
+
+- A key gives away only what its service account **holds itself**: rights, permissions, and a group role up to the account's own. Adding someone to a group counts, so the account must hold everything the group gives. An administrator service account is no exception: give it the rights and permissions it may hand out.
+- It never reaches administrators, groups that grant administrator, the service account's own access, or templates with identity administration or the authentication policy.
+- The key needs the account's own role. Keys made for a lower role, keys traded for CI tokens, trusted JWTs, people's own keys and a super administrator's service account do not have it.
+- While it is on, only super administrators change the account or make and rotate its keys. Every change is audited under the service account's name.
+
+Treat such a key like a password to access itself: give the account the least it needs, use it for that code only, and turn the switch off when it is no longer used.
+
 ## Trusted token issuers
 
 External systems can call the API with JWTs they sign themselves (`Authorization: Bearer <jwt>`), acting as a service account. Nothing is trusted by default; each issuer under **Service Accounts → Trusted Token Issuers** names:
@@ -270,6 +281,7 @@ steps:
 | --- | --- |
 | `GET`/`PUT /api/iam/settings` | Mode, transparent mode, separation of duties |
 | `GET /api/iam/catalog` | Kinds, levels, specific permissions and rights |
+| `GET /api/iam/principals?name=…&kind=…` | An account (`user`, the default) or `group` by its exact name |
 | `GET`/`POST /api/iam/groups`, `PUT`/`DELETE …/{id}` | Groups |
 | `GET …/{id}/members`, `PUT`/`DELETE …/{id}/members/{user}` | Manual members |
 | `GET`/`POST /api/iam/permissions`, `DELETE …/{id}` | Permissions |
@@ -281,7 +293,7 @@ steps:
 | `GET`/`POST /api/iam/jwt-issuers`, `PUT`/`DELETE …/{id}`, `POST …/{id}/test`, `GET`/`POST …/{id}/revocations` | Trusted token issuers |
 | `POST /api/auth/federation/token` | Exchange a CI token for a key (public) |
 
-These need a browser session (not an API key or token) and, for changes, a sign-in within five minutes; the exchange is public and authenticates with the token itself.
+These need a browser session (not an API key or token) and, for changes, a sign-in within five minutes, except for [keys that manage access](#keys-that-manage-access); the exchange is public and authenticates with the token itself.
 
 ## Limits
 

@@ -1,5 +1,5 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { Plus, Save, Trash2, UserPlus } from "lucide-react";
+import { Suspense, lazy, useEffect, useState, type FormEvent } from "react";
+import { Plus, Save, Sparkles, Trash2, UserPlus } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { WorkspaceTitle } from "./WorkspaceHome";
@@ -17,6 +17,9 @@ import {
   roleLabel,
 } from "./shared";
 import { HelpTip } from "../../components/HelpTip";
+import { LoadingPlaceholder } from "../../components/Skeleton";
+
+const WorkspaceAI = lazy(() => import("../aisessions/WorkspaceAI"));
 
 // Settings holds a workspace's settings, members and invitations, and
 // lets administrators create and delete workspaces.
@@ -43,6 +46,7 @@ export default function Settings({
     [removing, setRemoving] = useState(false),
     [notice, setNotice] = useState(""),
     [error, setError] = useState("");
+  const [ai, setAi] = useState(false);
   const base = `/workspaces/${workspace.id}`;
   async function load() {
     try {
@@ -87,6 +91,12 @@ export default function Settings({
       "Workspace saved.",
     );
   }
+  if (ai)
+    return (
+      <Suspense fallback={<LoadingPlaceholder label="Loading settings…" />}>
+        <WorkspaceAI workspace={workspace} onBack={() => setAi(false)} />
+      </Suspense>
+    );
   return (
     <>
       <WorkspaceTitle
@@ -161,6 +171,18 @@ export default function Settings({
             </div>
           )}
         </form>
+        {["developer", "admin", "owner"].includes(workspace.role) && (
+          <section className="panel" aria-label="AI in This Workspace">
+            <h3>AI in This Workspace</h3>
+            <p className="muted">
+              Whether AI Sessions are shown, and the models, tools and skills
+              they use.
+            </p>
+            <button type="button" onClick={() => setAi(true)}>
+              <Sparkles size={16} aria-hidden="true" /> Open AI Settings
+            </button>
+          </section>
+        )}
         <section className="panel" aria-label="Members">
           <h3>Members</h3>
           <HelpTip doc="workspaces" className="muted small">

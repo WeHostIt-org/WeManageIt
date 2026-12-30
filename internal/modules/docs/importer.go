@@ -442,7 +442,7 @@ func (m *Module) newImport(ctx context.Context, r *http.Request, wd *world, sour
 	if err != nil {
 		return ImportJob{}, err
 	}
-	platform.Audit(m.DB, r, "docs.import.create", id, "success")
+	m.audit(r, "docs.import.create", id)
 	m.wakeUp()
 	return m.importJob(ctx, wd, id, false)
 }
@@ -624,7 +624,7 @@ func (m *Module) moveImport(w http.ResponseWriter, r *http.Request, from []strin
 		fail(w, err, "Import")
 		return
 	}
-	platform.Audit(m.DB, r, action, id, "success")
+	m.audit(r, action, id)
 	m.wakeUp()
 	j, err := m.importJob(ctx, wd, id, false)
 	if err != nil {
@@ -829,7 +829,7 @@ func (m *Module) importer(ctx context.Context, q querier, j *importRow) (*world,
 		return nil, plain("%s, who started the import, is no longer an active user", j.createdByName)
 	}
 	v.Admin = role == "admin"
-	rows, err := q.Query(ctx, `SELECT group_id::text FROM iam_group_members WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(ctx), j.createdBy)
+	rows, err := q.Query(ctx, `SELECT group_id::text FROM `+groupMembers+` WHERE tenant_id=$1 AND user_id::text=$2`, tenantOf(ctx), j.createdBy)
 	if err == nil {
 		for rows.Next() {
 			var g string
@@ -1948,7 +1948,7 @@ func (r *importRun) storeAsset(ctx context.Context, seq int, page, p, hash strin
 	a, display, data, err := r.m.checkFile(ctx, r.st, cleanName(path.Base(p)), data)
 	if err == nil {
 		err = pgx.BeginFunc(ctx, r.tx, func(sp pgx.Tx) error {
-			return storeFile(ctx, sp, r.st, r.j.space, page, &a, data, display, r.j.createdBy, r.j.createdByName)
+			return r.m.storeFile(ctx, sp, r.st, r.j.space, page, &a, data, display, r.j.createdBy, r.j.createdByName)
 		})
 	}
 	var refused fileRefusal

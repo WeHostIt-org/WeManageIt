@@ -34,6 +34,7 @@ CREATE TABLE IF NOT EXISTS plugin_environments(plugin text NOT NULL REFERENCES p
 func (m *Module) registerExtensions(mux *http.ServeMux) {
 	m.registerConnections(mux)
 	m.registerWorkspaces(mux)
+	m.registerTenants(mux)
 	m.registerAreas(mux)
 	m.registerCoreCalls(mux)
 	m.registerContributions(mux)
@@ -169,7 +170,7 @@ func (m *Module) scheduleRuns(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT connection,handler,NULLIF(last_at,'-infinity'),ok,error FROM plugin_schedule_runs WHERE plugin=$1 ORDER BY 1,2`, r.PathValue("id"))
+	rows, err := m.DB.Query(r.Context(), `SELECT connection,handler,NULLIF(last_at,'-infinity'),ok,error FROM plugin_schedule_runs WHERE plugin=$1 AND connection NOT IN(SELECT id::text FROM plugin_tenant_connections WHERE plugin=$1) ORDER BY 1,2`, r.PathValue("id"))
 	if err != nil {
 		platform.Error(w, 500, "Could not load schedule runs")
 		return
@@ -237,6 +238,7 @@ func (m *Module) backgroundTick(ctx context.Context, started map[string]bool, ru
 		if p.Manifest.API < 3 || (p.Manifest.Startup == "" && len(p.Manifest.Schedules) == 0 && len(polls) == 0) {
 			continue
 		}
+		m.tenantBackground(ctx, running, p)
 		conns, err := m.ConnectionIDs(ctx, p)
 		if err != nil {
 			continue
@@ -262,6 +264,11 @@ func (m *Module) backgroundTick(ctx context.Context, started map[string]bool, ru
 // background runs one handler for a connection unless it is running
 // already; a schedule first claims its interval.
 func (m *Module) background(ctx context.Context, running *sync.Map, p *Installed, conn, handler string, s *pluginkit.Schedule) {
+	m.backgroundRun(ctx, running, p, invocation{Connection: conn, Background: "schedule"}, handler, s)
+}
+
+func (m *Module) backgroundRun(ctx context.Context, running *sync.Map, p *Installed, inv invocation, handler string, s *pluginkit.Schedule) {
+	conn := inv.Connection
 	key := p.ID + "/" + conn + "/" + handler
 	if _, busy := running.LoadOrStore(key, true); busy {
 		return
@@ -278,7 +285,8 @@ func (m *Module) background(ctx context.Context, running *sync.Map, p *Installed
 	go func() {
 		defer running.Delete(key)
 		var logs strings.Builder
-		res, err := m.Run(withInvocation(ctx, invocation{Connection: conn, Log: &logs, Background: "schedule"}), p.ID, handler, nil)
+		inv.Log = &logs
+		res, err := m.Run(withInvocation(ctx, inv), p.ID, handler, nil)
 		msg := ""
 		switch {
 		case err != nil:

@@ -59,6 +59,7 @@ const actions: Record<string, string> = {
   "gitops.apply": "Apply reviewed resource sync plan",
   "procedure.run": "Run Procedure",
   "flow.run": "Run Flow",
+  "action.run": "Run Action",
   "build.run": "Build image",
   "checkout.pull": "Pull checkout",
 };
@@ -69,6 +70,7 @@ function Editor({
   syncs,
   procedures,
   flows,
+  scripts,
   builds,
   checkouts,
   saved,
@@ -80,6 +82,7 @@ function Editor({
   syncs: Target[];
   procedures: Target[];
   flows: Target[];
+  scripts: Target[];
   builds: Target[];
   checkouts: Target[];
   saved: () => Promise<void>;
@@ -108,13 +111,16 @@ function Editor({
           ? procedures
           : action === "flow.run"
             ? flows
-            : action === "build.run"
-              ? builds.filter(
-                  (b) => b.source === "git" && b.repositoryId === repositoryId,
-                )
-              : action === "checkout.pull"
-                ? checkouts.filter((c) => c.repositoryId === repositoryId)
-                : syncs.filter((s) => s.repositoryId === repositoryId);
+            : action === "action.run"
+              ? scripts
+              : action === "build.run"
+                ? builds.filter(
+                    (b) =>
+                      b.source === "git" && b.repositoryId === repositoryId,
+                  )
+                : action === "checkout.pull"
+                  ? checkouts.filter((c) => c.repositoryId === repositoryId)
+                  : syncs.filter((s) => s.repositoryId === repositoryId);
   const target = targets.find((t) => t.id === targetId);
   const needsTarget = !action.startsWith("git.");
   async function save(e: FormEvent) {
@@ -242,6 +248,12 @@ function Editor({
             Runs the saved Flow with its default inputs.
           </HelpTip>
         )}
+        {action === "action.run" && (
+          <HelpTip doc="webhooks">
+            Runs the Action once for each push. Inputs named commit, branch and
+            repository get the push&apos;s; the others keep their defaults.
+          </HelpTip>
+        )}
         {action === "build.run" && (
           <p>
             A new push cancels an earlier build of this trigger that is still
@@ -315,6 +327,7 @@ export default function Webhooks() {
     [syncs, setSyncs] = useState<Target[]>([]),
     [procedures, setProcedures] = useState<Target[]>([]),
     [flows, setFlows] = useState<Target[]>([]),
+    [scripts, setScripts] = useState<Target[]>([]),
     [builds, setBuilds] = useState<Target[]>([]),
     [checkouts, setCheckouts] = useState<Target[]>([]);
   const [loading, setLoading] = useState(true),
@@ -332,7 +345,7 @@ export default function Webhooks() {
     [historyBusy, setHistoryBusy] = useState(false),
     [job, setJob] = useState("");
   async function load() {
-    const [t, r, s, g, p, b, f, c] = await Promise.all([
+    const [t, r, s, g, p, b, f, c, a] = await Promise.all([
       api<Trigger[]>("/webhooks"),
       api<Repo[]>("/git/repositories"),
       api<Target[]>("/stacks"),
@@ -341,6 +354,7 @@ export default function Webhooks() {
       api<Target[]>("/builds"),
       api<Target[]>("/flows"),
       api<Target[]>("/checkouts"),
+      api<Target[]>("/actions"),
     ]);
     setTriggers(t);
     setRepos(r);
@@ -349,6 +363,7 @@ export default function Webhooks() {
     setProcedures(p);
     setBuilds(b);
     setFlows(f);
+    setScripts(a);
     setCheckouts(c);
   }
   useEffect(() => {
@@ -442,6 +457,7 @@ export default function Webhooks() {
               ...syncs,
               ...procedures,
               ...flows,
+              ...scripts,
               ...builds,
               ...checkouts,
             ].find((s) => s.id === t.targetId);
@@ -496,6 +512,7 @@ export default function Webhooks() {
           syncs={syncs}
           procedures={procedures}
           flows={flows}
+          scripts={scripts}
           builds={builds}
           checkouts={checkouts}
           saved={load}

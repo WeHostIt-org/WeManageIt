@@ -45,7 +45,7 @@ Everything on a Case is an entry on its timeline, oldest first:
 | Task | A to-do with a done mark |
 | Link | An https address or an in-app page, such as a postmortem document or a recovery plan |
 | File | An uploaded file (below) |
-| Response | A ban requested through CrowdSec or Fail2ban, with its live state |
+| Response | A ban, an isolated Server, a rotated secret or a closed account that was asked for here, with its live state |
 | Activity | Status, severity, assignment, sharing, merge and Incident changes, by whom |
 
 Evidence is append-only: entries are not edited or removed, so the timeline stays a record of the investigation. A
@@ -129,13 +129,20 @@ listed, not included.
 
 ## Responses
 
-Ban actions on a Case are **off** by default. With **Offer Ban Actions** on in **Settings**, a Case you may change
-offers **Ban with CrowdSec** and **Ban with Fail2ban** for an address. They open the same dialogs as the CrowdSec and
-Fail2ban pages and go through the same path: the **Block and unblock addresses** right, protected addresses, confirmation,
-approvals and audit. Cases only record the request and show its state; nothing is banned from Cases themselves.
-A Fail2ban ban offers the jails the chosen Server actually runs, as the Fail2ban page last read them. When that Server
-runs no jails, or they could not be read, the dialog says so and you choose another Server or CrowdSec.
-Isolating a Server, rotating a secret or disabling a user are not offered: Firewall Management is read-only.
+Responses are **off** by default. With **Offer Responses on Cases** on in **Settings**, a Case you may change has a
+**Respond** panel. A Case only records what was asked for and shows its state on the timeline; each action keeps the
+rights, preview, confirmation, approvals and audit of the module that does it.
+
+| Action | What happens | Who |
+| --- | --- | --- |
+| **Ban Address** | Opens the dialogs of the CrowdSec and Fail2ban pages, with their protected addresses | The **Block and unblock addresses** right |
+| **Isolate Server** | Cuts one of the Case's Servers off from everything but WeManageIt and management access, with a preview, confirmation and rollback; the same button ends it. See [Isolating a Server](FIREWALL.md#isolating-a-server) | The **Firewall Rule Changes** right, on Servers you may run things on |
+| **Rotate Secret** | Starts the rotation set up for a secret under **Secrets** | Administrators |
+| **Close Account** | **Suspend** signs the account out and refuses sign-in until it is made active again; **Disable** also deletes its API keys for good. It needs a reason, the name typed back and a recent sign-in, and **another administrator must approve it** before anything happens | Administrators; for an administrator's account, super administrators |
+
+You cannot close your own account. A Fail2ban ban offers the jails the chosen Server actually runs, as the Fail2ban page
+last read them. When that Server runs no jails, or they could not be read, the dialog says so and you choose another
+Server or CrowdSec.
 
 ## Work issues
 

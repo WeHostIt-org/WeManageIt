@@ -1,0 +1,15 @@
+kind: resource_type
+name: elasticsearch
+title: Elasticsearch
+description: An Elasticsearch or OpenSearch cluster's address, with a user or an API key.
+version: "1.0"
+schema:
+  type: object
+  required: [url]
+  x-wmi-order: [url, username, password, apiKey, verifyTls]
+  properties:
+    url: { type: string, title: Address, description: "Such as https://search.example.com:9200" }
+    username: { type: string, title: Username }
+    password: { type: string, format: password, title: Password }
+    apiKey: { type: string, format: password, title: API Key, description: "Instead of a user" }
+    verifyTls: { type: boolean, title: Verify the Certificate, default: true }

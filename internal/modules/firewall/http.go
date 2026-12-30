@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/fwrules"
 	"wemanageit/internal/platform"
 )
 
@@ -91,6 +92,7 @@ type Overview struct {
 	TopPorts    []Talker       `json:"topPorts"`
 	Hourly      []HourPoint    `json:"hourly"`
 	Recent      []Event        `json:"recent"`
+	Posture     Posture        `json:"posture"`
 	Live        LiveInfo       `json:"live"`
 	GeoIP       bool           `json:"geoip"`
 	GeneratedAt time.Time      `json:"generatedAt"`
@@ -251,7 +253,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		envs = []string{}
 	}
 	all := u.Role == "admin" || m.CanRead == nil
-	scope := `(environment_id::text = ANY($2) OR ($3 AND environment_id IS NULL))`
+	scope := `(environment_id = ANY($2::uuid[]) OR ($3 AND environment_id IS NULL))`
 	since := now.Add(-24 * time.Hour)
 	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(weight),0),COALESCE(sum(weight) FILTER (WHERE action IN ('block','ban')),0) FROM sec_events WHERE at>=$1 AND `+scope, since, envs, all).Scan(&o.Events24h, &o.Blocked24h)
 	geo := m.geoLookup()
@@ -287,6 +289,10 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 	o.Hourly = m.hourly(ctx, envs, all)
+	if o.Posture, err = m.posture(ctx, envs); err != nil {
+		platform.Error(w, 500, "Could not read the firewall")
+		return
+	}
 	o.Recent, _ = m.queryEvents(ctx, eventFilter{Envs: envs, All: all, Limit: 20})
 	blocks, _ := m.collectBlocks(ctx)
 	seen := map[string]bool{}
@@ -301,7 +307,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 
 // engineOrder is the order engines are listed in.
 var engineOrder = []string{agentprotocol.EngineNftables, agentprotocol.EngineUFW, agentprotocol.EngineIptables, agentprotocol.EngineIp6tables,
-	agentprotocol.EngineFirewalld, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec, agentprotocol.EngineProxmox}
+	agentprotocol.EngineFirewalld, fwrules.CSF, fwrules.APF, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec, agentprotocol.EngineProxmox}
 
 // hourly is blocked and allowed events per hour over 24 hours.
 func (m *Module) hourly(ctx context.Context, envs []string, all bool) []HourPoint {
@@ -309,7 +315,7 @@ func (m *Module) hourly(ctx context.Context, envs []string, all bool) []HourPoin
 	start := end.Add(-23 * time.Hour)
 	by := map[time.Time]HourPoint{}
 	rows, err := m.DB.Query(ctx, `SELECT date_trunc('hour',at),COALESCE(sum(weight) FILTER (WHERE action IN ('block','ban')),0),COALESCE(sum(weight) FILTER (WHERE action='allow'),0)
- FROM sec_events WHERE at>=$1 AND (environment_id::text = ANY($2) OR ($3 AND environment_id IS NULL)) GROUP BY 1`, start, envs, all)
+ FROM sec_events WHERE at>=$1 AND (environment_id = ANY($2::uuid[]) OR ($3 AND environment_id IS NULL)) GROUP BY 1`, start, envs, all)
 	if err == nil {
 		for rows.Next() {
 			var p HourPoint
@@ -513,7 +519,11 @@ func (m *Module) host(w http.ResponseWriter, r *http.Request) {
 			go func() {
 				c, cancel := context.WithTimeout(context.WithoutCancel(ctx), readTimeout)
 				defer cancel()
-				m.readIfStale(c, t, liveMax(r))
+				max := liveMax(r)
+				if m.follow(c, t) {
+					max = LiveMax + 2*time.Second // its agent sends it
+				}
+				m.readIfStale(c, t, max)
 				close(done)
 			}()
 			select {
@@ -558,48 +568,6 @@ func (m *Module) refresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, v)
-}
-
-// Engine describes a firewall engine: its support tier, what this version
-// can do with it, and how fresh its data is.
-type Engine struct {
-	ID           string   `json:"id"`
-	Label        string   `json:"label"`
-	Tier         int      `json:"tier"`
-	Available    bool     `json:"available"`
-	Capabilities []string `json:"capabilities"`
-	Freshness    string   `json:"freshness"`
-}
-
-// Engines is the engine catalog (docs/FIREWALL-ENGINES.md).
-var Engines = []Engine{
-	{agentprotocol.EngineNftables, "nftables", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "live"},
-	{agentprotocol.EngineUFW, "UFW", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "live"},
-	{agentprotocol.EngineIptables, "iptables", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "live"},
-	{agentprotocol.EngineIp6tables, "ip6tables", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState}, "live"},
-	{agentprotocol.EngineFirewalld, "firewalld", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState}, "live"},
-	{agentprotocol.EngineDocker, "Docker chains", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState}, "live"},
-	{agentprotocol.EngineFail2ban, "Fail2ban", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadBans}, "every 5 minutes (Fail2ban module)"},
-	{agentprotocol.EngineCrowdSec, "CrowdSec", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadBans}, "as the CrowdSec integration reports"},
-	{agentprotocol.EngineProxmox, "Proxmox VE firewall", 1, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "live"},
-	{"csf", "CSF/LFD", 1, false, []string{}, ""},
-	{"apf", "APF/BFD", 1, false, []string{}, ""},
-	{"sshguard", "sshguard", 1, false, []string{}, ""},
-	{"opnsense", "OPNsense", 2, false, []string{}, ""},
-	{"pfsense", "pfSense", 2, false, []string{}, ""},
-	{"routeros", "MikroTik RouterOS", 2, false, []string{}, ""},
-	{"openwrt", "OpenWrt", 2, false, []string{}, ""},
-	{"pf", "pf", 2, false, []string{}, ""},
-	{"windows", "Windows Defender Firewall", 2, false, []string{}, ""},
-	{"cloud", "Cloud firewalls", 2, false, []string{}, ""},
-	{"traefik", "Traefik access logs", 2, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadLogs}, "live"},
-	{"pangolin", "Pangolin (its Traefik)", 2, true, []string{agentprotocol.CapDetect, agentprotocol.CapReadLogs}, "live"},
-	{"cloudflare", "Cloudflare", 2, true, []string{agentprotocol.CapReadState, agentprotocol.CapReadLogs}, "every 5 minutes by default (Cloudflare's API limits)"},
-	{"syslog", "Syslog, CEF and JSON log input", 3, false, []string{}, ""},
-}
-
-func (m *Module) engines(w http.ResponseWriter, r *http.Request) {
-	platform.JSON(w, 200, Engines)
 }
 
 // SettingsView is the settings with the GeoIP databases' state.

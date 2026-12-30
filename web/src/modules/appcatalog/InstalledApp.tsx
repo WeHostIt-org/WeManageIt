@@ -17,6 +17,7 @@ import type { Review } from "../../lib/review";
 import { allAccepted, RiskList, VariableFields } from "./fields";
 import { openApp } from "./Installed";
 import {
+  askedFor,
   busy as working,
   openable,
   status,
@@ -46,6 +47,7 @@ export default function InstalledApp({
   const app = read.data;
   const [dialog, setDialog] = useState<"" | "update" | "uninstall">(""),
     [secrets, setSecrets] = useState<Record<string, string> | null>(null),
+    [clientSecret, setClientSecret] = useState(""),
     [error, setError] = useState("");
   const head = useRef<HTMLDivElement>(null);
   usePoll(() => void read.retry(), app && working(app) ? 3000 : null);
@@ -62,12 +64,12 @@ export default function InstalledApp({
   async function reveal() {
     setError("");
     try {
-      const r = await api<{ values: Record<string, string> }>(
-        path + "/reveal",
-        "POST",
-        {},
-      );
+      const r = await api<{
+        values: Record<string, string>;
+        clientSecret: string;
+      }>(path + "/reveal", "POST", {});
       setSecrets(r.values);
+      setClientSecret(r.clientSecret);
     } catch (e) {
       setError(message(e));
     }
@@ -130,7 +132,7 @@ export default function InstalledApp({
                 reason: wait || undefined,
                 onSelect: () => void repair(),
               },
-              ...(app.secrets.length > 0
+              ...(app.secrets.length > 0 || app.signOn
                 ? [{ label: "Show Secrets", onSelect: () => void reveal() }]
                 : []),
               {
@@ -269,6 +271,30 @@ export default function InstalledApp({
                         </td>
                       </tr>
                     ))}
+                    {app.signOn &&
+                      [
+                        ["Sign-On Issuer", app.signOn.issuer],
+                        ["Sign-On Configuration", app.signOn.discovery],
+                        ["Sign-On Client ID", app.signOn.clientId],
+                        [
+                          "Sign-On Client Secret",
+                          secrets ? clientSecret || "Not set" : "Hidden",
+                        ],
+                      ].map(([label, value]) => (
+                        <tr key={label}>
+                          <th scope="row">{label}</th>
+                          <td className="mono">{value}</td>
+                        </tr>
+                      ))}
+                    {app.options.database.install && (
+                      <tr>
+                        <th scope="row">Shared Database</th>
+                        <td className="mono">
+                          {app.options.database.name} on{" "}
+                          {app.options.database.host}
+                        </td>
+                      </tr>
+                    )}
                     <tr>
                       <th scope="row">Images</th>
                       <td className="mono">
@@ -435,7 +461,11 @@ function UpdateDialog({
         ))}
         {target ? (
           <VariableFields
-            list={target.manifest.variables}
+            list={askedFor(
+              target.manifest,
+              app.signOn ? app.options.sso.provider : "",
+              app.options.database.install,
+            )}
             values={shown}
             keep
             onChange={setValues}

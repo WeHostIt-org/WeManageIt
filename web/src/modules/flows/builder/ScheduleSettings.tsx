@@ -1,5 +1,6 @@
 import { SuggestInput } from "../../../components/Combobox";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useContext, useEffect, useState } from "react";
+import { InTenant } from "../../../lib/in-tenant";
 import { api, message } from "../../../lib/api";
 import { useLive } from "../../../lib/live";
 import { StateIcon } from "../../../components/ui";
@@ -102,6 +103,7 @@ export function ScheduleSettings({
   readOnly?: boolean;
   setParam: (name: string, value: unknown) => void;
 }) {
+  const inTenant = useContext(InTenant);
   const id = (p: string) => "nd-p-" + node.id + "-" + p;
   const repeat = String(params.repeat ?? "interval");
   const interval = String(params.interval ?? "days");
@@ -151,7 +153,8 @@ export function ScheduleSettings({
   }, [cron, error, timezone, params.endAt]);
 
   const load = useCallback(async () => {
-    if (!flowId) return;
+    // A tenant has no Schedules page to read the state from.
+    if (!flowId || inTenant) return;
     const list = await api<Managed[]>(
       "/schedules?target=" + encodeURIComponent("flow:" + flowId),
     ).catch(() => [] as Managed[]);
@@ -167,7 +170,7 @@ export function ScheduleSettings({
         : null,
     );
     setLoaded(true);
-  }, [flowId, node.id]);
+  }, [flowId, node.id, inTenant]);
   useEffect(() => {
     void load();
   }, [load]);

@@ -2,6 +2,8 @@
 // use: members, invitations and activity. base is the API path of the
 // tenant ("/tenants/2" for staff, "/tenant" inside the tenant); actorRole
 // is "platform" for staff, else the person's role in the tenant.
+import { RoleOptions, useOwnRoles } from "./roles";
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import { Copy, Plus } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -23,6 +25,9 @@ import {
 
 const owns = (actorRole: string) =>
   actorRole === "owner" || actorRole === "platform";
+/** The built-in roles someone may give. */
+const givable = (actorRole: string) =>
+  tenantRoles.filter((r) => r !== "owner" || owns(actorRole));
 
 /** Members lists a tenant's people; managers change roles and remove. */
 export function MembersPanel({
@@ -41,6 +46,8 @@ export function MembersPanel({
   const [members, setMembers] = useState<TenantMember[] | null>(null),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  // The platform's staff give the built-in roles only.
+  const own = useOwnRoles(manage && base === "/tenant");
   const load = () =>
     api<TenantMember[]>(base + "/members")
       .then((m) => {
@@ -90,7 +97,7 @@ export function MembersPanel({
   return (
     <section className="panel tenancy-panel" aria-labelledby="members-title">
       <div className="tenancy-panel-head">
-        <h2 id="members-title">Members</h2>
+        <PanelTitle id="members-title">Members</PanelTitle>
         {manage && onAdd && (
           <button type="button" onClick={onAdd}>
             <Plus size={16} aria-hidden="true" /> Add Member
@@ -144,20 +151,18 @@ export function MembersPanel({
                           disabled={busy}
                           onChange={(e) => void change(m, e.target.value)}
                         >
-                          {tenantRoles
-                            .filter((r) => r !== "owner" || owns(actorRole))
-                            .map((r) => (
-                              <option key={r} value={r}>
-                                {roleLabel(r)}
-                              </option>
-                            ))}
+                          <RoleOptions
+                            builtIn={givable(actorRole)}
+                            own={own}
+                            now={{ role: m.role, name: m.roleName }}
+                          />
                         </select>
                       ) : removed ? (
                         <Status tone="neutral">
                           Removed {formatDateTime(m.removedAt!)}
                         </Status>
                       ) : (
-                        roleLabel(m.role)
+                        roleLabel(m.role, m.roleName)
                       )}
                     </td>
                     <td>
@@ -262,11 +267,19 @@ export function InvitationLink({ invitation }: { invitation: NewInvitation }) {
   const link = inviteLink(invitation.path);
   return (
     <div className="success tenancy-invite-link" role="status">
-      <p>
-        Invitation for {roleLabel(invitation.role)} created, until{" "}
-        {formatDateTime(invitation.expiresAt)}. This link is shown once and
-        works once: send it privately.
-      </p>
+      {invitation.email && !invitation.mailError ? (
+        <p>
+          Invitation sent to {invitation.email}, until{" "}
+          {formatDateTime(invitation.expiresAt)}. This is the same link; it is
+          shown once and works once.
+        </p>
+      ) : (
+        <p>
+          Invitation created, until {formatDateTime(invitation.expiresAt)}. This
+          link is shown once and works once: send it privately.
+        </p>
+      )}
+      {invitation.mailError && <p>{invitation.mailError}</p>}
       <div className="tenancy-copy">
         <input
           readOnly
@@ -330,7 +343,7 @@ export function InvitationsPanel({
   }, [base]);
   async function revoke(i: TenantInvitation) {
     const ok = await confirmAction({
-      title: `Revoke the ${roleLabel(i.role)} Invitation?`,
+      title: `Revoke the ${roleLabel(i.role, i.roleName)} Invitation?`,
       body: "Its link stops working at once.",
       confirmLabel: "Revoke Invitation",
       danger: true,
@@ -346,7 +359,7 @@ export function InvitationsPanel({
   return (
     <section className="panel tenancy-panel" aria-labelledby="invites-title">
       <div className="tenancy-panel-head">
-        <h2 id="invites-title">Invitations</h2>
+        <PanelTitle id="invites-title">Invitations</PanelTitle>
         {writable && (
           <button
             type="button"
@@ -391,7 +404,7 @@ export function InvitationsPanel({
             <tbody>
               {items.map((i) => (
                 <tr key={i.id}>
-                  <td>{roleLabel(i.role)}</td>
+                  <td>{roleLabel(i.role, i.roleName)}</td>
                   <td>
                     <Status tone={stateTone[i.state]}>
                       {stateLabel[i.state]}
@@ -399,7 +412,10 @@ export function InvitationsPanel({
                     </Status>
                   </td>
                   <td>{formatDateTime(i.expiresAt)}</td>
-                  <td>{i.note || "None"}</td>
+                  <td>
+                    {i.note || "None"}
+                    {i.email && <div className="muted">Sent to {i.email}</div>}
+                  </td>
                   <td>
                     <Ago at={i.createdAt} />
                     <div className="muted">by {i.createdBy}</div>
@@ -447,6 +463,7 @@ function InviteDialog({
   onDone: (i: NewInvitation) => void;
 }) {
   const errs = useFormErrors();
+  const own = useOwnRoles(base === "/tenant");
   const [busy, setBusy] = useState(false);
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -457,6 +474,7 @@ function InviteDialog({
         await api<NewInvitation>(base + "/invitations", "POST", {
           role: f.get("role"),
           note: f.get("note"),
+          email: String(f.get("email") ?? "").trim(),
           days: Number(f.get("days")),
         }),
       );
@@ -472,13 +490,7 @@ function InviteDialog({
         <ErrorBox error={errs.error} stay />
         <Field label="Role">
           <select name="role" defaultValue="viewer">
-            {tenantRoles
-              .filter((r) => r !== "owner" || owns(actorRole))
-              .map((r) => (
-                <option key={r} value={r}>
-                  {roleLabel(r)}
-                </option>
-              ))}
+            <RoleOptions builtIn={givable(actorRole)} own={own} />
           </select>
         </Field>
         <Field
@@ -487,6 +499,13 @@ function InviteDialog({
           {...errs.field("note")}
         >
           <input name="note" maxLength={200} />
+        </Field>
+        <Field
+          label="Send the link to (optional)"
+          hint="Without an address, you send the link yourself."
+          keepHint
+        >
+          <input name="email" type="email" maxLength={254} autoComplete="off" />
         </Field>
         <Field label="Valid for (days)" {...errs.field("days")}>
           <input
@@ -529,7 +548,7 @@ export function ActivityPanel({ base }: { base: string }) {
   }, [base]);
   return (
     <section className="panel tenancy-panel" aria-labelledby="activity-title">
-      <h2 id="activity-title">Activity</h2>
+      <PanelTitle id="activity-title">Activity</PanelTitle>
       <p className="help-text">
         Every change to this tenant, its members, invitations and policy, and
         every support access by the platform&apos;s staff.
@@ -591,7 +610,10 @@ function describe(d?: Record<string, unknown>) {
   if (!d) return "";
   const parts: string[] = [];
   if (typeof d.username === "string") parts.push(d.username);
-  if (typeof d.role === "string") parts.push(roleLabel(d.role));
+  if (typeof d.role === "string")
+    parts.push(
+      roleLabel(d.role.startsWith("custom-") ? "Your Own Role" : d.role),
+    );
   if (typeof d.reason === "string") parts.push("Reason: " + d.reason);
   if (typeof d.until === "string")
     parts.push("until " + formatDateTime(d.until));

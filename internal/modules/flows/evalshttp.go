@@ -62,9 +62,20 @@ type EvalCaseFromRun struct {
 	Name  string `json:"name"`
 }
 
-// EvalRunInput starts a run; Version 0 is the saved version.
+// EvalRunInput starts a run; Version 0 is the saved version. Graph, the
+// editor's unsaved graph, runs instead of a saved version. Configuration
+// stands in for an agent configuration the Flow uses.
 type EvalRunInput struct {
-	Version int `json:"version"`
+	Version       int                `json:"version"`
+	Graph         *Graph             `json:"graph,omitempty"`
+	Configuration *EvalConfiguration `json:"configuration,omitempty"`
+}
+
+// EvalConfiguration is an agent configuration as edited, to try before it
+// is saved.
+type EvalConfiguration struct {
+	ID     string      `json:"id"`
+	Config AgentConfig `json:"config"`
 }
 
 // evalsPath is what open Evaluation views of a Flow refetch.
@@ -520,13 +531,13 @@ func (m *Module) markStale(ctx context.Context) {
  WHERE state='running' AND heartbeat < now() - interval '5 minutes'`)
 }
 
-const evalRunColumns = `id::text,evaluation_id::text,flow_id::text,version,target,state,started_by,started_at,finished_at,total,done,passed,score,cost_micros,unpriced,error`
+const evalRunColumns = `id::text,evaluation_id::text,flow_id::text,version,unsaved,target,state,started_by,started_at,finished_at,total,done,passed,score,cost_micros,unpriced,error`
 
 func scanEvalRun(row pgx.Row) (EvalRun, error) {
 	var x EvalRun
 	var micros int64
 	var unpriced bool
-	err := row.Scan(&x.ID, &x.EvaluationID, &x.FlowID, &x.Version, &x.Target, &x.State, &x.StartedBy, &x.StartedAt, &x.FinishedAt,
+	err := row.Scan(&x.ID, &x.EvaluationID, &x.FlowID, &x.Version, &x.Unsaved, &x.Target, &x.State, &x.StartedBy, &x.StartedAt, &x.FinishedAt,
 		&x.Total, &x.Done, &x.Passed, &x.Score, &micros, &unpriced, &x.Error)
 	if err == nil && !unpriced {
 		usd := float64(micros) / 1e6
@@ -622,7 +633,18 @@ func (m *Module) startEvalRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	if in.Version != 0 && in.Version != f.Version {
+	if in.Graph != nil {
+		// Running a graph that is not saved is testing the Flow, which
+		// takes the right to edit it.
+		if _, ok = m.flowFor(w, r, 3); !ok {
+			return
+		}
+		if err := checkGraph(in.Graph); err != nil {
+			badDefinition(w, err)
+			return
+		}
+		f.Kind, f.Graph = KindGraph, in.Graph
+	} else if in.Version != 0 && in.Version != f.Version {
 		v, err := m.readVersion(ctx, f.ID, itoa(int64(in.Version)))
 		if err != nil {
 			platform.Error(w, 404, "Version not found")
@@ -633,6 +655,17 @@ func (m *Module) startEvalRun(w http.ResponseWriter, r *http.Request) {
 	if f.Kind != KindGraph || f.Graph == nil {
 		platform.Error(w, 400, "Evaluations need a Builder Flow")
 		return
+	}
+	if in.Configuration != nil {
+		if _, ok = m.flowFor(w, r, 3); !ok {
+			return
+		}
+		g, err := m.tryConfig(ctx, *f.Graph, in.Configuration)
+		if err != nil {
+			platform.Error(w, 400, err.Error())
+			return
+		}
+		f.Graph = &g
 	}
 	if p := checkEvalConfig(&e.EvalConfig, e.Target, f.Graph); len(p) > 0 {
 		platform.Error(w, 400, strings.Join(p, ". "))
@@ -655,8 +688,8 @@ func (m *Module) startEvalRun(w http.ResponseWriter, r *http.Request) {
 	}
 	u := platform.CurrentUser(r)
 	id := platform.ID()
-	if _, err = m.DB.Exec(ctx, `INSERT INTO flow_eval_runs(id,evaluation_id,flow_id,version,target,state,started_by,total) VALUES($1,$2,$3,$4,$5,'running',$6,$7)`,
-		id, e.ID, f.ID, f.Version, e.Target, u.Username, len(cases)); err != nil {
+	if _, err = m.DB.Exec(ctx, `INSERT INTO flow_eval_runs(id,evaluation_id,flow_id,version,target,state,started_by,total,unsaved) VALUES($1,$2,$3,$4,$5,'running',$6,$7,$8)`,
+		id, e.ID, f.ID, f.Version, e.Target, u.Username, len(cases), in.Graph != nil || in.Configuration != nil); err != nil {
 		platform.Error(w, 500, "Could not start the run")
 		return
 	}

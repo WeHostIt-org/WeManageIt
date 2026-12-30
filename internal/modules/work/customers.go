@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/mail"
 	"slices"
 	"strings"
 	"time"
@@ -103,6 +104,14 @@ func (m *Module) checkDeskExtras(ctx context.Context, v Viewer, u platform.User,
 		}
 	}
 	in.StatusNames = names
+	if in.MailFrom = strings.TrimSpace(in.MailFrom); in.MailFrom != was.MailFrom {
+		if u.Role != "admin" {
+			return in, refuse(403, "Only instance administrators set the address a desk's email comes from")
+		}
+		if a, err := mail.ParseAddress(in.MailFrom); in.MailFrom != "" && (err != nil || a.Name != "" || a.Address != in.MailFrom || len(in.MailFrom) > 254 || strings.ContainsAny(in.MailFrom, " \"\r\n")) {
+			return in, refuse(400, "mailFrom is one email address, such as support@example.com")
+		}
+	}
 	// Answers are asked of the model as the person who turned them on, with
 	// their AI rights at that time.
 	in.AnswersAs = was.AnswersAs

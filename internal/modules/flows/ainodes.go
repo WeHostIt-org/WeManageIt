@@ -44,6 +44,14 @@ func modelParams() []ParamSpec {
 		{Name: "maxTokens", Label: "Max reply tokens", Type: "number", Description: "Empty is 16,000."},
 		{Name: "temperature", Label: "Temperature", Type: "number",
 			Description: "For providers that take one; never sent to Claude models, which reject it."},
+		{Name: "webSearch", Label: "Web Search", Type: "boolean",
+			Description: "Lets the model search the web with its provider's own search: Anthropic, OpenAI, xAI and Gemini. The pages it cites are in sources, and the provider charges for each search."},
+		{Name: "webSearches", Label: "Searches per reply", Type: "number", ShowWhen: show("webSearch", true),
+			Description: "The most searches in one reply, for Anthropic and OpenAI. Empty is 5."},
+		{Name: "searchDomains", Label: "Search only these domains", Type: "fieldList", ShowWhen: show("webSearch", true),
+			Description: "Such as example.com. Gemini takes none."},
+		{Name: "blockDomains", Label: "Never search these domains", Type: "fieldList", ShowWhen: show("webSearch", true),
+			Description: "For Anthropic and xAI. Use this list or the other, not both."},
 	}
 }
 
@@ -58,6 +66,14 @@ func checkModelParams(n *Node, problem func(string, ...any)) {
 	if v, ok := n.Parameters["temperature"].(float64); ok && (v < 0 || v > 2) {
 		problem("temperature is 0 to 2")
 	}
+	if on, _ := n.Parameters["webSearch"].(bool); on {
+		if v, ok := n.Parameters["webSearches"].(float64); ok && (v < 1 || v > 50) {
+			problem("allow 1 to 50 web searches per reply")
+		}
+		if len(stringList(n.Parameters["searchDomains"])) > 0 && len(stringList(n.Parameters["blockDomains"])) > 0 {
+			problem("list the domains to search or the ones to leave out, not both")
+		}
+	}
 }
 
 // aiModel is the model a node run calls.
@@ -70,6 +86,8 @@ type aiModel struct {
 	// endpoint the address the Credential sends to, for the AI policy.
 	user     string
 	endpoint string
+	// base is the Credential's own base URL, for image models.
+	base string
 }
 
 // chatModel opens the node's model with its Credential: requests go
@@ -124,6 +142,9 @@ func (t *aiTally) usageJSON() map[string]any {
 	defer t.mu.Unlock()
 	out := map[string]any{"calls": t.calls, "inputTokens": t.usage.Input, "outputTokens": t.usage.Output,
 		"cacheReadTokens": t.usage.CacheRead, "cacheWriteTokens": t.usage.CacheWrite}
+	if t.usage.WebSearches > 0 {
+		out["webSearches"] = t.usage.WebSearches
+	}
 	if !t.unpriced {
 		out["costUsd"] = float64(t.micros) / 1e6
 	}
@@ -137,10 +158,36 @@ func (c *NodeCall) aiCall(ctx context.Context, am *aiModel, req llm.Request, tal
 	return res, err
 }
 
-// modelCall makes one model call for a workspace (and Flow, when there is
+// maxPauses is how often a turn the provider paused in the middle of its
+// own tool calls is carried on.
+const maxPauses = 8
+
+// modelCall is a model's whole turn: turns that the provider pauses while
+// it searches the web are carried on, each part a call of its own.
+func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
+	res, err := m.modelCallOnce(ctx, workspace, flowID, am, req, tally, logf)
+	base := req.Messages
+	for i := 0; err == nil && res.StopReason == llm.StopPause; i++ {
+		if i == maxPauses {
+			return res, fmt.Errorf("%s kept pausing its web searches; ask for less in one turn", am.name)
+		}
+		req.Messages = append(slices.Clone(base), res.Message)
+		var next llm.Response
+		if next, err = m.modelCallOnce(ctx, workspace, flowID, am, req, tally, logf); err != nil {
+			return next, err
+		}
+		next.Message.Content = append(slices.Clone(res.Message.Content), next.Message.Content...)
+		next.Sources = llm.MergeSources(res.Sources, next.Sources)
+		next.Usage.Add(res.Usage)
+		res = next
+	}
+	return res, err
+}
+
+// modelCallOnce makes one model call for a workspace (and Flow, when there is
 // one) within its AI usage limits, retrying rate limits and outages, and
 // counts what it used, in tally when given.
-func (m *Module) modelCall(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
+func (m *Module) modelCallOnce(ctx context.Context, workspace, flowID string, am *aiModel, req llm.Request, tally *aiTally, logf func(string, ...any)) (llm.Response, error) {
 	// Every provider's client leaves retries to this loop, so the policy
 	// is asked before each attempt.
 	const tries = 3
@@ -217,7 +264,23 @@ func modelRequest(p map[string]any) llm.Request {
 	if v, ok := num(p["temperature"]); ok && p["temperature"] != nil && p["temperature"] != "" {
 		req.Temperature = &v
 	}
+	if on, _ := p["webSearch"].(bool); on {
+		ws := &llm.WebSearch{MaxUses: 5, Allowed: stringList(p["searchDomains"]), Blocked: stringList(p["blockDomains"])}
+		if v, ok := num(p["webSearches"]); ok && v > 0 {
+			ws.MaxUses = min(int(v), 50)
+		}
+		req.WebSearch = ws
+	}
 	return req
+}
+
+// sourcesJSON are cited pages as items show them.
+func sourcesJSON(list []llm.Source) []any {
+	out := make([]any, len(list))
+	for i, s := range list {
+		out[i] = map[string]any{"title": s.Title, "url": s.URL}
+	}
+	return out
 }
 
 // event writes a structured event to the run's output, which chat and the
@@ -323,6 +386,9 @@ func (llmNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		text := res.Message.TextOf()
 		j := map[string]any{"text": text, "model": orName(res.Model, am.name), "stopReason": res.StopReason,
 			"usage": map[string]any{"inputTokens": res.Usage.Input, "outputTokens": res.Usage.Output}}
+		if req.WebSearch != nil {
+			j["sources"] = sourcesJSON(res.Sources)
+		}
 		if asJSON {
 			var v any
 			if e := json.Unmarshal([]byte(strings.TrimSpace(text)), &v); e != nil {
@@ -351,7 +417,7 @@ func (agentNode) Spec() NodeSpec {
 	return NodeSpec{Type: agentType, Version: 1, Title: "AI Agent", Group: "ai", Mode: "perItem", PerItem: true, Icon: "bot", Docs: "flow-nodes/ai-agent.md",
 		Description: "Runs a model with tools: the nodes and MCP servers connected to its Tools handle. It remembers conversations and streams its reply.",
 		Credentials: []CredentialSlot{modelCredential},
-		Parameters: append(modelParams(),
+		Parameters: ownParams(append(modelParams(),
 			ParamSpec{Name: "system", Label: "System prompt", Type: "markdown", Default: "You are a helpful assistant for WeManageIt operators. Use the tools when they help; say so when you cannot do something."},
 			ParamSpec{Name: "prompt", Label: "Prompt", Type: "markdown", Required: true, Default: "{{ $json.chatInput }}"},
 			ParamSpec{Name: "memory", Label: "Memory", Type: "options", Options: []string{"none", "conversation"}, Default: "none",
@@ -360,6 +426,8 @@ func (agentNode) Spec() NodeSpec {
 			ParamSpec{Name: "memoryTurns", Label: "Turns to remember", Type: "number", Default: 10, ShowWhen: show("memory", "conversation")},
 			ParamSpec{Name: "retainDays", Label: "Forget after idle days", Type: "number", ShowWhen: show("memory", "conversation"),
 				Description: "Empty keeps conversations while the Flow exists. Forgotten turns are archived, not deleted."},
+			ParamSpec{Name: "enabledTools", Label: "Tools for this run", Type: "string",
+				Description: "Which of the connected tools this run may use, by tool name; the name of an MCP Client's tool stands for all of its server's. Give a list with an expression such as {{ $json.tools }}, or names with commas. Empty is every tool, and an empty list none."},
 			ParamSpec{Name: "maxRounds", Label: "Tool rounds", Type: "number", Default: defaultRounds, Description: "Up to 50."},
 			ParamSpec{Name: "timeLimit", Label: "Time limit (seconds)", Type: "number", Default: defaultAgentTime, Description: "Up to 1800."},
 			ParamSpec{Name: "toolResultKb", Label: "Tool result limit (KiB)", Type: "number", Default: 64},
@@ -374,7 +442,7 @@ func (agentNode) Spec() NodeSpec {
 				Description: "The final reply's shape, as a JSON schema."},
 			ParamSpec{Name: "jsonMode", Label: "Ask for JSON with", Type: "options", Options: agentJSONModes, Default: "auto", ShowWhen: show("output", "json"),
 				Description: "Auto uses the provider's structured output where it has it, and a final_answer tool where it does not. Prompt only asks in the system prompt."},
-		)}
+		))}
 }
 
 // The agent's Tools handle is drawn on the canvas, not a main output.
@@ -435,6 +503,8 @@ type agentState struct {
 	// and JSONRetries how often it was asked again for not fitting.
 	JSONMode    string `json:"jsonMode,omitempty"`
 	JSONRetries int    `json:"jsonRetries,omitempty"`
+	// Sources are the web pages cited so far.
+	Sources []llm.Source `json:"sources,omitempty"`
 }
 
 // maxJSONRetries is how often an agent is asked again for a JSON reply
@@ -465,6 +535,10 @@ func (c *NodeCall) aiParams(i int) (map[string]any, error) {
 			params[k] = v
 		}
 	}
+	// An agent that another agent calls answers the task it was given.
+	if _, called := c.r.extra["$tool"]; called && params["prompt"] == "{{ $json.chatInput }}" {
+		params["prompt"] = "{{ $tool.input.task }}"
+	}
 	v, err := evalParams(params, c.scope(i))
 	if err != nil {
 		return nil, err
@@ -478,10 +552,15 @@ func (c *NodeCall) aiParams(i int) (map[string]any, error) {
 
 // agentKey keys an item's agent state.
 func (c *NodeCall) agentKey(i int) string {
+	key := fmt.Sprintf("%s[%d]", c.Path, i)
 	if c.perItem {
-		return fmt.Sprintf("%s[%d]", c.Path, c.Index)
+		key = fmt.Sprintf("%s[%d]", c.Path, c.Index)
 	}
-	return fmt.Sprintf("%s[%d]", c.Path, i)
+	if c.r.toolCall != "" {
+		// Each call another agent makes is a conversation of its own.
+		key += ":" + c.r.toolCall
+	}
+	return key
 }
 
 // agentItem runs the agent for one input item.
@@ -509,6 +588,9 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 	defer func() { c.auditAI(ctx, am, tally, err) }()
 	tools, err := c.agentTools(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if tools, err = enabledTools(tools, p["enabledTools"]); err != nil {
 		return nil, err
 	}
 	byName := map[string]agentTool{}
@@ -551,6 +633,10 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 	stream, _ := p["stream"].(bool)
 	if p["stream"] == nil {
 		stream = true
+	}
+	if c.r.toolCall != "" {
+		// Only the first agent talks to the person.
+		stream = false
 	}
 	tok := &tokens{c: c}
 	save := func() {
@@ -663,6 +749,7 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 		}
 		st.Rounds++
 		st.Model = orName(res.Model, am.name)
+		st.Sources = llm.MergeSources(st.Sources, res.Sources)
 		if res.StopReason == llm.StopRefusal {
 			return nil, errors.New("the model declined this request")
 		}
@@ -721,6 +808,9 @@ func (c *NodeCall) agentItem(ctx context.Context, i int) (result map[string]any,
 	if aj != nil {
 		result["json"] = final
 		result["output"] = compactJSON(final)
+	}
+	if req.WebSearch != nil {
+		result["sources"] = sourcesJSON(st.Sources)
 	}
 	if memory {
 		result["sessionId"] = session
@@ -850,6 +940,42 @@ func (c *NodeCall) agentTools(ctx context.Context) ([]agentTool, error) {
 			out = append(out, agentTool{Tool: llm.Tool{Name: name, Description: mt.Description, Schema: mt.InputSchema}, node: n, mcp: sess, remote: mt.Name, readOnly: mt.readOnly()})
 		}
 	}
+	return out, nil
+}
+
+// enabledTools are the tools a run may use: all, unless the node's Tools
+// for this run names them.
+func enabledTools(tools []agentTool, v any) ([]agentTool, error) {
+	if s, isText := v.(string); v == nil || isText && strings.TrimSpace(s) == "" {
+		return limitTools(tools)
+	}
+	switch v.(type) {
+	case string, []any:
+	default:
+		return nil, errors.New("Tools for this run is a list of tool names")
+	}
+	names := stringList(v)
+	var out []agentTool
+	found := map[string]bool{}
+	for _, t := range tools {
+		group := ""
+		if t.mcp != nil {
+			group = toolNameOf(t.node)
+		}
+		if slices.Contains(names, t.Name) || group != "" && slices.Contains(names, group) {
+			out = append(out, t)
+			found[t.Name], found[group] = true, true
+		}
+	}
+	for _, n := range names {
+		if !found[n] {
+			return nil, fmt.Errorf("Tools for this run names %s, which is not one of the agent's tools", n)
+		}
+	}
+	return limitTools(out)
+}
+
+func limitTools(out []agentTool) ([]agentTool, error) {
 	if len(out) > 128 {
 		return nil, fmt.Errorf("the agent has %d tools; give it at most 128 (an MCP Client node can list the ones it offers)", len(out))
 	}

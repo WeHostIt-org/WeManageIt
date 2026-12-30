@@ -1,0 +1,43 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+}
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 24px;
+}
+.texts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: 16px;
+}
+label {
+  display: grid;
+  gap: 6px;
+}
+textarea,
+pre {
+  font: 14px/1.5 ui-monospace, monospace;
+}
+textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px;
+}
+pre {
+  overflow-x: auto;
+}
+pre span {
+  display: block;
+  white-space: pre;
+}
+.added {
+  background: light-dark(#dcf5e3, #173822);
+}
+.removed {
+  background: light-dark(#fde2e2, #42191c);
+}

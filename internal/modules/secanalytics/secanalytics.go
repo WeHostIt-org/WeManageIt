@@ -26,6 +26,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/modules/alerts"
+	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/firewall"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -100,7 +101,7 @@ CREATE INDEX fim_changes_env ON fim_changes(environment_id, detected_at DESC);
 INSERT INTO module_migrations VALUES('secanalytics',2);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema, behaviourSchema, behaviourSchema2}
+var migrations = []string{schema, fimSchema, casesSchema, assessSchema, sa5Schema, behaviourSchema, behaviourSchema2, fimDiffSchema, caseAccountSchema}
 
 // ManageRight lets its holder change detection rules, suppressions and
 // false-positive marks (administrators always may).
@@ -119,6 +120,13 @@ type Module struct {
 	// alone the gateway does not tie to the Server. Nil refuses everyone
 	// but administrators.
 	CanWrite func(ctx context.Context, userID, envID string) bool
+	// Accounts closes accounts, OpenApproval asks for an approval and StepUp
+	// for a recent sign-in, for closing an account from a Case.
+	Accounts     Accounts
+	OpenApproval func(ctx context.Context, q approvals.Request) (approvals.Approval, error)
+	StepUp       func(w http.ResponseWriter, r *http.Request) bool
+	// HostGroups lists the groups of Servers something can be chosen for.
+	HostGroups func(ctx context.Context) ([]firewall.HostGroup, error)
 	// HasRight checks a feature right (ManageRight).
 	HasRight func(ctx context.Context, userID, right string) bool
 	// OnCase hears, after commit, that a Case opened, changed status or
@@ -427,6 +435,12 @@ func (m *Module) Run(ctx context.Context) {
 				slog.WarnContext(ctx, "Secret scanning: a scan failed", "error", err)
 			}
 			m.reportDue(ctx)
+			if err := m.settleAccounts(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "Cases: settling account requests failed", "error", err)
+			}
+			if err := m.syncFIMGroups(ctx); err != nil && ctx.Err() == nil {
+				slog.WarnContext(ctx, "File integrity: following groups failed", "error", err)
+			}
 		}
 		if now.Sub(deadlines) >= time.Minute {
 			deadlines = now

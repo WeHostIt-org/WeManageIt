@@ -56,7 +56,7 @@ func Parse(raw []byte) (rs Ruleset, present bool, err error) {
 				if c.Family != "inet" || c.Table != Table {
 					return rs, present, errors.New("a chain of another table")
 				}
-				want := map[string]string{"input": "input", "output": "output"}[c.Name]
+				want := map[string]string{"input": "input", "output": "output", "forward": "forward"}[c.Name]
 				if want == "" || c.Hook != want || c.Type != "filter" || strings.TrimSpace(string(c.Prio)) != strconv.Itoa(chainPriority) {
 					return rs, present, fmt.Errorf("unexpected chain %s", clipText(c.Name))
 				}
@@ -67,7 +67,9 @@ func Parse(raw []byte) (rs Ruleset, present bool, err error) {
 				switch {
 				case c.Name == "input" && (c.Policy == Accept || c.Policy == Drop):
 					rs.InputPolicy = c.Policy
-				case c.Name == "output" && c.Policy == Accept:
+				case c.Name == "forward" && c.Policy == Drop:
+					rs.ForwardPolicy = Drop
+				case c.Name != "input" && c.Policy == Accept:
 				default:
 					return rs, present, fmt.Errorf("unexpected policy %s", clipText(c.Policy))
 				}
@@ -79,7 +81,7 @@ func Parse(raw []byte) (rs Ruleset, present bool, err error) {
 				if err := json.Unmarshal(body, &r); err != nil {
 					return rs, present, errors.New("unreadable rule")
 				}
-				if r.Family != "inet" || r.Table != Table || (r.Chain != "input" && r.Chain != "output") {
+				if r.Family != "inet" || r.Table != Table || (r.Chain != "input" && r.Chain != "output" && r.Chain != "forward") {
 					return rs, present, errors.New("a rule of another table or chain")
 				}
 				if r.Comment == commentLoopback || r.Comment == commentEstablished {
@@ -92,10 +94,7 @@ func Parse(raw []byte) (rs Ruleset, present bool, err error) {
 					preamble[r.Chain+"|"+r.Comment]++
 					continue
 				}
-				dir := In
-				if r.Chain == "output" {
-					dir = Out
-				}
+				dir := map[string]string{"input": In, "output": Out, "forward": Container}[r.Chain]
 				rule, err := parseRule(dir, r.Comment, r.Expr)
 				if err != nil {
 					return rs, present, err
@@ -112,8 +111,14 @@ func Parse(raw []byte) (rs Ruleset, present bool, err error) {
 		}
 		return rs, false, nil
 	}
-	if len(chains) != 2 {
+	if chains["input"] == "" || chains["output"] == "" {
 		return rs, present, errors.New("a chain is missing")
+	}
+	if _, ok := chains["forward"]; ok {
+		if preamble["forward|"+commentLoopback] != 0 || preamble["forward|"+commentEstablished] != 1 ||
+			rs.ForwardPolicy != Drop && (len(stmts) == 0 || stmts[len(stmts)-1].chain != "forward") {
+			return rs, present, errors.New("a chain WeManageIt does not write that way")
+		}
 	}
 	for _, ch := range []string{"input", "output"} {
 		if preamble[ch+"|"+commentLoopback] != 1 || preamble[ch+"|"+commentEstablished] != 1 {
@@ -247,7 +252,7 @@ func parseRule(dir, comment string, expr []map[string]json.RawMessage) (Rule, er
 	if dir == Out {
 		addrKey, ifaceKey = "daddr", "oifname"
 	}
-	verdict := false
+	verdict, published := false, false
 	for i, e := range expr {
 		if verdict {
 			return r, fmt.Errorf("rule %s: statements after its verdict", clipText(id))
@@ -275,6 +280,18 @@ func parseRule(dir, comment string, expr []map[string]json.RawMessage) (Rule, er
 			if !ok {
 				return r, fmt.Errorf("rule %s: an unexpected statement", clipText(id))
 			}
+			if dir == Container {
+				if isPublished(m) && !published {
+					published = true
+					continue
+				}
+				if ports, ok, err := publishedPorts(m); err != nil {
+					return r, fmt.Errorf("rule %s: %s", clipText(id), err.Error())
+				} else if ok && len(r.Ports) == 0 {
+					r.Ports = ports
+					continue
+				}
+			}
 			if err := applyMatch(&r, m, addrKey, ifaceKey); err != nil {
 				return r, fmt.Errorf("rule %s: %s", clipText(id), err.Error())
 			}
@@ -283,7 +300,52 @@ func parseRule(dir, comment string, expr []map[string]json.RawMessage) (Rule, er
 	if !verdict {
 		return r, fmt.Errorf("rule %s: no verdict", clipText(id))
 	}
+	if dir == Container && !published {
+		return r, fmt.Errorf("rule %s: it is not limited to published ports", clipText(id))
+	}
 	return r, nil
+}
+
+// ctKey is the connection tracking key a match looks at, and its direction.
+func (m match) ctKey() (key, dir string) {
+	var x struct {
+		Ct struct{ Key, Dir string } `json:"ct"`
+	}
+	if json.Unmarshal(m.Left, &x) != nil {
+		return "", ""
+	}
+	return x.Ct.Key, x.Ct.Dir
+}
+
+func isPublished(m match) bool {
+	key, dir := m.ctKey()
+	var one string
+	var list []string
+	if json.Unmarshal(m.Right, &one) != nil && json.Unmarshal(m.Right, &list) == nil && len(list) == 1 {
+		one = list[0]
+	}
+	return key == "status" && dir == "" && one == "dnat"
+}
+
+// publishedPorts reads "ct original proto-dst"; ok is false for another
+// match.
+func publishedPorts(m match) ([]PortRange, bool, error) {
+	if key, dir := m.ctKey(); key != "proto-dst" || dir != "original" {
+		return nil, false, nil
+	}
+	items, err := setItems(m.Right)
+	if err != nil {
+		return nil, true, err
+	}
+	var out []PortRange
+	for _, it := range items {
+		p, err := portItem(it)
+		if err != nil {
+			return nil, true, err
+		}
+		out = append(out, p)
+	}
+	return out, true, nil
 }
 
 func applyMatch(r *Rule, m match, addrKey, ifaceKey string) error {
@@ -406,10 +468,16 @@ func JSON(rs Ruleset) []byte {
 	type obj = map[string]any
 	list := []obj{{"metainfo": obj{"version": "1.0.9", "json_schema_version": 1}}, {"table": obj{"family": "inet", "name": Table, "handle": 1}}}
 	handle := 2
-	for _, dir := range []string{In, Out} {
+	for _, dir := range chainDirs(rs) {
 		chain, policy, iface := "input", rs.InputPolicy, "iif"
-		if dir == Out {
+		switch dir {
+		case Out:
 			chain, policy, iface = "output", Accept, "oif"
+		case Container:
+			chain, policy = "forward", Accept
+			if rs.ForwardPolicy == Drop {
+				policy = Drop
+			}
 		}
 		list = append(list, obj{"chain": obj{"family": "inet", "table": Table, "name": chain, "handle": handle, "type": "filter", "hook": chain, "prio": chainPriority, "policy": policy}})
 		handle++
@@ -417,7 +485,9 @@ func JSON(rs Ruleset) []byte {
 			list = append(list, obj{"rule": obj{"family": "inet", "table": Table, "chain": chain, "handle": handle, "comment": comment, "expr": expr}})
 			handle++
 		}
-		rule(commentLoopback, []obj{{"match": obj{"op": "==", "left": obj{"meta": obj{"key": iface}}, "right": "lo"}}, {"accept": nil}})
+		if dir != Container {
+			rule(commentLoopback, []obj{{"match": obj{"op": "==", "left": obj{"meta": obj{"key": iface}}, "right": "lo"}}, {"accept": nil}})
+		}
 		rule(commentEstablished, []obj{{"match": obj{"op": "in", "left": obj{"ct": obj{"key": "state"}}, "right": []string{"established", "related"}}}, {"accept": nil}})
 		for _, r := range rs.Rules {
 			if r.Direction != dir {
@@ -451,6 +521,9 @@ func JSON(rs Ruleset) []byte {
 				if r.Interface != "" {
 					e = append(e, obj{"match": obj{"op": "==", "left": obj{"meta": obj{"key": ifaceKey}}, "right": r.Interface}})
 				}
+				if dir == Container {
+					e = append(e, obj{"match": obj{"op": "in", "left": obj{"ct": obj{"key": "status"}}, "right": "dnat"}})
+				}
 				if family != "" {
 					e = append(e, obj{"match": obj{"op": "==", "left": obj{"payload": obj{"protocol": family, "field": addrKey}}, "right": one(addrs)}})
 				}
@@ -463,7 +536,12 @@ func JSON(rs Ruleset) []byte {
 							ports = append(ports, obj{"range": []int{p.From, p.To}})
 						}
 					}
-					e = append(e, obj{"match": obj{"op": "==", "left": obj{"payload": obj{"protocol": r.Proto, "field": "dport"}}, "right": one(ports)}})
+					if dir == Container {
+						e = append(e, obj{"match": obj{"op": "==", "left": obj{"meta": obj{"key": "l4proto"}}, "right": l4Name(r.Proto)}},
+							obj{"match": obj{"op": "==", "left": obj{"ct": obj{"key": "proto-dst", "dir": "original"}}, "right": one(ports)}})
+					} else {
+						e = append(e, obj{"match": obj{"op": "==", "left": obj{"payload": obj{"protocol": r.Proto, "field": "dport"}}, "right": one(ports)}})
+					}
 				} else if r.Proto != "" {
 					e = append(e, obj{"match": obj{"op": "==", "left": obj{"meta": obj{"key": "l4proto"}}, "right": l4Name(r.Proto)}})
 				}

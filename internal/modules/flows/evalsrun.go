@@ -127,6 +127,10 @@ func (m *Module) runCase(ctx context.Context, u platform.User, runID string, f F
  FROM audit WHERE action='ai.call' AND resource=$1 AND details->>'run'=$2`, f.ID, job.ID).Scan(&micros, &unpriced)
 	res.micros, res.unpriced = micros, unpriced
 	for _, ch := range e.Checks {
+		if ch.Kind == "code" {
+			res.Checks = append(res.Checks, scoreCode(ctx, ch, c, res))
+			continue
+		}
 		if ch.Kind == "judge" {
 			r, tally := judge.score(ctx, ch, c, res.Output)
 			res.Checks = append(res.Checks, r)

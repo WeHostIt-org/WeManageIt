@@ -1,6 +1,7 @@
 // A tenant's own secrets (docs/TENANTS.md "Secrets"): names for every
 // member, values only through a reveal by an Owner or Admin with a recent
 // sign-in and a reason. The list never holds a value.
+import { PanelTitle } from "./title";
 import { useState } from "react";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -503,7 +504,7 @@ export function SecretsPanel({ manage }: { manage: boolean }) {
       aria-labelledby="tenant-secrets-title"
     >
       <div className="tenancy-panel-head">
-        <h2 id="tenant-secrets-title">Secrets</h2>
+        <PanelTitle id="tenant-secrets-title">Secrets</PanelTitle>
         {manage && (
           <button
             type="button"

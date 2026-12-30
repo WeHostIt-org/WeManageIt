@@ -16,12 +16,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"golang.org/x/crypto/ssh"
+
+	"wemanageit/internal/platform/scram"
 )
 
 // TestScramVerifier checks the verifier against the exchange of RFC 7677.
 func TestScramVerifier(t *testing.T) {
 	salt, _ := base64.StdEncoding.DecodeString("W22ZaJ0SNY7soEsUEjb6gQ==")
-	got, err := scramWith("pencil", salt, 4096)
+	got, err := scram.With("pencil", salt, 4096)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +32,7 @@ func TestScramVerifier(t *testing.T) {
 		t.Fatalf("got %s", got)
 	}
 	for _, bad := range []string{"", "pässword", "a\nb"} {
-		if _, err := scramVerifier(bad); err == nil {
+		if _, err := scram.Verifier(bad); err == nil {
 			t.Errorf("%q was taken", bad)
 		}
 	}
@@ -267,7 +269,7 @@ func TestPostgresRotation(t *testing.T) {
 		parts := strings.Split(strings.ReplaceAll(stored(), "$", ":"), ":")
 		rounds, _ := strconv.Atoi(parts[1])
 		salt, _ := base64.StdEncoding.DecodeString(parts[2])
-		want, err := scramWith(passwordOf(value), salt, rounds)
+		want, err := scram.With(passwordOf(value), salt, rounds)
 		return err == nil && want == stored()
 	}
 	if err = how.Current(ctx, x); !errors.Is(err, errNoVerifiedTLS) {

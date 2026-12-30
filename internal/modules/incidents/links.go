@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Acknowledge links let one paged person acknowledge one incident. GET
@@ -59,14 +60,15 @@ type ackLink struct {
 	title, state             string
 	expires                  time.Time
 	used                     *time.Time
+	tenant                   int64
 }
 
 func (m *Module) lookupLink(ctx context.Context, token string) (ackLink, error) {
 	var l ackLink
 	sum := sha256.Sum256([]byte(token))
-	err := m.DB.QueryRow(ctx, `SELECT l.incident_id::text,l.user_id::text,u.username,i.number,i.title,i.state,l.expires_at,l.used_at FROM incident_links l
+	err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT l.incident_id::text,l.user_id::text,u.username,i.number,i.title,i.state,l.expires_at,l.used_at,i.tenant_id FROM incident_links l
  JOIN incidents i ON i.id=l.incident_id JOIN users u ON u.id=l.user_id WHERE l.token_digest=$1 AND u.status='active' AND (u.expires_at IS NULL OR u.expires_at>now())`, sum[:]).
-		Scan(&l.incident, &l.user, &l.username, &l.number, &l.title, &l.state, &l.expires, &l.used)
+		Scan(&l.incident, &l.user, &l.username, &l.number, &l.title, &l.state, &l.expires, &l.used, &l.tenant)
 	return l, err
 }
 
@@ -172,6 +174,12 @@ func (m *Module) ackPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		_ = platform.WriteAudit(ctx, m.DB, platform.AuditEntry{Actor: "acknowledge link", Action: "auth.failed", Resource: "incident acknowledge link", Outcome: "denied", Category: "authentication", Address: address})
 		fail(404, "This acknowledge link is not valid.")
+		return
+	}
+	// Acknowledging is the work of the incident's tenant.
+	ctx, live := m.ofHook(ctx, l.tenant)
+	if !live {
+		fail(410, "This link has expired or the incident is resolved.")
 		return
 	}
 	if !direct {

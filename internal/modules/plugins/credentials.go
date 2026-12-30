@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"wemanageit/internal/netguard"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/probe"
 	"wemanageit/internal/secretref"
@@ -148,20 +149,51 @@ type egressFor struct {
 	Private bool
 	// Login marks a session's login run, which gets no session itself.
 	Login bool
+	// Tenant is the tenant the run is for (tenants.go), and Owned says the
+	// connection is that tenant's own: only public addresses then, and of
+	// those the ones in Allowed, when it lists any.
+	Tenant  tenant.ID
+	Owned   bool
+	Allowed []string
+}
+
+// client makes Core's requests to one host of the connection.
+func (e *egressFor) client(pin, host string) (*http.Client, error) {
+	name := host
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		name = h
+	}
+	if e.Owned && !netguard.HostAllowed(e.Allowed, strings.Trim(name, "[]")) {
+		return nil, fmt.Errorf("The tenant may not reach %s", name)
+	}
+	return egressClient(pin, e.Private && e.named(host), host)
 }
 
 // egressContext loads the plugin and connection a relay token belongs to.
-func (m *Module) egressContext(ctx context.Context, plugin, conn string, login bool) (*egressFor, error) {
+func (m *Module) egressContext(ctx context.Context, plugin, conn string, login bool, forTenant tenant.ID) (*egressFor, error) {
 	p, values, err := m.Plugin(ctx, plugin)
 	if err != nil {
 		return nil, err
+	}
+	if forTenant > tenant.Platform && p.Manifest.TenantMode() == pluginkit.TenantInstanced {
+		e := &egressFor{Plugin: &p, Connection: conn, Login: login, Tenant: forTenant, Owned: true}
+		if e.Values, _, err = m.tenantValues(ctx, &p, forTenant, conn); err != nil {
+			return nil, err
+		}
+		if m.Tenants.Egress == nil {
+			return nil, errors.New("What the tenant may reach is unknown")
+		}
+		if e.Allowed, err = m.Tenants.Egress(ctx, forTenant); err != nil {
+			return nil, errors.New("What the tenant may reach could not be read")
+		}
+		return e, nil
 	}
 	if p.Manifest.Connection.Multiple {
 		if values, _, err = m.connectionValues(ctx, &p, conn); err != nil {
 			return nil, err
 		}
 	}
-	e := &egressFor{Plugin: &p, Connection: conn, Values: values, Private: true, Login: login}
+	e := &egressFor{Plugin: &p, Connection: conn, Values: values, Private: true, Login: login, Tenant: forTenant}
 	inv := invocation{Connection: conn}
 	if err := m.placeRun(ctx, &p, &inv); err == nil {
 		e.Private = inv.Private
@@ -192,6 +224,9 @@ func (m *Module) resolved(ctx context.Context, e *egressFor) (map[string]string,
 		out[k] = v
 	}
 	for _, f := range e.Plugin.Manifest.Connection.Fields {
+		if e.Owned && platformValue(out[f.ID]) {
+			return nil, fmt.Errorf("%s: a tenant's connection cannot use the platform's references", f.Label)
+		}
 		if out[f.ID] != "" && (f.Type == "sharedValue" || f.Type == "secret" && secretref.Is(out[f.ID])) {
 			if m.Host.SharedValue == nil {
 				return nil, errors.New("Shared values are unavailable to plugins")
@@ -332,7 +367,7 @@ func (m *Module) exchange(ctx context.Context, e *egressFor, i int, a *pluginkit
 	if a.Style == "basic" {
 		req.SetBasicAuth(url.QueryEscape(id), url.QueryEscape(secret))
 	}
-	client, err := egressClient("", e.Private && e.named(req.URL.Host), req.URL.Host)
+	client, err := e.client("", req.URL.Host)
 	if err != nil {
 		return "", err
 	}
@@ -381,6 +416,9 @@ func (m *Module) session(ctx context.Context, e *egressFor, i int, a *pluginkit.
 		return s, nil
 	}
 	inv := invocation{Connection: e.Connection, ForCore: true, Login: true, Purpose: "session"}
+	if e.Tenant > tenant.Platform {
+		inv.Tenant, inv.WorkspaceRole, inv.Nobody, inv.ServesAll = e.Tenant, "viewer", true, !e.Owned
+	}
 	res, err := m.Run(withInvocation(context.WithoutCancel(ctx), inv), e.Plugin.ID, a.Login, nil)
 	if err != nil {
 		return s, err
@@ -440,7 +478,7 @@ func (m *Module) coreRequest(ctx context.Context, e *egressFor, pin, method, tar
 	if pin != "" && u.Scheme != "https" {
 		return nil, errors.New("A pinned host is reached over https")
 	}
-	client, err := egressClient(pin, e.Private && e.named(u.Host), u.Host)
+	client, err := e.client(pin, u.Host)
 	if err != nil {
 		return nil, err
 	}
@@ -506,7 +544,7 @@ func (m *Module) sessionFor(ctx context.Context, e *egressFor, host string) (int
 // sessionBase answers ctx.session.baseUrl(host): the base address the
 // session for an auth host returned when signing in, signing in first.
 func (m *Module) sessionBase(ctx context.Context, inv invocation, host string) (string, error) {
-	e, err := m.egressContext(ctx, inv.Plugin.ID, inv.Connection, inv.Login)
+	e, err := m.egressContext(ctx, inv.Plugin.ID, inv.Connection, inv.Login, inv.Tenant)
 	if err != nil {
 		return "", err
 	}
@@ -671,7 +709,7 @@ func (m *Module) formSignIn(ctx context.Context, e *egressFor, a *pluginkit.Auth
 	if pin != "" && u.Scheme != "https" {
 		return s, errors.New("A pinned host is reached over https")
 	}
-	client, err := egressClient(pin, e.Private && e.named(u.Host), u.Host)
+	client, err := e.client(pin, u.Host)
 	if err != nil {
 		return s, err
 	}

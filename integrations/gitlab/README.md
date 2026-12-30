@@ -10,7 +10,7 @@ Each component adds one job that uses the `wmi` command from your Core's image. 
 
 ```yaml
 include:
-  - component: $CI_SERVER_FQDN/example/wemanageit/deploy@0.2.0
+  - component: $CI_SERVER_FQDN/example/wemanageit/deploy@0.3.0
     inputs:
       url: https://wmi.example.com
       image: registry.example.com/wemanageit:1.42.0

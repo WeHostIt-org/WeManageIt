@@ -3,7 +3,7 @@
 // Rules panel on a Server's Rules tab, the preview and apply dialog, the
 // rule set editor and the Rule Changes settings.
 import { useCallback, useEffect, useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Columns2, Plus, Trash2 } from "lucide-react";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { confirmAction } from "../../components/ConfirmDialog";
 import { api, message, type Environment } from "../../lib/api";
@@ -12,12 +12,17 @@ import { useLive } from "../../lib/live";
 import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
 import { MetricStrip, Panel, Status } from "../../components/workspace";
 import { useNow } from "./live";
-import type { FirewallSettings } from "./model";
+import { BatchDialog, CompareDialog } from "./RuleTools";
+import { engineLabel, type FirewallSettings } from "./model";
 import {
+  changeName,
   changeStateText,
   confirmReady,
   driftText,
   emptyRuleset,
+  engineAbility,
+  engineName,
+  hostEngines,
   listText,
   nextRuleId,
   parseList,
@@ -25,8 +30,11 @@ import {
   portsText,
   secondsLeft,
   type Change,
+  type ChangeKind,
   type ChangePreview,
+  type DeviceKind,
   type DiffLine,
+  type HostGroup,
   type ManagedView,
   type Rule,
   type RuleSet,
@@ -34,7 +42,7 @@ import {
   type TemplateView,
 } from "./rulesets";
 
-function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
+export function Diff({ lines, label }: { lines: DiffLine[]; label: string }) {
   if (!lines.length) return <p className="panel-note">No difference.</p>;
   return (
     <pre className="diff-view" aria-label={label} tabIndex={0}>
@@ -74,9 +82,7 @@ function ChangeRows({ list, label }: { list: Change[]; label: string }) {
                 <td className="nowrap">{formatDateTime(c.createdAt)}</td>
                 <td>{c.server}</td>
                 <td>
-                  {c.kind === "remove"
-                    ? "Remove WeManageIt's table"
-                    : `${c.ruleSetName} (version ${c.ruleSetVersion})`}
+                  {changeName(c)}
                   {c.broad && <div className="muted">Broad</div>}
                 </td>
                 <td>
@@ -107,9 +113,10 @@ export function ChangeDialog({
   onDone,
 }: {
   environmentId: string;
-  kind: "apply" | "remove";
+  kind: ChangeKind;
   onClose: () => void;
-  onDone: () => void;
+  /** onDone gets the change that was asked for. */
+  onDone: (change: Change) => void;
 }) {
   const [mode, setMode] = useState<"auto" | "manual">("auto"),
     [windowSeconds, setWindowSeconds] = useState(0),
@@ -143,7 +150,7 @@ export function ChangeDialog({
     setBusy(true);
     setError("");
     try {
-      await api<Change>(
+      const change = await api<Change>(
         `/environments/${environmentId}/firewall/changes`,
         "POST",
         {
@@ -154,21 +161,40 @@ export function ChangeDialog({
           confirmRuleSet: ruleSet,
         },
       );
-      onDone();
+      onDone(change);
     } catch (e) {
       setError(message(e));
       setBusy(false);
     }
   }
-  const title = kind === "remove" ? "Remove Managed Rules" : "Apply Rule Set";
+  const title = {
+    apply: "Apply Rule Set",
+    remove: "Remove Managed Rules",
+    isolate: "Isolate Server",
+    release: "End Isolation",
+  }[kind];
+  // What is typed back: the rule set's name, or what is done.
+  const verb = kind === "apply" ? "" : kind;
   return (
     <Modal title={title} onClose={onClose} wide>
       <ErrorBox error={error} />
       {!preview ? (
         <>
+          {kind === "isolate" && (
+            <p>
+              An isolated Server can be reached only by its agent and from the
+              management networks, and can reach nothing but WeManageIt and DNS.
+            </p>
+          )}
+          {kind === "release" && (
+            <p>
+              This brings back the rules WeManageIt had on the Server before it
+              was isolated.
+            </p>
+          )}
           <p className="help-text">
             The preview reads the Server again and shows exactly what changes in
-            WeManageIt's table, and checks that SSH and the agent's connection
+            WeManageIt's rules, and checks that SSH and the agent's connection
             stay open. Nothing changes yet.
           </p>
           <fieldset>
@@ -282,14 +308,15 @@ export function ChangeDialog({
                 ))}
                 {preview.checks.length === 0 && (
                   <tr>
-                    <td colSpan={2}>Removing the table can only allow more.</td>
+                    <td colSpan={2}>Removing the rules can only allow more.</td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-          <h3>Difference in WeManageIt's Table</h3>
-          <Diff lines={preview.diff} label="Difference in the table" />
+          <h3>Difference in WeManageIt's Rules</h3>
+          <p className="help-text">Written to {engineName(preview.engine)}.</p>
+          <Diff lines={preview.diff} label="Difference in the rules" />
           <div className="form-grid">
             <Field
               label="Type the Server's Name"
@@ -304,9 +331,7 @@ export function ChangeDialog({
               />
             </Field>
             <Field
-              label={
-                kind === "remove" ? "Type remove" : "Type the Rule Set's Name"
-              }
+              label={verb ? `Type ${verb}` : "Type the Rule Set's Name"}
               hint={preview.confirmRuleSet}
               keepHint
             >
@@ -332,11 +357,18 @@ export function ChangeDialog({
             </button>
             <button
               type="button"
-              className="primary"
+              className={kind === "isolate" ? "danger" : "primary"}
               disabled={busy || !confirmReady(preview, server, ruleSet)}
               onClick={() => void apply()}
             >
-              {busy ? "Applying…" : kind === "remove" ? "Remove" : "Apply"}
+              {busy
+                ? "Applying…"
+                : {
+                    apply: "Apply",
+                    remove: "Remove",
+                    isolate: "Isolate Server",
+                    release: "End Isolation",
+                  }[kind]}
             </button>
           </div>
         </>
@@ -348,15 +380,23 @@ export function ChangeDialog({
 function RuleList({
   rules,
   policy,
+  engine,
   label,
 }: {
   rules: { id: string; text: string }[];
   policy?: string;
+  engine?: string;
   label: string;
 }) {
   return (
     <>
-      {policy && (
+      {engine && (
+        <p className="panel-note">
+          Written to {engineName(engine)}. What no rule here decides goes on to
+          its own rules.
+        </p>
+      )}
+      {policy && !engine && (
         <p className="panel-note">
           Incoming traffic no rule matches:{" "}
           <strong>{policy === "drop" ? "Dropped" : "Allowed"}</strong>
@@ -380,7 +420,7 @@ function RuleList({
 /** ManagedPanel is a Server's WeManageIt rules on its Rules tab. */
 export function ManagedPanel({ environmentId }: { environmentId: string }) {
   const [view, setView] = useState<ManagedView | null>(null),
-    [dialog, setDialog] = useState<"" | "apply" | "remove">(""),
+    [dialog, setDialog] = useState<"" | ChangeKind>(""),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const now = useNow();
@@ -466,13 +506,27 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
           {view.message}
         </p>
       )}
-      {(view.controlling === "ufw" || view.controlling === "firewalld") && (
-        <p className="help-text">
-          WeManageIt's table works beside{" "}
-          {view.controlling === "ufw" ? "UFW" : "firewalld"}: it can only narrow
-          what it allows.
-        </p>
+      {view.isolation && (
+        <div className="notice warning" role="status">
+          <strong>
+            {view.drift === "isolated"
+              ? "This Server is isolated."
+              : "This Server should be isolated, but the rules that did it are gone or changed."}
+          </strong>{" "}
+          Isolated by {view.isolation.by}
+          {view.isolation.since &&
+            ` at ${formatDateTime(view.isolation.since)}`}
+          . Ending the isolation brings back the rules from before it.
+        </div>
       )}
+      {!view.declared?.engine &&
+        (view.controlling === "ufw" || view.controlling === "firewalld") && (
+          <p className="help-text">
+            WeManageIt's table works beside{" "}
+            {view.controlling === "ufw" ? "UFW" : "firewalld"}: it can only
+            narrow what it allows.
+          </p>
+        )}
       {open && (
         <div className="notice warning" role="status" aria-live="polite">
           <Status tone="warn">{changeStateText(open.state).text}</Status>{" "}
@@ -518,6 +572,7 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
                 text: ruleWords(r),
               }))}
               policy={view.declared.inputPolicy}
+              engine={view.declared.engine}
               label="Declared rules"
             />
           ) : (
@@ -550,6 +605,7 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
                   : view.observedRules
               }
               policy={obs.ruleset?.inputPolicy}
+              engine={obs.ruleset?.engine}
               label="Rules on the Server"
             />
           )}
@@ -557,7 +613,7 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
       </div>
       {view.mayChange && !open && (
         <div className="form-actions">
-          {view.declared && (
+          {view.declared && !view.isolation && (
             <button
               type="button"
               className="primary"
@@ -573,9 +629,18 @@ export function ManagedPanel({ environmentId }: { environmentId: string }) {
               Adopt Observed
             </button>
           )}
-          {obs?.present && (
+          {obs?.present && !view.isolation && (
             <button type="button" onClick={() => setDialog("remove")}>
               Remove Managed Rules
+            </button>
+          )}
+          {view.isolation ? (
+            <button type="button" onClick={() => setDialog("release")}>
+              End Isolation
+            </button>
+          ) : (
+            <button type="button" onClick={() => setDialog("isolate")}>
+              Isolate Server
             </button>
           )}
         </div>
@@ -611,20 +676,40 @@ export function ruleWords(r: Rule): string {
     r.action === "accept" ? "Allow" : r.action === "drop" ? "Drop" : "Reject";
   const parts = [
     verb,
-    r.direction === "in" ? "incoming" : "outgoing",
+    r.direction === "in"
+      ? "incoming"
+      : r.direction === "out"
+        ? "outgoing"
+        : "container-bound",
     r.proto ? (protoLabels[r.proto] ?? r.proto) : "traffic",
   ];
-  if (r.ports?.length) parts.push(`on ${portsText(r.ports)}`);
+  if (r.ports?.length)
+    parts.push(
+      `on ${r.direction === "container" ? "published port " : ""}${portsText(r.ports)}`,
+    );
   if (r.remote?.length)
-    parts.push(`${r.direction === "in" ? "from" : "to"} ${listText(r.remote)}`);
+    parts.push(
+      `${r.direction === "out" ? "to" : "from"} ${listText(r.remote)}`,
+    );
+  if (r.local?.length)
+    parts.push(`${r.direction === "out" ? "from" : "to"} ${listText(r.local)}`);
   if (r.interface) parts.push(`on ${r.interface}`);
   return parts.join(" ") + (r.comment ? ` (${r.comment})` : "");
 }
+
+const actionLabels = { accept: "Allow", drop: "Drop", reject: "Reject" };
+
+const directionLabels = (device: boolean) => ({
+  in: "Incoming",
+  out: "Outgoing",
+  container: device ? "Passed On" : "Published Container Port",
+});
 
 type Row = {
   rule: Rule;
   ports: string;
   remote: string;
+  local: string;
 };
 
 function toRows(rs: Ruleset): Row[] {
@@ -632,10 +717,11 @@ function toRows(rs: Ruleset): Row[] {
     rule: r,
     ports: portsText(r.ports),
     remote: listText(r.remote),
+    local: listText(r.local),
   }));
 }
 
-function fromRows(policy: Ruleset["inputPolicy"], rows: Row[]) {
+function fromRows(engine: string, policy: Ruleset["inputPolicy"], rows: Row[]) {
   let error = "";
   const rules = rows.map((row) => {
     const p = parsePortList(row.ports);
@@ -644,11 +730,20 @@ function fromRows(policy: Ruleset["inputPolicy"], rows: Row[]) {
       ...row.rule,
       ports: p.ports,
       remote: parseList(row.remote),
+      local: parseList(row.local),
     };
+    if (!r.local?.length) delete r.local;
     if (!r.proto) delete r.proto;
     return r;
   });
-  return { ruleset: { inputPolicy: policy, rules } as Ruleset, error };
+  return {
+    ruleset: {
+      ...(engine && { engine }),
+      inputPolicy: engine ? "accept" : policy,
+      rules,
+    } as Ruleset,
+    error,
+  };
 }
 
 /** RuleSetDialog creates or changes a rule set. */
@@ -656,12 +751,16 @@ function RuleSetDialog({
   set,
   templates,
   servers,
+  groups,
+  kinds,
   onClose,
   onSaved,
 }: {
   set: RuleSet | null;
   templates: TemplateView[];
   servers: { id: string; name: string }[];
+  groups: HostGroup[];
+  kinds: DeviceKind[];
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -674,11 +773,33 @@ function RuleSetDialog({
     [rows, setRows] = useState<Row[]>(() =>
       toRows(set?.ruleset ?? emptyRuleset()),
     ),
+    [engine, setEngine] = useState(set?.ruleset.engine ?? ""),
     [bound, setBound] = useState<string[]>(
-      set?.servers.map((s) => s.environmentId) ?? [],
+      set?.servers.filter((s) => !s.groupId).map((s) => s.environmentId) ?? [],
     ),
+    [inGroups, setInGroups] = useState<string[]>(
+      set?.groups.map((g) => g.id) ?? [],
+    ),
+    [groupsChanged, setGroupsChanged] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const can = engineAbility(engine, kinds),
+    device = kinds.some((k) => k.id === engine);
+  // Groups it has that this person may not change stay listed, but fixed.
+  const allGroups = [
+    ...groups.map((g) => ({
+      id: g.id,
+      name: g.name,
+      servers: g.servers.length,
+      may: true,
+    })),
+    ...(set?.groups ?? [])
+      .filter((g) => !groups.some((x) => x.id === g.id))
+      .map((g) => ({ id: g.id, name: g.name, servers: g.servers, may: false })),
+  ];
+  const byGroup = new Set(
+    groups.filter((g) => inGroups.includes(g.id)).flatMap((g) => g.servers),
+  );
   function applyTemplate(id: string) {
     setTemplate(id);
     const t = templates.find((x) => x.id === id);
@@ -695,7 +816,7 @@ function RuleSetDialog({
       rs.map((r, j) => (j === i ? { ...r, rule: { ...r.rule, ...p } } : r)),
     );
   async function save() {
-    const built = fromRows(policy, rows);
+    const built = fromRows(engine, policy, rows);
     if (built.error) {
       setError(built.error);
       return;
@@ -708,7 +829,10 @@ function RuleSetDialog({
         description,
         template,
         ruleset: built.ruleset,
-        servers: bound,
+        servers: device ? [] : bound,
+        ...(device
+          ? { groups: [] }
+          : (groupsChanged || !set) && { groups: inGroups }),
         version: set?.version ?? 0,
       };
       if (set) await api(`/firewall/rulesets/${set.id}`, "PUT", body);
@@ -756,14 +880,45 @@ function RuleSetDialog({
               </select>
             </Field>
           )}
+          <Field
+            label="Written For"
+            hint={
+              engine === ""
+                ? "Works beside the Server's own firewall and can only narrow it."
+                : "These rules come before its own, so they can also open what it refuses."
+            }
+            keepHint
+          >
+            <select value={engine} onChange={(e) => setEngine(e.target.value)}>
+              <optgroup label="On a Server">
+                {Object.entries(hostEngines).map(([id, label]) => (
+                  <option key={id} value={id}>
+                    {label}
+                  </option>
+                ))}
+              </optgroup>
+              {kinds.length > 0 && (
+                <optgroup label="Appliances and Clouds">
+                  {kinds.map((k) => (
+                    <option key={k.id} value={k.id}>
+                      {k.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </Field>
           <Field label="Incoming Traffic No Rule Matches">
             <select
-              value={policy}
+              disabled={engine !== ""}
+              value={engine ? "accept" : policy}
               onChange={(e) =>
                 setPolicy(e.target.value as Ruleset["inputPolicy"])
               }
             >
-              <option value="accept">Allowed</option>
+              <option value="accept">
+                {engine ? "Its Own Rules Decide" : "Allowed"}
+              </option>
               <option value="drop">Dropped</option>
             </select>
           </Field>
@@ -785,6 +940,9 @@ function RuleSetDialog({
         <p className="help-text">
           In order; the first rule that matches decides. Ports and addresses are
           comma-separated, such as 22, 8000-8010 or 198.51.100.0/24.
+          {can.directions.includes("container") &&
+            !device &&
+            " Choose Published Container Port for ports Docker opens: the other rules do not reach them."}
         </p>
         <div className="table-scroll">
           <table aria-label="Rules in this rule set">
@@ -796,7 +954,9 @@ function RuleSetDialog({
                 <th>Protocol</th>
                 <th>Ports</th>
                 <th>Remote</th>
-                <th>Interface</th>
+                {can.local && <th>This Side</th>}
+                {can.interfaces && <th>Interface</th>}
+                {can.log && <th>Log</th>}
                 <th>Comment</th>
                 <th>
                   <span className="sr-only">Remove</span>
@@ -824,8 +984,17 @@ function RuleSetDialog({
                         })
                       }
                     >
-                      <option value="in">Incoming</option>
-                      <option value="out">Outgoing</option>
+                      {Object.entries(directionLabels(device))
+                        .filter(
+                          ([id]) =>
+                            can.directions.includes(id) ||
+                            id === row.rule.direction,
+                        )
+                        .map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
                     </select>
                   </td>
                   <td>
@@ -838,9 +1007,16 @@ function RuleSetDialog({
                         })
                       }
                     >
-                      <option value="accept">Allow</option>
-                      <option value="drop">Drop</option>
-                      <option value="reject">Reject</option>
+                      {Object.entries(actionLabels)
+                        .filter(
+                          ([id]) =>
+                            can.actions.includes(id) || id === row.rule.action,
+                        )
+                        .map(([id, label]) => (
+                          <option key={id} value={id}>
+                            {label}
+                          </option>
+                        ))}
                     </select>
                   </td>
                   <td>
@@ -870,16 +1046,39 @@ function RuleSetDialog({
                       onChange={(e) => update(i, { remote: e.target.value })}
                     />
                   </td>
-                  <td>
-                    <input
-                      aria-label={`Rule ${i + 1} interface`}
-                      value={row.rule.interface ?? ""}
-                      maxLength={16}
-                      onChange={(e) =>
-                        updateRule(i, { interface: e.target.value })
-                      }
-                    />
-                  </td>
+                  {can.local && (
+                    <td>
+                      <input
+                        aria-label={`Rule ${i + 1} addresses on this side`}
+                        value={row.local}
+                        onChange={(e) => update(i, { local: e.target.value })}
+                      />
+                    </td>
+                  )}
+                  {can.interfaces && (
+                    <td>
+                      <input
+                        aria-label={`Rule ${i + 1} interface`}
+                        value={row.rule.interface ?? ""}
+                        maxLength={16}
+                        onChange={(e) =>
+                          updateRule(i, { interface: e.target.value })
+                        }
+                      />
+                    </td>
+                  )}
+                  {can.log && (
+                    <td>
+                      <input
+                        type="checkbox"
+                        aria-label={`Log what rule ${i + 1} matches`}
+                        checked={!!row.rule.log}
+                        onChange={(e) =>
+                          updateRule(i, { log: e.target.checked })
+                        }
+                      />
+                    </td>
+                  )}
                   <td>
                     <input
                       aria-label={`Rule ${i + 1} comment`}
@@ -920,40 +1119,82 @@ function RuleSetDialog({
                 },
                 ports: "",
                 remote: "",
+                local: "",
               },
             ])
           }
         >
           <Plus size={16} aria-hidden="true" /> Add Rule
         </button>
-        <fieldset>
-          <legend>Servers</legend>
-          {servers.length === 0 && (
-            <p className="panel-note">
-              No agent-managed Server with host management on.
-            </p>
-          )}
-          {servers.map((s) => (
-            <label className="check" key={s.id}>
-              <input
-                type="checkbox"
-                checked={bound.includes(s.id)}
-                onChange={(e) =>
-                  setBound((b) =>
-                    e.target.checked
-                      ? [...b, s.id]
-                      : b.filter((x) => x !== s.id),
-                  )
-                }
-              />{" "}
-              {s.name}
-            </label>
-          ))}
+        {device && (
           <p className="help-text">
-            A Server has one rule set; choosing it here moves it. Saving changes
-            nothing on any Server until a change is applied.
+            Choose this rule set on the firewall's entry on the Devices tab.
           </p>
-        </fieldset>
+        )}
+        {!device && allGroups.length > 0 && (
+          <fieldset>
+            <legend>Groups</legend>
+            {allGroups.map((g) => (
+              <label className="check" key={g.id}>
+                <input
+                  type="checkbox"
+                  disabled={!g.may}
+                  checked={inGroups.includes(g.id)}
+                  onChange={(e) => {
+                    setGroupsChanged(true);
+                    setInGroups((b) =>
+                      e.target.checked
+                        ? [...b, g.id]
+                        : b.filter((x) => x !== g.id),
+                    );
+                  }}
+                />{" "}
+                {g.name}{" "}
+                <span className="muted">
+                  {g.servers === 1 ? "1 Server" : `${g.servers} Servers`}
+                  {!g.may && ", not all of them yours to change"}
+                </span>
+              </label>
+            ))}
+            <p className="help-text">
+              A Server that joins the group gets this rule set, and one that
+              leaves loses it. A rule set bound to a Server by hand wins.
+            </p>
+          </fieldset>
+        )}
+        {!device && (
+          <fieldset>
+            <legend>Servers</legend>
+            {servers.length === 0 && (
+              <p className="panel-note">
+                No agent-managed Server with host management on.
+              </p>
+            )}
+            {servers.map((s) => (
+              <label className="check" key={s.id}>
+                <input
+                  type="checkbox"
+                  checked={bound.includes(s.id)}
+                  onChange={(e) =>
+                    setBound((b) =>
+                      e.target.checked
+                        ? [...b, s.id]
+                        : b.filter((x) => x !== s.id),
+                    )
+                  }
+                />{" "}
+                {s.name}
+                {byGroup.has(s.id) && !bound.includes(s.id) && (
+                  <span className="muted"> through a group</span>
+                )}
+              </label>
+            ))}
+            <p className="help-text">
+              A Server has one rule set; choosing it here moves it. Saving
+              changes nothing on any Server until a change is applied.
+            </p>
+          </fieldset>
+        )}
         <div className="form-actions sticky-actions">
           <button type="button" onClick={onClose}>
             Cancel
@@ -973,15 +1214,23 @@ function RuleSetDialog({
 
 /** RuleSetsTab lists rule sets, their Servers and recent changes. */
 export function RuleSetsTab({
+  admin,
   onOpenServer,
+  onDevices,
 }: {
+  admin: boolean;
+  onDevices: () => void;
   onOpenServer: (id: string) => void;
 }) {
   const [sets, setSets] = useState<RuleSet[] | null>(null),
     [changes, setChanges] = useState<Change[]>([]),
     [templates, setTemplates] = useState<TemplateView[]>([]),
     [servers, setServers] = useState<{ id: string; name: string }[]>([]),
+    [groups, setGroups] = useState<HostGroup[]>([]),
+    [kinds, setKinds] = useState<DeviceKind[]>([]),
     [editing, setEditing] = useState<RuleSet | null | "new">(null),
+    [batch, setBatch] = useState<RuleSet | null>(null),
+    [comparing, setComparing] = useState(false),
     [error, setError] = useState("");
   const load = useCallback(async () => {
     try {
@@ -1000,18 +1249,38 @@ export function RuleSetsTab({
     void load();
   }, [load]);
   useLive(["api:/firewall/rules"], load);
+  // What the editor and the comparison choose from.
+  async function choices() {
+    const [envs, g] = await Promise.all([
+      api<Environment[]>("/environments"),
+      api<HostGroup[]>("/firewall/rulesets/groups"),
+    ]);
+    setGroups(g);
+    setServers(
+      envs
+        .filter((e) => e.endpoint.startsWith("agent://"))
+        .map((e) => ({ id: e.id, name: e.name })),
+    );
+  }
+  async function openCompare() {
+    try {
+      await choices();
+      setComparing(true);
+    } catch (e) {
+      setError(message(e));
+    }
+  }
   async function openEditor(set: RuleSet | "new") {
     try {
-      const [t, envs] = await Promise.all([
+      const [t, d] = await Promise.all([
         api<TemplateView[]>("/firewall/rule-templates"),
-        api<Environment[]>("/environments"),
+        admin
+          ? api<{ kinds: DeviceKind[] }>("/firewall/devices")
+          : Promise.resolve({ kinds: [] }),
+        choices(),
       ]);
       setTemplates(t);
-      setServers(
-        envs
-          .filter((e) => e.endpoint.startsWith("agent://"))
-          .map((e) => ({ id: e.id, name: e.name })),
-      );
+      setKinds(d.kinds);
       setEditing(set);
     } catch (e) {
       setError(message(e));
@@ -1041,9 +1310,10 @@ export function RuleSetsTab({
     <>
       <ErrorBox error={error} />
       <p className="help-text">
-        Rule sets are written to WeManageIt's own nftables table only, after a
+        A rule set is written to WeManageIt's own nftables table, or to
+        WeManageIt's own part of UFW, firewalld, iptables, CSF or APF, after a
         preview; the agent restores the previous rules unless the change is
-        confirmed in time.
+        confirmed in time. Rules you or other programs made are never changed.
       </p>
       <div className="toolbar">
         <button
@@ -1052,6 +1322,9 @@ export function RuleSetsTab({
           onClick={() => void openEditor("new")}
         >
           <Plus size={16} aria-hidden="true" /> New Rule Set
+        </button>
+        <button type="button" onClick={() => void openCompare()}>
+          <Columns2 size={16} aria-hidden="true" /> Compare Servers
         </button>
       </div>
       {sets.length === 0 ? (
@@ -1067,7 +1340,7 @@ export function RuleSetsTab({
                 <tr>
                   <th>Name</th>
                   <th>Rules</th>
-                  <th>Servers</th>
+                  <th>Bound To</th>
                   <th>Updated</th>
                   <th>
                     <span className="sr-only">Actions</span>
@@ -1087,14 +1360,45 @@ export function RuleSetsTab({
                     <td>
                       {s.rules.length}
                       <div className="muted">
-                        Incoming default:{" "}
-                        {s.ruleset.inputPolicy === "drop"
-                          ? "Dropped"
-                          : "Allowed"}
+                        {s.ruleset.engine
+                          ? `For ${engineLabel(s.ruleset.engine)}`
+                          : `Incoming default: ${
+                              s.ruleset.inputPolicy === "drop"
+                                ? "Dropped"
+                                : "Allowed"
+                            }`}
                       </div>
                     </td>
                     <td>
-                      {s.servers.length === 0
+                      {s.groups.map((g) => (
+                        <div key={g.id}>
+                          Group {g.name}{" "}
+                          <span className="muted">
+                            {g.servers === 1
+                              ? "1 Server"
+                              : `${g.servers} Servers`}
+                            {g.elsewhere > 0 &&
+                              `, ${g.elsewhere} with a rule set of its own`}
+                          </span>
+                        </div>
+                      ))}
+                      {s.devices.map((v) => {
+                        const d = driftText(v.drift);
+                        return (
+                          <div key={v.id}>
+                            <button
+                              type="button"
+                              className="link-button"
+                              onClick={onDevices}
+                            >
+                              {v.name}
+                            </button>{" "}
+                            <Status tone={d.tone}>{d.text}</Status>
+                          </div>
+                        );
+                      })}
+                      {s.servers.length + s.groups.length + s.devices.length ===
+                      0
                         ? "None"
                         : s.servers.map((sv) => {
                             const d = driftText(sv.drift);
@@ -1120,7 +1424,13 @@ export function RuleSetsTab({
                       <button type="button" onClick={() => void openEditor(s)}>
                         Edit
                       </button>{" "}
-                      {s.servers.length === 0 && (
+                      {s.servers.length > 1 && (
+                        <button type="button" onClick={() => setBatch(s)}>
+                          Apply to Several
+                        </button>
+                      )}
+                      {s.servers.length + s.groups.length + s.devices.length ===
+                        0 && (
                         <button type="button" onClick={() => void archive(s)}>
                           Archive
                         </button>
@@ -1141,11 +1451,30 @@ export function RuleSetsTab({
           set={editing === "new" ? null : editing}
           templates={templates}
           servers={servers}
+          groups={groups}
+          kinds={kinds}
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
             void load();
           }}
+        />
+      )}
+      {batch && (
+        <BatchDialog
+          set={batch}
+          onClose={() => setBatch(null)}
+          onDone={() => {
+            setBatch(null);
+            void load();
+          }}
+        />
+      )}
+      {comparing && (
+        <CompareDialog
+          groups={groups}
+          servers={servers}
+          onClose={() => setComparing(false)}
         />
       )}
     </>
@@ -1172,9 +1501,10 @@ export function RuleChangesSettings({
         />{" "}
         Allow Rule Changes
         <small className="help-text">
-          Lets WeManageIt write its own nftables table on Servers whose agent
-          runs with -firewall-manage. Turning this off cancels waiting changes
-          and rolls back changes in their window.
+          Lets WeManageIt write its own rules on Servers whose agent runs with
+          -firewall-manage, and on firewall devices whose entry allows it.
+          Turning this off cancels waiting changes and rolls back changes in
+          their window.
         </small>
       </label>
       <div className="form-grid">

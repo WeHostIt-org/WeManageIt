@@ -122,9 +122,11 @@ On the canvas:
 - **Tidy Up** (Shift+Alt+T) lays the Flow out left to right with ELK, keeping groups together.
 - **Copy and paste** go through the clipboard as JSON, so they work between Flows and browser tabs. Pasted nodes get new IDs and names ("Merge 2") and keep the connections between them.
 - **Undo and redo** keep 100 steps while the Flow is open; one drag is one step. While others edit with you, they undo only your own changes.
-- **Selecting:** click, Shift-drag an area, or Ctrl+A for everything. Arrow keys move the selection, **D** disables or enables the selected nodes, and Delete removes them. Ctrl+D duplicates and Ctrl+X cuts.
+- **Selecting:** click a node, Ctrl-click to add one or take one out, Ctrl-drag or Shift-drag an area (Cmd on a Mac), or Ctrl+A for everything. Arrow keys move the selection, **D** disables or enables the selected nodes, and Delete removes them. Ctrl+D duplicates and Ctrl+X cuts.
 - **Renaming and pinning:** F2 renames the selected node in place (Enter keeps the name, Esc cancels). Expressions that name the node by its old name are not rewritten. **P** pins the selected node's output from the run shown on the canvas, or unpins it.
 - **Zoom:** the controls in the corner zoom out, to 100% and in, and **Fit** shows the whole Flow (1, 0, + and − on the keyboard). The overview map in the corner pans and zooms too.
+- **Full Screen** (F, or the button in the corner) fills the screen with the Builder, with **Save** and **Exit Full Screen** in its toolbar. F, or the browser's own way out, goes back.
+- **Node categories** in the panel fold: choose a category's name to hide or show its nodes. This browser remembers which are folded, and a search looks through all of them.
 - After a test or run, each node shows its state and how many items it output, and each connection its item count. A pinned node has a pin badge.
 - Selecting one node opens its details on the right (see [Node Details](#node-details)). Enter or a double-click opens them expanded; Shift+Enter runs the node. Ctrl+S saves.
 
@@ -540,6 +542,26 @@ Besides saves, deletes, conversions, restores, manual runs (`job.queued`), resta
 - `flow.settings.update`: Flow Settings saved
 
 Requests refused for lack of access (403) reach the audit log through authorization, as every refused request does.
+
+## Inside a Tenant
+
+A [tenant](TENANTS.md) has Flows of its own under **Flows** in its sidebar; the platform's are never shown there, and the platform never shows a tenant's. Owners, Admins, Operators and people with a custom role that has **Flows: Write and Run** make, change and run them. Everyone else in the tenant reads them and their runs.
+
+A run acts as the member who pressed **Run**, or, for a schedule, a webhook or an Error Flow, as whoever last saved the Flow. Every call it makes is checked as if that member had made it. When the member leaves the tenant, loses the role or the platform withholds the page, their automatic runs stop until someone else saves the Flow. While the tenant is suspended its schedules and webhooks still run, but a step that would change something in WeManageIt is refused. An archived tenant's Flows run nothing.
+
+**Nodes.** A tenant's Flows are made of nodes in the Builder. These are offered:
+
+- the triggers Start, Schedule and Webhook;
+- the nodes that branch, loop, wait and reshape data, Run Flow, and [Code](flow-nodes/code.md) in JavaScript, which runs in Core's own sandbox without files, processes or the network;
+- [HTTP Request](flow-nodes/http-request.md), [Incident](flow-nodes/incident.md), [Page On-Call](flow-nodes/page-on-call.md) and [Stack or Container](flow-nodes/stack-or-container.md).
+
+Anything that runs a program, opens a Credential, holds a file, or reaches the platform's Servers, AI providers, plugins or approvals is not there: Actions, Procedures, Outline Flows, other languages, templates, insights and evaluations stay the platform's. A Flow that holds such a node is refused when it is saved, tested and restored, and again when it runs.
+
+**Webhooks.** A Webhook node answers at an address of the tenant's own, `/r/t/<tenant>/<path>`, shown on the node once the Flow is saved. It takes signed requests, or anyone's with **No authentication**. **Make Signing Secret** shows the secret once; until there is one, requests are refused. Sign them as [HTTP Routes](HTTP-ROUTES.md) describes.
+
+**Requests.** HTTP Request reaches public addresses only, whatever the platform's own Flows may reach, and only the hosts the platform lets the tenant reach. A header may name one of the tenant's **Secrets**, as in `Bearer ${secret:API_TOKEN}`. The URL must then start with `https://` and a host that is written out, and a redirect to another host is refused. The secret's value is hidden in the run's data.
+
+**When a run fails,** the member it acts as gets a notification, at most one an hour for each Flow. An Error Flow of the tenant can do more.
 
 ## API
 

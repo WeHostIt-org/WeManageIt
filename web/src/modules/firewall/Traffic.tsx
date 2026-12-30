@@ -31,6 +31,7 @@ import {
   type TrafficView,
 } from "./model";
 import { CollectDialog } from "./Proxy";
+import { TrafficViews } from "./TrafficViews";
 import { LiveBar, useLiveRead, useNow } from "./live";
 
 function KeyTable({
@@ -95,6 +96,9 @@ function KeyTable({
   );
 }
 
+/** Find narrows the flows. */
+type Find = { q: string; port: string; proc: string };
+
 /** Flows is the flow explorer: records over the window, narrowed by an
  * address or range, a port and a process. */
 function Flows({
@@ -103,17 +107,19 @@ function Flows({
   server,
   direction,
   version,
+  find,
+  onFind,
 }: {
   hours: number;
   end: string;
   server: string;
   direction: string;
   version: string;
+  find: Find;
+  onFind: (f: Find) => void;
 }) {
-  const [q, setQ] = useState(""),
-    [port, setPort] = useState(""),
-    [proc, setProc] = useState(""),
-    [list, setList] = useState<TrafficFlowRecord[] | null>(null),
+  const { q, port, proc } = find;
+  const [list, setList] = useState<TrafficFlowRecord[] | null>(null),
     [error, setError] = useState("");
   const load = useCallback(async () => {
     const p = new URLSearchParams({ hours: String(hours), limit: "100" });
@@ -147,7 +153,7 @@ function Flows({
           <input
             value={q}
             placeholder="203.0.113.0/24"
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => onFind({ ...find, q: e.target.value })}
           />
         </label>
         <label className="inline-field">
@@ -156,7 +162,7 @@ function Flows({
             value={port}
             inputMode="numeric"
             size={6}
-            onChange={(e) => setPort(e.target.value)}
+            onChange={(e) => onFind({ ...find, port: e.target.value })}
           />
         </label>
         <label className="inline-field">
@@ -164,7 +170,7 @@ function Flows({
           <input
             value={proc}
             size={12}
-            onChange={(e) => setProc(e.target.value)}
+            onChange={(e) => onFind({ ...find, proc: e.target.value })}
           />
         </label>
       </div>
@@ -242,6 +248,7 @@ function Flows({
 }
 
 export function TrafficTab({
+  admin,
   server,
   onServer,
   interval,
@@ -249,6 +256,7 @@ export function TrafficTab({
   onInterval,
   onPause,
 }: {
+  admin: boolean;
   server: string;
   onServer: (id: string) => void;
   interval: number;
@@ -260,6 +268,7 @@ export function TrafficTab({
     [hours, setHours] = useState(1),
     [back, setBack] = useState(0),
     [direction, setDirection] = useState(""),
+    [find, setFind] = useState<Find>({ q: "", port: "", proc: "" }),
     [error, setError] = useState(""),
     [editing, setEditing] = useState<TrafficHost | null>(null);
   const now = useNow();
@@ -309,6 +318,28 @@ export function TrafficTab({
   return (
     <>
       <ErrorBox error={error} />
+      <TrafficViews
+        admin={admin}
+        query={{
+          hours,
+          server,
+          direction,
+          address: find.q,
+          port: Number(find.port) || 0,
+          process: find.proc,
+        }}
+        onApply={(q) => {
+          setHours(q.hours);
+          setBack(0);
+          setDirection(q.direction ?? "");
+          setFind({
+            q: q.address ?? "",
+            port: q.port ? String(q.port) : "",
+            proc: q.process ?? "",
+          });
+          if ((q.server ?? "") !== server) onServer(q.server ?? "");
+        }}
+      />
       <div className="toolbar" role="group" aria-label="Traffic view">
         <label className="inline-field">
           Period{" "}
@@ -717,6 +748,8 @@ export function TrafficTab({
                 server={server}
                 direction={direction}
                 version={view.generatedAt}
+                find={find}
+                onFind={setFind}
               />
             </>
           )}

@@ -123,7 +123,7 @@ A route or setting of another product that looks like WeManageIt's own is listed
 
 The website, a project of its own (`WEBSITE_PROJECT`), shows the same pages as the in-app Wiki, for the released version. It reads them from its own `wiki/` folder, which each release updates:
 
-1. After the release job, the **publish-docs** job builds the docs bundle for the new version (`npm run docs:bundle` in `web/`): `manifest.json`, with the version, commit and the Wiki's sections and pages in the Wiki's order, and `pages/<slug>.md`, each document's Markdown unchanged.
+1. After the release job, the **publish-docs** job builds the docs bundle for the new version (`npm run docs:bundle` in `web/`): `manifest.json`, with the version, commit and the Wiki's sections and pages in the Wiki's order, and `pages/<slug>.md`, each document's Markdown unchanged. The [comparison with Grafana](GRAFANA-COMPARISON.md) is the one page made in the pipeline: the `grafana-comparison` job measures the version being released, and its page takes the place of the copy in the source.
 2. It commits the bundle to the `main` branch of the website's project (`WEBSITE_PROJECT`) as one commit, `Update docs to WeManageIt v<version>`, so `wiki/` matches the bundle exactly: new pages are added, changed ones updated and ones the Wiki no longer has deleted.
 
 When nothing was released, the job does nothing, so a documentation-only change reaches the website with the next release, as it reaches the in-app Wiki.

@@ -21,12 +21,14 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/agentprotocol"
+	"wemanageit/internal/fwdevice"
 	"wemanageit/internal/fwrules"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/approvals"
@@ -139,11 +141,11 @@ CREATE INDEX fw_flow_destinations_seen ON fw_flow_destinations(last_seen);
 INSERT INTO module_migrations VALUES('firewall',3);`
 
 // migrations are the module's schema versions, in order.
-var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview, schemaPathsLayers}
+var migrations = []string{schema, schemaProxy, schemaTraffic, schemaExposure, schemaRules, schemaThreat, schemaResponse, schemaCloudflareWrite, schemaIDS, schemaInvestigate, schemaPaths, schemaPathsReview, schemaPathsLayers, schemaThreatGroups, schemaTrafficViews, schemaCloudflareAudit, schemaLogInputs, schemaRuleGroups, schemaDevices, schemaFollow, schemaIsolation, schemaLoad}
 
 // Sources are the event sources of the security event schema. netflow is
 // FW3's traffic sampler (new destinations).
-var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow", "proxmox"}
+var Sources = []string{"fail2ban", "crowdsec", "pangolin", "cloudflare", "traefik", "host_fw", "ids", "netflow", "proxmox", applianceSource}
 
 // Intervals and limits.
 const (
@@ -168,14 +170,27 @@ type Module struct {
 	Perf *perfcache.Layer
 	// State reads a Server's firewall through its agent.
 	State func(ctx context.Context, agent string, in agentprotocol.FirewallStateRequest) (agentprotocol.FirewallState, error)
+	// WatchState has a Server's agent send its firewall's changes until ctx
+	// ends (follow.go).
+	WatchState func(ctx context.Context, agent string, in agentprotocol.FirewallWatchRequest, frame func(agentprotocol.FirewallFrame) error) error
+	// follows counts the Servers this Core follows; unfollowed holds when an
+	// agent could not be.
+	follows    atomic.Int32
+	unfollowed sync.Map
 	// CanRead checks a person's read access to a Server.
 	CanRead func(ctx context.Context, userID, kind, id string) bool
 	// HasRight checks a feature right (CollectRight).
 	HasRight func(ctx context.Context, userID, right string) bool
+	// Linked reads the Cases, detections and file changes about an address
+	// or a Server, in the caller's scope (nil without security analytics).
+	Linked func(ctx context.Context, u platform.User, q LinkedQuery) (Linked, error)
 	// ProxyLog reads a Server's proxy access log through its agent.
 	ProxyLog func(ctx context.Context, agent string, in agentprotocol.ProxyLogRequest) (agentprotocol.ProxyLog, error)
 	// Traffic samples a Server's connections through its agent.
 	Traffic func(ctx context.Context, agent string, in agentprotocol.TrafficRequest) (agentprotocol.TrafficSample, error)
+	// ResolveName looks a DNS name up for the Cloudflare DNS audit (tests
+	// replace the system's resolver).
+	ResolveName func(ctx context.Context, name string) error
 	// Vault seals Cloudflare API tokens.
 	Vault *platform.Vault
 	// CloudflareAPI is Cloudflare's API base; tests replace it, with
@@ -265,6 +280,16 @@ type Module struct {
 	huntRunning map[string]int
 	huntTotal   int
 
+	// HostGroups lists the groups a rule set can be bound to, with the
+	// Servers in each now.
+	HostGroups func(ctx context.Context) ([]HostGroup, error)
+	// RecentLogs reads the newest log lines with all of the labels from
+	// Observe, for the preview of a Log Input; nil without Observe.
+	RecentLogs func(ctx context.Context, labels map[string]string, limit int) ([]string, error)
+	logTap     logTap
+	// OpenDevice connects to a firewall device; tests replace it.
+	OpenDevice func(c fwdevice.Config) (fwdevice.Device, error)
+
 	mu         sync.Mutex
 	blocks     []BlockSource
 	events     []EventSource
@@ -315,6 +340,7 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 		return nil, err
 	}
 	m := &Module{DB: db, sem: make(chan struct{}, parallel), budget: map[string]*bucket{}}
+	m.logTap.queue = make(chan pendingLine, logQueue)
 	m.loadGeo(ctx)
 	return m, nil
 }
@@ -347,12 +373,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/firewall/cloudflare/connections/{id}", m.saveCloudflare)
 	mux.HandleFunc("DELETE /api/firewall/cloudflare/connections/{id}", m.removeCloudflare)
 	mux.HandleFunc("POST /api/firewall/cloudflare/connections/{id}/refresh", m.refreshCloudflare)
+	// Log Inputs: firewall appliances' log lines as events.
+	mux.HandleFunc("GET /api/firewall/log-inputs", m.listLogInputs)
+	mux.HandleFunc("POST /api/firewall/log-inputs", m.addLogInput)
+	mux.HandleFunc("POST /api/firewall/log-inputs/preview", m.previewLogs)
+	mux.HandleFunc("PUT /api/firewall/log-inputs/{id}", m.saveLogInput)
+	mux.HandleFunc("DELETE /api/firewall/log-inputs/{id}", m.removeLogInput)
 	// FW3: traffic, read-only.
 	mux.HandleFunc("GET /api/firewall/traffic", m.trafficView)
 	mux.HandleFunc("GET /api/firewall/traffic/flows", m.trafficFlows)
 	// FW4: exposure map, findings and the external scan.
 	mux.HandleFunc("GET /api/firewall/exposure", m.exposureView)
 	m.registerPaths(mux)
+	m.registerDevices(mux)
 	mux.HandleFunc("GET /api/firewall/exposure/findings", m.listFindings)
 	mux.HandleFunc("PUT /api/firewall/exposure/findings/{id}", m.saveFinding)
 	mux.HandleFunc("GET /api/environments/{id}/firewall/expected", m.getExpected)
@@ -368,6 +401,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/firewall/rulesets", m.createRuleSet)
 	mux.HandleFunc("PUT /api/firewall/rulesets/{id}", m.saveRuleSet)
 	mux.HandleFunc("POST /api/firewall/rulesets/{id}/archive", m.archiveRuleSet)
+	mux.HandleFunc("POST /api/firewall/rulesets/{id}/apply/preview", m.previewBatch)
+	mux.HandleFunc("POST /api/firewall/rulesets/{id}/apply", m.requestBatch)
+	mux.HandleFunc("GET /api/firewall/rulesets/groups", m.listHostGroups)
+	mux.HandleFunc("GET /api/firewall/rulesets/compare", m.compareRules)
 	mux.HandleFunc("GET /api/firewall/rule-templates", m.templates)
 	mux.HandleFunc("GET /api/environments/{id}/firewall/managed", m.managedView)
 	mux.HandleFunc("POST /api/environments/{id}/firewall/changes/preview", m.previewChange)
@@ -380,6 +417,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	// FW6: threat intel feeds and their matches.
 	mux.HandleFunc("GET /api/firewall/threat-intel", m.threatView)
 	mux.HandleFunc("GET /api/firewall/threat-intel/lookup", m.lookupAddress)
+	mux.HandleFunc("GET /api/firewall/threat-intel/groups", m.threatGroups)
 	mux.HandleFunc("POST /api/firewall/threat-intel/feeds", m.createFeed)
 	mux.HandleFunc("PUT /api/firewall/threat-intel/feeds/{id}", m.saveFeed)
 	mux.HandleFunc("DELETE /api/firewall/threat-intel/feeds/{id}", m.removeFeed)
@@ -421,6 +459,10 @@ func (m *Module) Register(mux *http.ServeMux) {
 	// change nothing on any Server.
 	mux.HandleFunc("GET /api/firewall/attackers", m.attackers)
 	mux.HandleFunc("GET /api/firewall/investigate/address", m.investigateAddress)
+	mux.HandleFunc("GET /api/firewall/investigate/timeline", m.timeline)
+	mux.HandleFunc("GET /api/firewall/traffic/views", m.listTrafficViews)
+	mux.HandleFunc("POST /api/firewall/traffic/views", m.saveTrafficView)
+	mux.HandleFunc("DELETE /api/firewall/traffic/views/{id}", m.removeTrafficView)
 	mux.HandleFunc("POST /api/firewall/investigate/address/reverse-dns", m.reverseDNS)
 	mux.HandleFunc("POST /api/firewall/investigate/notes", m.addNote)
 	mux.HandleFunc("POST /api/firewall/investigate/notes/{id}/archive", m.archiveNote)

@@ -2,6 +2,7 @@
 // TN6, docs/TENANTS.md). Branding shows only inside the tenant and on the
 // sign-in page of the tenant's verified domains; WeManageIt's own name and
 // mark always stay.
+import { PanelTitle } from "./title";
 import {
   useEffect,
   useRef,
@@ -318,7 +319,7 @@ export function BrandingPanel({
     !!accentProblem(light, "light") || !!accentProblem(dark, "dark");
   return (
     <section className="panel tenancy-panel" aria-labelledby="branding-title">
-      <h2 id="branding-title">Branding</h2>
+      <PanelTitle id="branding-title">Branding</PanelTitle>
       <p className="help-text">
         Your logo, icon and accent colours show to your members on these pages
         and on the sign-in page of your own domain. WeManageIt&apos;s name stays
@@ -396,10 +397,13 @@ export function BrandingPanel({
   );
 }
 
-function CopyValue({ label, value }: { label: string; value: string }) {
+export function CopyValue({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="tenancy-copy">
+      <span className="muted" aria-hidden="true">
+        {label}
+      </span>
       <input readOnly value={value} aria-label={label} className="mono" />
       <button
         type="button"
@@ -530,7 +534,7 @@ export function DomainsPanel({
   const open = (list ?? []).filter((d) => d.status !== "removed").length;
   return (
     <section className="panel tenancy-panel" aria-labelledby="domains-title">
-      <h2 id="domains-title">Domains</h2>
+      <PanelTitle id="domains-title">Domains</PanelTitle>
       <p className="help-text">
         {platform
           ? "The tenant's own sign-in addresses. Route each verified domain to Core in your reverse proxy, with TLS, passing the Host header unchanged. Withhold the Domains section to stop the tenant connecting any."

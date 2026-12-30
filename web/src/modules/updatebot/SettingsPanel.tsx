@@ -34,6 +34,7 @@ function Form({
 }) {
   const [enabled, setEnabled] = useState(settings.enabled),
     [notify, setNotify] = useState(settings.notify),
+    [releaseNotes, setReleaseNotes] = useState(settings.releaseNotes),
     [hosts, setHosts] = useState(settings.publicHosts.join("\n")),
     [refresh, setRefresh] = useState(settings.refreshMinutes),
     [busy, setBusy] = useState(false),
@@ -42,6 +43,7 @@ function Form({
   useEffect(() => {
     setEnabled(settings.enabled);
     setNotify(settings.notify);
+    setReleaseNotes(settings.releaseNotes);
     setHosts(settings.publicHosts.join("\n"));
     setRefresh(settings.refreshMinutes);
   }, [settings.version]);
@@ -54,6 +56,7 @@ function Form({
       await api("/update-bot/settings", "PUT", {
         enabled,
         notify,
+        releaseNotes,
         refreshMinutes: refresh,
         publicHosts: hosts
           .split(/[\s,]+/)
@@ -93,6 +96,14 @@ function Form({
           onChange={(e) => setNotify(e.target.checked)}
         />
         Notify about new, applied and failed proposals
+      </label>
+      <label className="check">
+        <input
+          type="checkbox"
+          checked={releaseNotes}
+          onChange={(e) => setReleaseNotes(e.target.checked)}
+        />
+        Read release notes from GitHub, GitLab.com and Codeberg
       </label>
       <Field
         label="Read Open Requests Every (Minutes)"

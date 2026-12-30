@@ -17,9 +17,12 @@ import (
 	"time"
 	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 type Provider struct {
+	// own is set for a tenant's own provider (tenantsso.go).
+	own       *tenant.Provider
 	ID        string          `json:"id"`
 	Name      string          `json:"name"`
 	Kind      string          `json:"kind"`
@@ -394,6 +397,9 @@ type oauthFlow struct {
 	Test, Staged bool `json:",omitempty"`
 	// Invite is the digest of the invitation this sign-in accepts.
 	Invite string `json:",omitempty"`
+	// TenantInvite is the digest of the tenant invitation a sign-in through
+	// that tenant's own provider accepts.
+	TenantInvite string `json:",omitempty"`
 	// App is the app a guest signs in for, to return to it.
 	App string `json:",omitempty"`
 	// Link marks linking a sign-in to the signed-in account. SessionID is
@@ -427,8 +433,10 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 		platform.Error(w, 429, "Too many sign-in attempts")
 		return
 	}
-	p, s, err := m.provider(r.Context(), r.PathValue("id"))
-	if err != nil || !p.Enabled {
+	p, s, err := m.signInProvider(r.Context(), r.PathValue("id"))
+	// A tenant's own provider only signs people in: it is never linked to an
+	// account or used for a platform invitation.
+	if err != nil || !p.Enabled || p.own != nil && (user != "" || invite != "") {
 		platform.Error(w, 404, "Provider unavailable")
 		return
 	}
@@ -436,35 +444,13 @@ func (m *Module) providerFlow(w http.ResponseWriter, r *http.Request, user, invi
 	if !appPath.MatchString(app) {
 		app = ""
 	}
-	if p.Kind == "saml" {
-		flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite, App: app}
-		if user != "" {
-			flow.Session = digest(cookieValue(r, "wmi_session"))
-			flow.Link, flow.Started = true, time.Now().Unix()
-			flow.SessionID, _ = r.Context().Value(sessionKey{}).(string)
-		}
-		m.startSAML(w, r, p, s, flow, user)
-		return
-	}
-	cfg, _, client, err := m.oauthConfig(r.Context(), p, s)
-	if err != nil {
-		platform.Error(w, 400, "Provider discovery failed; check configuration and CA trust")
-		return
-	}
-	defer client.CloseIdleConnections()
-	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Verifier: oauth2.GenerateVerifier(), Nonce: randomToken(), Invite: invite, App: app}
+	flow := oauthFlow{ProviderID: p.ID, Version: p.Version, Invite: invite, App: app}
 	if user != "" {
 		flow.Session = digest(cookieValue(r, "wmi_session"))
 		flow.Link, flow.Started = true, time.Now().Unix()
 		flow.SessionID, _ = r.Context().Value(sessionKey{}).(string)
 	}
-	state, err := m.challenge(r.Context(), user, "oauth", flow)
-	if err != nil {
-		platform.Error(w, 500, "Could not start sign-in")
-		return
-	}
-	m.cookie(w, "wmi_oauth", state, 300, true)
-	platform.JSON(w, 200, map[string]string{"url": authURL(cfg, state, flow)})
+	m.startFlow(w, r, p, s, flow, user)
 }
 func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -491,7 +477,7 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail = m.linkFailures(fail, linkedUser, flow)
-	p, s, err := m.provider(r.Context(), flow.ProviderID)
+	p, s, err := m.signInProvider(r.Context(), flow.ProviderID)
 	if reason, code := providerChanged(p, err, flow); code != "" {
 		fail(reason, code)
 		return
@@ -504,6 +490,10 @@ func (m *Module) providerCallback(w http.ResponseWriter, r *http.Request) {
 		s = *s.Staged
 	}
 	test := func(subject string, claims map[string]any, failure string) {
+		if p.own != nil {
+			m.completeTenantSSO(w, r, r.Context(), p, flow, linkedUser, subject, claims, failure, fail)
+			return
+		}
 		t := m.finishTest(r, p, flow, subject, claims, failure)
 		outcome := "tested"
 		if !t.OK {
@@ -723,6 +713,10 @@ func (m *Module) unlinkProvider(w http.ResponseWriter, r *http.Request) {
 // SAML): tenant checks, test sign-ins, linking, SCIM matching,
 // provisioning, role mappings, enforcement and the session.
 func (m *Module) completeSSO(w http.ResponseWriter, r *http.Request, ctx context.Context, p Provider, flow oauthFlow, linkedUser, subject string, claims map[string]any, fail func(string, string), test func(string, map[string]any, string)) {
+	if p.own != nil {
+		m.completeTenantSSO(w, r, ctx, p, flow, linkedUser, subject, claims, "", fail)
+		return
+	}
 	defer m.accessChanged(r.Context())
 	if subject == "" || len(subject) > 1024 {
 		fail("Missing subject", "")

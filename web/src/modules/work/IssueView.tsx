@@ -1,3 +1,4 @@
+import { PictureViewer } from "../../components/DiagramViewer";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDownUp, Eye, EyeOff, Maximize2, Pencil, X } from "lucide-react";
 import { api, message } from "../../lib/api";
@@ -1564,6 +1565,7 @@ const fieldNames: Record<string, string> = {
   asset: "Asset",
   alert: "Alert",
   runbook: "Runbook",
+  action: "Action",
 };
 
 /** inOrder is a list that Core gives oldest first, as the person reads it. */
@@ -1988,13 +1990,11 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
         </ul>
       )}
       {viewing && (
-        <Modal title={viewing.name} onClose={() => setViewing(null)} wide>
-          <img
-            className="work-picture"
-            src={inline(viewing)}
-            alt={viewing.name}
-          />
-          <div className="form-actions">
+        <PictureViewer
+          src={inline(viewing)}
+          alt={viewing.name}
+          onClose={() => setViewing(null)}
+          action={
             <a
               className="button"
               href={`/api/work/attachments/${viewing.id}`}
@@ -2002,11 +2002,8 @@ function Attachments({ issue, writable }: { issue: Issue; writable: boolean }) {
             >
               Download
             </a>
-            <button type="button" onClick={() => setViewing(null)}>
-              Close
-            </button>
-          </div>
-        </Modal>
+          }
+        />
       )}
       {list && list.length > 0 ? (
         <ul className="work-list">

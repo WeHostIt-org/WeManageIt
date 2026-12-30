@@ -4,7 +4,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -262,8 +265,10 @@ func TestDescribe(t *testing.T) {
 	w := wanted{key: "image:registry.example.com/web", change: "minor", updates: []Update{
 		{Path: "shop/compose.yaml", Where: "web", From: "registry.example.com/web:1.2.0@" + one, To: "registry.example.com/web:1.4.0@" + two, Change: "minor", Digest: two}}}
 	e := Evidence{
-		Findings: []Finding{{From: w.updates[0].From, To: w.updates[0].To, Digest: two, Before: &Counts{Critical: 1, High: 3}, Source: "https://git.example.com/team/web"}},
-		Affected: []Affected{{Kind: Stack, Name: "shop @everyone [x](y)", Alerts: 1}}, Monitors: []Link{{Name: "Shop"}}, DowntimeSeconds: 42,
+		Findings: []Finding{{From: w.updates[0].From, To: w.updates[0].To, Digest: two, Before: &Counts{Critical: 1, High: 3}, Source: "https://git.example.com/team/web",
+			Notes: &Notes{Version: "v1.4.0", URL: "https://github.com/team/web/releases/tag/v1.4.0", Text: "Thanks @someone\n```\n/merge\n```", Cut: true}}},
+		Affected: []Affected{{Kind: Stack, Name: "shop @everyone [x](y)", Alerts: 1, OwnerID: "g1", Owner: "Shop Team",
+			Rules: []RuleResult{{Mode: "block", Message: "Baseline: web runs as root"}, {Mode: "warn", Message: "Baseline: web has no memory limit"}}, Readiness: []Readiness{{Service: "Shop", Level: "Silver", Score: 71}, {Service: "Mail"}}}}, Monitors: []Link{{Name: "Shop"}}, DowntimeSeconds: 42,
 		Rollback: "Revert the merge commit in the Git provider, or use Propose Revert in WeManageIt.",
 	}
 	got := describe(Source{Name: "Infra", Kind: Repository}, w, e, false)
@@ -277,5 +282,78 @@ func TestDescribe(t *testing.T) {
 	}
 	if err != nil || strings.ReplaceAll(string(want), "\r\n", "\n") != got {
 		t.Errorf("the request's text changed (%v):\n%s", err, got)
+	}
+}
+
+// TestOwnerReviewers: the team that owns what an update restarts reviews
+// it, besides the source's own reviewers, and nobody is asked twice.
+func TestOwnerReviewers(t *testing.T) {
+	p := DefaultPolicy()
+	p.Reviewers = []string{"dana"}
+	p.OwnerReviewers = []OwnerReviewers{{GroupID: "shop", Reviewers: []string{"Dana", "ben"}}, {GroupID: "mail", Reviewers: []string{"eve"}}}
+	if got := reviewers(p, Evidence{Affected: []Affected{{Name: "a", OwnerID: "shop"}, {Name: "b"}}}); !slices.Equal(got, []string{"dana", "ben"}) {
+		t.Error(got)
+	}
+	if got := reviewers(p, Evidence{}); !slices.Equal(got, []string{"dana"}) || len(p.Reviewers) != 1 {
+		t.Error(got)
+	}
+	for _, list := range [][]OwnerReviewers{{{GroupID: "x", Reviewers: []string{"a"}}}, {{GroupID: "6f1f7f0e-3f0b-4c39-9f5e-0a52c1f0a001"}}, {{GroupID: "6f1f7f0e-3f0b-4c39-9f5e-0a52c1f0a001", Reviewers: []string{"a b"}}}} {
+		p.OwnerReviewers = list
+		if p.validate() == nil {
+			t.Errorf("%+v was accepted", list)
+		}
+	}
+}
+
+type answers func(r *http.Request) (int, string)
+
+func (f answers) RoundTrip(r *http.Request) (*http.Response, error) {
+	code, body := f(r)
+	return &http.Response{StatusCode: code, Status: http.StatusText(code), Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: r}, nil
+}
+
+// TestReleaseNotes: notes are read from the known code hosts only, under
+// the names a release may have, and kept.
+func TestReleaseNotes(t *testing.T) {
+	asked := []string{}
+	n := newNoteReader()
+	n.client.Transport = answers(func(r *http.Request) (int, string) {
+		asked = append(asked, r.URL.String())
+		switch r.URL.String() {
+		case "https://api.github.com/repos/team/web/releases/tags/v1.4.0":
+			return 200, `{"body":"## New\r\n- Faster\u202e\u0007"}`
+		case "https://gitlab.com/api/v4/projects/team%2Fsub%2Fapi/releases/2.0.0":
+			return 200, `{"description":"` + strings.Repeat("a line\\n", 1000) + `"}`
+		case "https://codeberg.org/api/v1/repos/team/down/releases/tags/1.0.0":
+			return 500, ""
+		}
+		return 404, ""
+	})
+	ctx, now := context.Background(), time.Now()
+	got := n.read(ctx, "https://github.com/team/web", "ghcr.io/team/web:1.4.0-alpine", now)
+	if got == nil || got.Text != "## New\n- Faster" || got.Version != "v1.4.0" || got.URL != "https://github.com/team/web/releases/tag/v1.4.0" || got.Cut {
+		t.Fatalf("%+v %v", got, asked)
+	}
+	before := len(asked)
+	if n.read(ctx, "https://github.com/team/web", "ghcr.io/team/web:1.4.0-alpine", now.Add(time.Hour)) != got || len(asked) != before {
+		t.Error("an answer was not kept")
+	}
+	if got = n.read(ctx, "https://gitlab.com/team/sub/api", "api:2.0.0", now); got == nil || !got.Cut || len(got.Text) > maxNotes || !strings.HasSuffix(got.Text, "a line") {
+		t.Errorf("%+v", got)
+	}
+	before = len(asked)
+	for _, source := range []string{"https://git.example.com/team/web", "https://github.com.example.com/a/b", "https://github.com/team"} {
+		if n.read(ctx, source, "web:1.0.0", now) != nil || len(asked) != before {
+			t.Errorf("%s was asked", source)
+		}
+	}
+	// A host that fails is asked again next time.
+	for range 2 {
+		if n.read(ctx, "https://codeberg.org/team/down", "web:1.0.0", now) != nil {
+			t.Error("notes from a failure")
+		}
+	}
+	if len(asked) != before+2 {
+		t.Error(asked[before:])
 	}
 }

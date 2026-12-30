@@ -123,6 +123,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
 | Cost | `wmi_cost_summary` |
+| Cloud | `wmi_cloud_spend`, `wmi_cloud_resources`, `wmi_cloud_quotas`: estimated spend, what the accounts hold and how much of their limits is used. `wmi_cloud_propose` (propose) has [Cloud](CLOUD.md) check a change and shows a person its price; it never makes it. Once they agree, they make it themselves on the Cloud page |
 | Notifications | `wmi_notifications_inbox` |
 | Databases | `wmi_databases_list` |
 | Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
@@ -310,6 +311,10 @@ Configure them as before, with `Authorization: Bearer wmi_…`. `?workspace=<wor
 **Firewall** (where the Firewall module runs): `firewall_blocks`, `firewall_exposure_findings`, `firewall_top_attackers` and `firewall_investigate_ip` read blocks, exposure findings, top attackers and everything kept about an address ([Investigate](FIREWALL.md#investigate)).
 
 **Security analytics:** `security_overview`, `list_detection_hits`, `get_detection_hit`, `list_detection_rules`, `list_security_cases`, `get_security_case`, `security_coverage`, `list_secret_findings` and `security_digest` read [Security analytics](SECURITY-ANALYTICS.md) for the Servers the person may read, with secrets masked. They are listed for administrators and a Flow's **This WeManageIt** client, not for workspace members. In WeSecureIt use [`wmi security`](CLI.md) instead.
+
+### Inside a Tenant
+
+An API key made inside a tenant gets that tenant's own small set of tools at the same address, decided by the tenancy gate rather than the AI permission engine. See [Tenants](TENANTS.md#ai-tools).
 
 ### Workspace Members
 

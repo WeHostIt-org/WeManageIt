@@ -1,0 +1,6 @@
+kind: script
+name: Largest PostgreSQL Tables
+description: Lists a PostgreSQL database's largest tables with their size, indexes, rows and dead rows.
+version: "1.0"
+runtime: sql
+dialect: postgresql

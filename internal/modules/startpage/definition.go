@@ -62,13 +62,13 @@ type Widget struct {
 const (
 	maxGroups   = 30
 	maxTiles    = 200
-	maxWidgets  = 8
+	maxWidgets  = 12
 	maxIcon     = 32 << 10
 	maxDocument = 1 << 20
 )
 
 // Kinds are the widgets there are.
-var Kinds = []string{"announcement", "services", "alerts", "changes", "backups"}
+var Kinds = []string{"announcement", "services", "alerts", "changes", "calendar", "gauges", "backups", "news"}
 
 var (
 	iconName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)

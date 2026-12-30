@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"wemanageit/internal/telemetry/model"
 )
@@ -24,7 +25,8 @@ import (
 
 // Mapping is an HTTP ingest endpoint's field mapping.
 type Mapping struct {
-	// Format is json, ndjson, csv or form.
+	// Format is json, ndjson, csv or form; or auto, for messages: JSON when
+	// it is, else text, whose one path is $.
 	Format string `json:"format"`
 	// Signal is metrics or logs.
 	Signal string `json:"signal"`
@@ -63,9 +65,9 @@ const MaxRecords = 50000
 // Check validates a mapping.
 func (m Mapping) Check() error {
 	switch m.Format {
-	case "json", "ndjson", "csv", "form":
+	case "json", "ndjson", "csv", "form", "auto":
 	default:
-		return errors.New("format: json, ndjson, csv or form")
+		return errors.New("format: json, ndjson, csv, form or auto")
 	}
 	switch m.TimeFormat {
 	case "", "auto", "rfc3339", "unix", "unix_ms", "unix_us", "unix_ns":
@@ -322,6 +324,24 @@ func parseTime(v any, format string) (time.Time, bool) {
 // Records splits a body into records for the mapping.
 func (m Mapping) records(body []byte, contentType string) ([]any, error) {
 	switch m.Format {
+	case "auto":
+		// The whole message as a log line stays as it was sent.
+		if json.Valid(body) && (m.Signal != "logs" || strings.TrimSpace(m.Body) != "$") {
+			m.Format = "json"
+			return m.records(body, contentType)
+		}
+		if !utf8.Valid(body) {
+			return nil, errors.New("the message is neither JSON nor text")
+		}
+		if json.Valid(body) {
+			dec := json.NewDecoder(bytes.NewReader(body))
+			dec.UseNumber()
+			var doc any
+			if err := dec.Decode(&doc); err == nil {
+				return []any{whole{doc, string(body)}}, nil
+			}
+		}
+		return []any{string(body)}, nil
 	case "json":
 		dec := json.NewDecoder(bytes.NewReader(body))
 		dec.UseNumber()
@@ -421,6 +441,12 @@ func (m Mapping) records(body []byte, contentType string) ([]any, error) {
 	return nil, errors.New("unknown format")
 }
 
+// whole is a record with the message it was read from.
+type whole struct {
+	doc  any
+	text string
+}
+
 // lineError stands in for a record that could not be read.
 type lineError struct {
 	line   int
@@ -446,6 +472,10 @@ func (m Mapping) Apply(body []byte, contentType string, now time.Time) (Batch, P
 			rep.Reject(le.line, le.reason, le.text)
 			continue
 		}
+		wholeText := ""
+		if w, ok := rec.(whole); ok {
+			rec, wholeText = w.doc, w.text
+		}
 		at := now
 		if m.Time != "" {
 			v := get(rec, m.Time)
@@ -466,6 +496,8 @@ func (m Mapping) Apply(body []byte, contentType string, now time.Time) (Batch, P
 			bodyText := ""
 			if strings.Contains(m.Body, "{{") {
 				bodyText = fill(m.Body, rec)
+			} else if wholeText != "" {
+				bodyText = wholeText
 			} else {
 				bodyText = text(get(rec, m.Body))
 			}

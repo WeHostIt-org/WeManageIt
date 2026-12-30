@@ -1,5 +1,5 @@
 import { Button } from "../../components/Button";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Download, PlugZap, Plus, Save, Search, Trash2 } from "lucide-react";
 import { api, apiFresh, message, type Environment } from "../../lib/api";
 import {
@@ -15,6 +15,7 @@ import { JobDialog } from "../jobs/Executions";
 import { serves, useEdition } from "../../lib/edition";
 import { HelpTip } from "../../components/HelpTip";
 import SignInHosts from "./SignInHosts";
+import { FindingsDialog, ScanBadge, type Scans } from "./Scans";
 
 type Provider =
   | "dockerhub"
@@ -609,11 +610,14 @@ function Browser({
     [tags, setTags] = useState<{ image: string; tags: string[] } | null>(null),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(false),
+    [scans, setScans] = useState<Scans | null>(null),
+    [findings, setFindings] = useState(""),
     [pull, setPull] = useState(""),
     [job, setJob] = useState("");
   // Listing again, or opening a repository again, reads the registry past
   // the cache.
   const [listed, setListed] = useState(false);
+  const latest = useRef("");
   async function listRepositories() {
     setLoading(true);
     setError("");
@@ -641,6 +645,17 @@ function Browser({
     const again = repo === repository;
     setRepository(repo);
     setTags(null);
+    setScans(null);
+    // Scans come from the registry's own scanner. The tags stand without
+    // them, so a failure here only leaves the column out.
+    api<Scans>(
+      `/registries/${registry.id}/scans?repository=${encodeURIComponent(repo)}`,
+    )
+      .then((s) => {
+        if (latest.current === repo) setScans(s);
+      })
+      .catch(() => undefined);
+    latest.current = repo;
     setError("");
     try {
       const path = `/registries/${registry.id}/tags?repository=${encodeURIComponent(repo)}`;
@@ -712,13 +727,14 @@ function Browser({
               <tr>
                 <th>Tag</th>
                 <th>Image</th>
+                {scans?.supported && <th>Vulnerabilities</th>}
                 <th aria-label="Pull" />
               </tr>
             </thead>
             <tbody>
               {tags.tags.length === 0 && (
                 <tr>
-                  <td colSpan={3} className="muted">
+                  <td colSpan={4} className="muted">
                     No tags.
                   </td>
                 </tr>
@@ -731,6 +747,14 @@ function Browser({
                       {tags.image}:{tag}
                     </code>
                   </td>
+                  {scans?.supported && (
+                    <td>
+                      <ScanBadge
+                        scan={scans.scans.find((s) => s.tag === tag)}
+                        onOpen={() => setFindings(tag)}
+                      />
+                    </td>
+                  )}
                   <td>
                     <button
                       className="text-button"
@@ -744,6 +768,14 @@ function Browser({
             </tbody>
           </table>
         </TableWrap>
+      )}
+      {findings && (
+        <FindingsDialog
+          registryId={registry.id}
+          repository={repository}
+          tag={findings}
+          onClose={() => setFindings("")}
+        />
       )}
       {pull && (
         <PullDialog

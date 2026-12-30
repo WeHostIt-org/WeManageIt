@@ -262,7 +262,8 @@ const tenantKey = "wmi.tenant"
 // switches the session to the application role (SetAppRole), which owns
 // nothing and cannot bypass row-level security, and everything else
 // switches back to Core's own role; the role is tracked like the tenant,
-// so it costs a round trip only when it changes. Confined work with no
+// so it costs a round trip only when it changes. Scoped work (tenant.Scope)
+// switches to the scoped role in the same way. Confined work with no
 // application role ready fails rather than run unfiltered.
 func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 	id := tenant.Note(ctx)
@@ -271,6 +272,10 @@ func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 		if role = AppRole(); role == "" {
 			return false, ErrNoAppRole
 		}
+	} else if tenant.Scoped(ctx) {
+		// Without the role the work runs as before: Core is then not ready
+		// for confined work either, so tenants write nothing to filter.
+		role = ScopedRole()
 	}
 	data := c.PgConn().CustomData()
 	currentRole, _ := data[roleKey].(string)
@@ -314,6 +319,67 @@ func PrepareTenant(ctx context.Context, c *pgx.Conn) (bool, error) {
 const roleKey = "wmi.role"
 
 var appRole atomic.Pointer[string]
+
+var scopedRole atomic.Pointer[string]
+
+// SetScopedRole names the role scoped work runs as (tenant.Scope); "" until
+// the tenancy module has prepared it.
+func SetScopedRole(name string) { scopedRole.Store(&name) }
+
+// ScopedRole is the role SetScopedRole named, "" when none.
+func ScopedRole() string {
+	if p := scopedRole.Load(); p != nil {
+		return *p
+	}
+	return ""
+}
+
+// EachTenant runs work once for each tenant that query returns the ID of,
+// seeing only that tenant's rows (tenant.Scope). It is how a module's
+// background loop works for tenants when its queries do not name one. A
+// tenant whose work fails does not hold up the others; the first error is
+// returned. Archived tenants have no work.
+func EachTenant(ctx context.Context, db *pgxpool.Pool, query string, work func(ctx context.Context) error) error {
+	ids, first := ActiveTenants(ctx, db, query)
+	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if err := work(tenant.Scope(tenant.With(ctx, id))); err != nil && first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+// ActiveTenants are the tenants query returns the IDs of, without the
+// archived ones. It is EachTenant's first half, for a loop that works for
+// several tenants at a time.
+func ActiveTenants(ctx context.Context, db *pgxpool.Pool, query string) ([]tenant.ID, error) {
+	rows, err := db.Query(tenant.AsPlatform(ctx), query)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[int64])
+	if err != nil {
+		return nil, err
+	}
+	out := make([]tenant.ID, 0, len(ids))
+	var first error
+	for _, id := range ids {
+		if id != int64(tenant.Platform) {
+			var archived bool
+			if err := db.QueryRow(tenant.AsPlatform(ctx), tenant.ArchivedQuery, id).Scan(&archived); err != nil || archived {
+				if first == nil {
+					first = err
+				}
+				continue
+			}
+		}
+		out = append(out, tenant.ID(id))
+	}
+	return out, first
+}
 
 // ErrNoAppRole refuses confined work while the application role is not
 // ready (docs/TENANCY.md, "Database roles").

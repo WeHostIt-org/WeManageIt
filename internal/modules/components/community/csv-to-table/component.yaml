@@ -1,0 +1,15 @@
+kind: script
+name: Load a CSV File Into a Data Table
+description: Reads a CSV file from the workspace's storage and adds its rows to a data table, whose columns carry the file's headings.
+version: "1.0"
+runtime: deno
+schema:
+  type: object
+  required: [file, table]
+  x-wmi-order: [file, table, replace]
+  properties:
+    file: { type: object, format: file, title: File, description: "A CSV file with headings in its first line" }
+    table: { type: string, title: Table, description: "A data table, such as orders" }
+    replace: { type: boolean, title: "Empty the Table First", default: false }
+fill:
+  - Create the data table first, with a column for each heading

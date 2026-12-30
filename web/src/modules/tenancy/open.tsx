@@ -2,6 +2,9 @@
 // member's notifications and API keys, and the Sections tab where Tenant
 // Owners and Admins choose what each role sees. Platform staff withhold
 // sections from a tenant with PlatformSectionsPanel on the Tenants page.
+import { CopyValue } from "./brand";
+import { pageAt } from "./nav";
+import { PanelTitle } from "./title";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   Archive,
@@ -65,7 +68,7 @@ export function NotificationsPanel({ readOnly }: { readOnly: boolean }) {
   return (
     <section className="panel tenancy-panel" aria-labelledby="inbox-title">
       <div className="tenancy-panel-head">
-        <h2 id="inbox-title">Notifications</h2>
+        <PanelTitle id="inbox-title">Notifications</PanelTitle>
         {!readOnly && (
           <button
             type="button"
@@ -114,6 +117,7 @@ export function NotificationsPanel({ readOnly }: { readOnly: boolean }) {
                   {itemWhen(i.createdAt)}
                 </div>
                 {i.message && i.message !== i.title && <p>{i.message}</p>}
+                {pageAt(i.link ?? "") && <a href={i.link}>Open</a>}
               </div>
               {!readOnly && (
                 <span className="tenancy-row-actions">
@@ -236,102 +240,114 @@ export function APIKeysPanel({
     }
   }
   return (
-    <section className="panel tenancy-panel" aria-labelledby="keys-title">
-      <h2 id="keys-title">API Keys</h2>
-      <p className="help-text">
-        A key acts as you, in this tenant only, and never with more than your
-        role here allows. Keys you made in other tenants show only there.
-      </p>
-      <ErrorBox error={error} />
-      {created && (
-        <div className="success" role="status">
-          <p>
-            Copy the key now. It is not shown again.{" "}
-            <span className="mono">{created}</span>
-          </p>
-          <button
-            type="button"
-            onClick={() => void navigator.clipboard?.writeText(created)}
-          >
-            <Copy size={15} aria-hidden="true" /> Copy Key
-          </button>
-        </div>
-      )}
-      {!keys ? (
-        !error && <p aria-busy="true">Loading…</p>
-      ) : keys.length === 0 ? (
-        <Empty title="No API Keys">
-          Make one below for a script or tool that works with this tenant.
-        </Empty>
-      ) : (
-        <TableWrap label="API keys">
-          <table>
-            <thead>
-              <tr>
-                <th scope="col">Name</th>
-                <th scope="col">Access</th>
-                <th scope="col">Expires</th>
-                <th scope="col">Last Used</th>
-                {!readOnly && <th scope="col">Actions</th>}
-              </tr>
-            </thead>
-            <tbody>
-              {keys.map((k) => (
-                <tr key={k.id}>
-                  <td>{k.name}</td>
-                  <td>{keyRoleLabels[k.role] ?? roleLabel(k.role)}</td>
-                  <td>{formatDateTime(k.expiresAt)}</td>
-                  <td>{k.lastUsed ? <Ago at={k.lastUsed} /> : "Never"}</td>
-                  {!readOnly && (
-                    <td>
-                      <button type="button" onClick={() => void revoke(k)}>
-                        Revoke
-                      </button>
-                    </td>
-                  )}
+    <>
+      <section className="panel tenancy-panel" aria-labelledby="keys-title">
+        <PanelTitle id="keys-title">API Keys</PanelTitle>
+        <p className="help-text">
+          A key acts as you, in this tenant only, and never with more than your
+          role here allows. Keys you made in other tenants show only there.
+        </p>
+        <ErrorBox error={error} />
+        {created && (
+          <div className="success" role="status">
+            <p>
+              Copy the key now. It is not shown again.{" "}
+              <span className="mono">{created}</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => void navigator.clipboard?.writeText(created)}
+            >
+              <Copy size={15} aria-hidden="true" /> Copy Key
+            </button>
+          </div>
+        )}
+        {!keys ? (
+          !error && <p aria-busy="true">Loading…</p>
+        ) : keys.length === 0 ? (
+          <Empty title="No API Keys">
+            Make one below for a script or tool that works with this tenant.
+          </Empty>
+        ) : (
+          <TableWrap label="API keys">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Access</th>
+                  <th scope="col">Expires</th>
+                  <th scope="col">Last Used</th>
+                  {!readOnly && <th scope="col">Actions</th>}
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
-      )}
-      {!readOnly && (
-        <form onSubmit={create} className="tenancy-key-form">
-          <h3>New API Key</h3>
-          <fieldset disabled={busy}>
-            <Field label="Name">
-              <input name="name" required maxLength={80} />
-            </Field>
-            <Field label="Access">
-              <select name="role" defaultValue="viewer">
-                {keyRoles
-                  .filter((r) => r === "viewer" || canChange)
-                  .map((r) => (
-                    <option key={r} value={r}>
-                      {keyRoleLabels[r]}
-                    </option>
-                  ))}
-              </select>
-            </Field>
-            <Field label="Expires after (days)" hint="1 to 365." keepHint>
-              <input
-                name="days"
-                type="number"
-                min={1}
-                max={365}
-                defaultValue={30}
-                required
-              />
-            </Field>
-            <div className="form-actions">
-              <button className="primary">
-                <KeyRound size={16} aria-hidden="true" /> Create Key
-              </button>
-            </div>
-          </fieldset>
-        </form>
-      )}
-    </section>
+              </thead>
+              <tbody>
+                {keys.map((k) => (
+                  <tr key={k.id}>
+                    <td>{k.name}</td>
+                    <td>{keyRoleLabels[k.role] ?? roleLabel(k.role)}</td>
+                    <td>{formatDateTime(k.expiresAt)}</td>
+                    <td>{k.lastUsed ? <Ago at={k.lastUsed} /> : "Never"}</td>
+                    {!readOnly && (
+                      <td>
+                        <button type="button" onClick={() => void revoke(k)}>
+                          Revoke
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+        )}
+        {!readOnly && (
+          <form onSubmit={create} className="tenancy-key-form">
+            <h3>New API Key</h3>
+            <fieldset disabled={busy}>
+              <Field label="Name">
+                <input name="name" required maxLength={80} />
+              </Field>
+              <Field label="Access">
+                <select name="role" defaultValue="viewer">
+                  {keyRoles
+                    .filter((r) => r === "viewer" || canChange)
+                    .map((r) => (
+                      <option key={r} value={r}>
+                        {keyRoleLabels[r]}
+                      </option>
+                    ))}
+                </select>
+              </Field>
+              <Field label="Expires after (days)" hint="1 to 365." keepHint>
+                <input
+                  name="days"
+                  type="number"
+                  min={1}
+                  max={365}
+                  defaultValue={30}
+                  required
+                />
+              </Field>
+              <div className="form-actions">
+                <button className="primary">
+                  <KeyRound size={16} aria-hidden="true" /> Create Key
+                </button>
+              </div>
+            </fieldset>
+          </form>
+        )}
+      </section>
+      <section className="panel tenancy-panel" aria-labelledby="ai-tools">
+        <h2 id="ai-tools">AI Tools</h2>
+        <p className="muted">
+          An AI tool that speaks MCP can work with this tenant. Give it this
+          address and one of the keys above as a bearer token. A Read Only key
+          lets it look; a Read and Change key also lets it start, stop, restart
+          and deploy.
+        </p>
+        <CopyValue label="MCP address" value={location.origin + "/api/mcp"} />
+      </section>
+    </>
   );
 }
 
@@ -386,7 +402,7 @@ export function SectionsPanel({
   const choosable = data.catalog.filter((s) => !s.fixed && !s.managers);
   return (
     <section className="panel tenancy-panel" aria-labelledby="sections-title">
-      <h2 id="sections-title">Sections</h2>
+      <PanelTitle id="sections-title">Sections</PanelTitle>
       <p className="help-text">
         Choose what each role sees in this tenant. Tenant Owners and Admins see
         every section. Hiding a section tidies the view; it does not take away
@@ -504,7 +520,7 @@ export function PlatformSectionsPanel({
     );
   return (
     <section className="panel tenancy-panel" aria-labelledby="psections-title">
-      <h2 id="psections-title">Sections</h2>
+      <PanelTitle id="psections-title">Sections</PanelTitle>
       <p className="help-text">
         Sections this tenant may use. A withheld section is closed for all its
         members: its pages and its API answer as if it did not exist.

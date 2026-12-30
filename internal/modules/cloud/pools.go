@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -60,9 +61,10 @@ CREATE INDEX cloud_servers_pool ON cloud_servers(pool_id) WHERE pool_id IS NOT N
 INSERT INTO module_migrations VALUES('cloud',3);`
 
 // Pool modes, from safest: off (nothing is evaluated), simulate (decisions
-// are recorded, nothing is asked), propose (each change waits in
+// are recorded, nothing is asked), notify (an alert says what the pool
+// would do), propose (each change waits in
 // Approvals) and act (changes run within the rails without an approval).
-var poolModes = []string{"off", "simulate", "propose", "act"}
+var poolModes = []string{"off", "simulate", "notify", "propose", "act"}
 
 func modeRank(m string) int {
 	for i, x := range poolModes {
@@ -142,6 +144,22 @@ type Pool struct {
 	IacVariable      string `json:"iacVariable"`
 	IacTarget        string `json:"iacTarget"`
 	IacPending       bool   `json:"iacPending"`
+	// Policy is what the pool weighs and gives its servers beside its
+	// thresholds; Least is its fewest servers at this moment, with a hold
+	// and scheduled capacity.
+	Policy PoolPolicy `json:"policy"`
+	Least  int        `json:"least"`
+	// Paused is the pool's own pause switch. HoldSize keeps it at one size
+	// until HoldUntil.
+	Paused    bool       `json:"paused"`
+	PausedBy  string     `json:"pausedBy"`
+	HoldSize  *int       `json:"holdSize"`
+	HoldUntil *time.Time `json:"holdUntil"`
+	HoldBy    string     `json:"holdBy"`
+	// QueuedOrders wait for a server, as a Flow last reported at QueuedAt.
+	QueuedOrders   int        `json:"queuedOrders"`
+	QueuedMemoryMB int        `json:"queuedMemoryMb"`
+	QueuedAt       *time.Time `json:"queuedAt"`
 	// iacBy is who set the IaC backend up; plans act as them.
 	iacBy string
 }
@@ -154,16 +172,21 @@ const poolColumns = `l.id::text,l.name,l.provider_id::text,p.name,p.currency,l.t
  (SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state IN ('requested','creating','booting')),
  (SELECT count(*) FROM cloud_servers s WHERE s.pool_id=l.id AND s.drain_at IS NOT NULL AND s.state = ANY($1)),
  (SELECT COALESCE(sum(s.monthly),0) FROM cloud_servers s WHERE s.pool_id=l.id AND s.state = ANY($1)),
- l.backend,l.iac_environment_id,l.iac_variable,l.iac_target,l.iac_by_id`
+ l.backend,l.iac_environment_id,l.iac_variable,l.iac_target,l.iac_by_id,
+ l.policy,l.paused,l.paused_by,l.hold_size,l.hold_until,l.hold_by,l.queued_orders,l.queued_memory_mb,l.queued_at`
 
 func scanPool(row pgx.Row) (Pool, error) {
 	var p Pool
 	var unit, monthly int64
+	var policy []byte
 	err := row.Scan(&p.ID, &p.Name, &p.ProviderID, &p.Connection, &p.Currency, &p.Type, &p.Location, &p.Image, &p.MinSize, &p.MaxSize, &p.Mode, &p.Metric, &p.OutAbove, &p.InBelow,
 		&p.SustainMinutes, &p.CooldownOutMinutes, &p.CooldownInMinutes, &p.MaxStep, &p.ScaleIn, &p.DrainMinutes, &p.State, &p.StopReason, &p.StoppedAt, &p.Errors, &p.BackoffUntil,
 		&p.LastOutAt, &p.LastInAt, &p.EvaluatedAt, &p.Decision, &p.Signal, &p.Target, &unit, &p.Version, &p.CreatedBy, &p.UpdatedBy, &p.UpdatedAt,
 		&p.Size, &p.Enrolled, &p.Pending, &p.Draining, &monthly,
-		&p.Backend, &p.IacEnvironmentID, &p.IacVariable, &p.IacTarget, &p.iacBy)
+		&p.Backend, &p.IacEnvironmentID, &p.IacVariable, &p.IacTarget, &p.iacBy,
+		&policy, &p.Paused, &p.PausedBy, &p.HoldSize, &p.HoldUntil, &p.HoldBy, &p.QueuedOrders, &p.QueuedMemoryMB, &p.QueuedAt)
+	_ = json.Unmarshal(policy, &p.Policy)
+	p.Policy.fill()
 	p.UnitMonthly, p.AtMax, p.Monthly = formatMicros(unit), formatMicros(unit*int64(p.MaxSize)), formatMicros(monthly)
 	return p, err
 }
@@ -188,6 +211,7 @@ func (m *Module) pools(ctx context.Context) ([]Pool, error) {
 	rows.Close()
 	for i := range out {
 		m.fillIac(ctx, &out[i])
+		out[i].Least, _, _ = m.least(ctx, out[i], m.now())
 	}
 	return out, nil
 }
@@ -198,6 +222,7 @@ func (m *Module) pool(ctx context.Context, q interface {
 	p, err := scanPool(q.QueryRow(ctx, `SELECT `+poolColumns+` FROM cloud_pools l JOIN cloud_providers p ON p.id=l.provider_id WHERE l.id::text=$2 AND l.archived_at IS NULL`, liveStates, id))
 	if err == nil {
 		m.fillIac(ctx, &p)
+		p.Least, _, _ = m.least(ctx, p, m.now())
 	}
 	return p, err
 }
@@ -227,6 +252,8 @@ type PoolInput struct {
 	Backend          string `json:"backend"`
 	IacEnvironmentID string `json:"iacEnvironmentId"`
 	IacVariable      string `json:"iacVariable"`
+	// Policy is left as it is when a client does not send it.
+	Policy *PoolPolicy `json:"policy"`
 }
 
 // check validates a pool's own fields; the rails are checked by budget.
@@ -258,9 +285,11 @@ func (in *PoolInput) check() error {
 	case in.MaxSize < 1 || in.MaxSize > 100 || in.MinSize < 0 || in.MinSize > in.MaxSize:
 		return errors.New("The pool has 0 to 100 servers at least, and 1 to 100 at most, no fewer than its least")
 	case modeRank(in.Mode) == 0 && in.Mode != "off":
-		return errors.New("The mode is Off, Simulate, Propose or Act")
-	case in.Metric != "cpu" && in.Metric != "memory":
-		return errors.New("Scale on CPU or memory")
+		return errors.New("The mode is Off, Simulate, Notify, Propose or Act")
+	case in.Metric != "cpu" && in.Metric != "memory" && in.Metric != "capacity":
+		return errors.New("Scale on CPU, memory or the room for guests")
+	case in.Metric == "capacity" && in.Backend == "iac":
+		return errors.New("An IaC pool scales on CPU or memory")
 	case in.OutAbove < 1 || in.OutAbove > 100 || in.InBelow < 0 || in.InBelow > 99:
 		return errors.New("The thresholds are percentages")
 	case in.OutAbove-in.InBelow < 20:
@@ -457,6 +486,33 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		platform.Error(w, 404, "There is no such provider connection")
 		return
 	}
+	info, _ := providerInfo(c.Provider)
+	policy := PoolPolicy{}
+	if before != nil {
+		policy = before.Policy
+	}
+	if in.Policy != nil {
+		by := policy.FlowBy
+		was := policy.FlowID
+		policy = *in.Policy
+		// Its runs act as who chose it, whatever the request says.
+		if policy.FlowBy = by; policy.FlowID != was {
+			policy.FlowBy = u.ID
+		}
+	}
+	if err := policy.check(in.Metric, slicesContains(info.Abilities, "snapshot")); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.Backend == "iac" && !policyEmpty(policy) {
+		platform.Error(w, 400, "An IaC pool's servers are described in its environment; it takes no policy beside its thresholds")
+		return
+	}
+	if err := m.fields(ctx, c, in.Location, policy.FlowBy, policy.Extras, map[string]string{}); err != nil {
+		platform.Error(w, 400, err.Error())
+		return
+	}
+	in.Policy = &policy
 	for kind, item := range map[string]string{"location": in.Location, "image": in.Image} {
 		var ok bool
 		_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM cloud_catalog_cache WHERE provider_id::text=$1 AND kind=$2 AND item=$3)`, c.ID, kind, item).Scan(&ok)
@@ -516,19 +572,19 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 	if id == "" {
 		id, action = platform.ID(), "cloud.pool.add"
 		_, err = tx.Exec(ctx, `INSERT INTO cloud_pools(id,name,provider_id,type,location,image,unit_monthly,min_size,max_size,mode,metric,out_above,in_below,sustain_minutes,
- cooldown_out_minutes,cooldown_in_minutes,max_step,scale_in,drain_minutes,created_by,updated_by,updated_at,backend,iac_environment_id,iac_variable,iac_target,iac_by_id)
- VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,$23,$24,$25,$26)`,
+ cooldown_out_minutes,cooldown_in_minutes,max_step,scale_in,drain_minutes,created_by,updated_by,updated_at,backend,iac_environment_id,iac_variable,iac_target,iac_by_id,policy)
+ VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$20,$21,$22,$23,$24,$25,$26,$27)`,
 			id, in.Name, c.ID, in.Type, in.Location, in.Image, price, in.MinSize, in.MaxSize, in.Mode, in.Metric, in.OutAbove, in.InBelow, in.SustainMinutes,
-			in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Backend, in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID))
+			in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Backend, in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID), policyJSON(policy))
 	} else {
 		var tag interface{ RowsAffected() int64 }
 		tag, err = tx.Exec(ctx, `UPDATE cloud_pools SET name=$2,type=$3,location=$4,image=$5,unit_monthly=$6,min_size=$7,max_size=$8,mode=$9,metric=$10,out_above=$11,in_below=$12,
  sustain_minutes=$13,cooldown_out_minutes=$14,cooldown_in_minutes=$15,max_step=$16,scale_in=$17,drain_minutes=$18,updated_by=$19,updated_at=$20,version=version+1,
- iac_environment_id=$22,iac_variable=$23,iac_target=$24,iac_by_id=$25
+ iac_environment_id=$22,iac_variable=$23,iac_target=$24,iac_by_id=$25,policy=$26
  WHERE id::text=$1 AND version=$21 AND archived_at IS NULL`,
 			id, in.Name, in.Type, in.Location, in.Image, price, in.MinSize, in.MaxSize, in.Mode, in.Metric, in.OutAbove, in.InBelow,
 			in.SustainMinutes, in.CooldownOutMinutes, in.CooldownInMinutes, in.MaxStep, in.ScaleIn, in.DrainMinutes, u.Username, now, in.Version,
-			in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID))
+			in.IacEnvironmentID, in.IacVariable, iacTarget, iacBy(in, u.ID), policyJSON(policy))
 		if err == nil && tag.RowsAffected() == 0 {
 			platform.Error(w, 409, "The pool changed since you opened it; reload and try again")
 			return
@@ -546,7 +602,7 @@ func (m *Module) savePool(w http.ResponseWriter, r *http.Request, id string) {
 		// Turning scale-in off, or the pool to Off or Simulate, ends any
 		// drain at once: nothing is destroyed, and a drain nobody watched
 		// while the pool was off never resumes where it stopped.
-		_, _ = tx.Exec(ctx, `UPDATE cloud_servers SET drain_at=NULL WHERE pool_id::text=$1 AND drain_at IS NOT NULL`, id)
+		_, _ = tx.Exec(ctx, `UPDATE cloud_servers SET drain_at=NULL,drain_empty_at=NULL WHERE pool_id::text=$1 AND drain_at IS NOT NULL`, id)
 	}
 	reason := "Changed by " + u.Username
 	if before == nil {
@@ -595,20 +651,22 @@ func poolLoosens(before *Pool, in PoolInput) bool {
 		in.Type != b.Type || in.Location != b.Location || in.Image != b.Image || in.Metric != b.Metric ||
 		in.OutAbove < b.OutAbove || in.InBelow > b.InBelow || in.SustainMinutes < b.SustainMinutes ||
 		in.CooldownOutMinutes < b.CooldownOutMinutes || in.CooldownInMinutes < b.CooldownInMinutes || in.DrainMinutes < b.DrainMinutes ||
+		// A policy says what is spent, when, and what runs on new servers.
+		in.Policy != nil && string(policyJSON(*in.Policy)) != string(policyJSON(b.Policy)) ||
 		in.IacEnvironmentID != b.IacEnvironmentID || in.IacVariable != b.IacVariable
 }
 
 func auditPool(p Pool) map[string]any {
 	return map[string]any{"name": p.Name, "connection": p.Connection, "type": p.Type, "location": p.Location, "image": p.Image, "minSize": p.MinSize, "maxSize": p.MaxSize,
 		"mode": p.Mode, "metric": p.Metric, "outAbove": p.OutAbove, "inBelow": p.InBelow, "sustainMinutes": p.SustainMinutes, "cooldownOutMinutes": p.CooldownOutMinutes,
-		"cooldownInMinutes": p.CooldownInMinutes, "maxStep": p.MaxStep, "scaleIn": p.ScaleIn, "drainMinutes": p.DrainMinutes}
+		"cooldownInMinutes": p.CooldownInMinutes, "maxStep": p.MaxStep, "scaleIn": p.ScaleIn, "drainMinutes": p.DrainMinutes, "policy": p.Policy}
 }
 
 func auditPoolInput(in PoolInput, connection string) map[string]any {
 	return map[string]any{"name": in.Name, "connection": connection, "type": in.Type, "location": in.Location, "image": in.Image, "minSize": in.MinSize, "maxSize": in.MaxSize,
 		"mode": in.Mode, "metric": in.Metric, "outAbove": in.OutAbove, "inBelow": in.InBelow, "sustainMinutes": in.SustainMinutes, "cooldownOutMinutes": in.CooldownOutMinutes,
 		"cooldownInMinutes": in.CooldownInMinutes, "maxStep": in.MaxStep, "scaleIn": in.ScaleIn, "drainMinutes": in.DrainMinutes,
-		"backend": in.Backend, "iacEnvironmentId": in.IacEnvironmentID, "iacVariable": in.IacVariable}
+		"backend": in.Backend, "iacEnvironmentId": in.IacEnvironmentID, "iacVariable": in.IacVariable, "policy": in.Policy}
 }
 
 // archivePool retires a pool. While it still has servers, archiving is

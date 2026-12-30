@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // RuleInput is one rule to set.
@@ -159,7 +160,7 @@ func (m *Module) principalName(ctx context.Context, kind, id string) (string, er
 		if !uuidPattern.MatchString(id) {
 			return "", refuse(400, "Choose a group")
 		}
-		if err := m.DB.QueryRow(ctx, `SELECT name FROM iam_groups WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&name); err != nil {
+		if err := m.DB.QueryRow(ctx, `SELECT name FROM `+groups+` WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), id).Scan(&name); err != nil {
 			return "", refuse(400, "No such group")
 		}
 	case "user":
@@ -215,6 +216,7 @@ func (m *Module) replaceRules(w http.ResponseWriter, r *http.Request, wd *world,
 	if page != "" {
 		pageArg = page
 	}
+	changed := map[string]any{"page": page, "before": wd.rulesOn(page), "after": in.Rules}
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// Rights rows are settings, not documents: replaced, with the old
 		// and new sets in the audit trail.
@@ -227,11 +229,17 @@ func (m *Module) replaceRules(w http.ResponseWriter, r *http.Request, wd *world,
 				return err
 			}
 		}
-		return platform.WriteAudit(ctx, tx, platform.Entry(r, "docs.permissions.update", wd.space.ID, "success", map[string]any{"page": page, "before": wd.rulesOn(page), "after": in.Rules}))
+		if t != int64(tenant.Platform) {
+			return nil
+		}
+		return platform.WriteAudit(ctx, tx, platform.Entry(r, "docs.permissions.update", wd.space.ID, "success", changed))
 	})
 	if err != nil {
 		fail(w, err, "Rights")
 		return
+	}
+	if t != int64(tenant.Platform) {
+		m.audit(r, "docs.permissions.update", wd.space.ID, changed)
 	}
 	nw, err := m.loadWorld(ctx, wd.v, wd.space.ID, false)
 	if err != nil {

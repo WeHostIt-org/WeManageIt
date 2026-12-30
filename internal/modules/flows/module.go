@@ -17,9 +17,11 @@ import (
 	"wemanageit/internal/modules/approvals"
 	"wemanageit/internal/modules/credentials"
 	"wemanageit/internal/modules/jobs"
+	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/plugins"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/tenancy"
 )
@@ -54,6 +56,11 @@ type Module struct {
 	Vault   *platform.Vault
 	Jobs    *jobs.Module
 	Actions Steps
+	// TenantTokens is the most AI tokens a tenant may use in a month, nil for
+	// no limit.
+	TenantTokens func(ctx context.Context, t tenant.ID) *int64
+	// Tenants is what Flows inside tenants need (tenanted.go).
+	Tenants TenantGate
 	// Plugins runs plugin steps; nil makes them unavailable.
 	Plugins PluginSteps
 	// Trash snapshots an item into its workspace's trash before it is
@@ -114,6 +121,9 @@ type Module struct {
 	testIndex   binaryIndex
 	// evalCancels stop the Evaluation runs this Core minds, by run ID.
 	evalCancels sync.Map
+	// devCancels stop the AI Session turns this Core works on, and
+	// devTyping holds the replies being written, by session ID.
+	devCancels, devTyping sync.Map
 	// vec is pgvector support; rag holds vector stores without a database.
 	vec vectorState
 	rag ragMem
@@ -206,7 +216,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault, queue *jo
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.flows.schema'))`); err != nil {
 		return nil, err
 	}
-	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+schemaListeners+wmiSchema+schemaUnattended+schemaExecutions+schemaAI+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaRAG); err != nil {
+	if _, err = tx.Exec(ctx, schema+schemaResume+schemaGraph+schemaWaits+schemaResponses+schemaPluginTriggers+schemaListeners+wmiSchema+schemaUnattended+schemaExecutions+schemaAI+schemaPriceList+schemaTemplates+schemaInsights+schemaBinary+schemaEvals+schemaAgentConfigs+schemaDevSessions+schemaRAG); err != nil {
 		return nil, err
 	}
 	// A Flow's runs are its tenant's work (tenant_id, tenant.go); checked on
@@ -284,6 +294,9 @@ const maxSubflowDepth = 4
 // plan checks a definition, resolves what its steps run and the inputs,
 // and returns the run's plan.
 func (m *Module) plan(ctx context.Context, workspaceID, flowID, name string, version int, def OpenFlow, input map[string]any, test bool) (plan, error) {
+	if inTenant(ctx) {
+		return plan{}, errTenantOpenFlow
+	}
 	if err := check(&def); err != nil {
 		return plan{}, err
 	}
@@ -455,7 +468,7 @@ func (m *Module) PrepareScheduled(ctx context.Context, id string, args map[strin
 		// A Schedule's or Route's owner raised for this Flow alone needs run
 		// access to every sub-Flow it runs too.
 		if workspaces.Delegated(ctx) {
-			if err := subFlowsAllowed(ctx, tx, ownRole(ctx, u), p); err != nil {
+			if err := m.subFlowsAllowed(ctx, tx, ownRole(ctx, u), p); err != nil {
 				m.blocked(ctx, ownRole(ctx, u), f.ID, "", err.Error())
 				return "", "", err
 			}
@@ -502,6 +515,11 @@ func (m *Module) begin(ctx context.Context, job string, p plan) {
 	}
 	_, _ = m.DB.Exec(ctx, `INSERT INTO flow_runs(job_id,flow_id,version,test,definition,kind,source,retry_of,attempt,error_of) VALUES($1,$2,$3,$4,$5,$6,$7,NULLIF($8,'')::uuid,$9,NULLIF($10,'')::uuid) ON CONFLICT DO NOTHING`,
 		job, p.FlowID, p.Version, p.Test, m.seal(def), kind, source, p.RetryOf, p.Attempt, p.ErrorOf)
+	if tenant.Of(ctx) != tenant.Platform && p.FlowID != "" {
+		// Executions' own events stay the platform's, so a tenant's open
+		// Flows page hears of a new run this way.
+		_ = live.Publish(ctx, m.DB, "/flows/"+p.FlowID+"/runs")
+	}
 }
 
 func trimName(s string) string { return strings.TrimSpace(s) }

@@ -1,7 +1,7 @@
 import { assert, test } from "../../observe/lib/testing";
 import { parseCases, skipsByDefault } from "./evalcases";
 import type { Graph, GraphNode, NodeSpec } from "./graph";
-import { diffGraphs, previewOf, usageText } from "./proposal";
+import { diffGraphs, itemsUsage, previewOf, usageText } from "./proposal";
 
 const node = (id: string, extra: Partial<GraphNode> = {}): GraphNode => ({
   id,
@@ -104,4 +104,23 @@ test("skipsByDefault matches what evaluations skip", () => {
   assert.equal(is("wmi.action"), true);
   assert.equal(is("core.approval"), true);
   assert.equal(is("core.set"), false);
+});
+
+test("a node's items add up what their AI requests used", () => {
+  const item = (costUsd?: number) => ({
+    json: { usage: { calls: 1, inputTokens: 1000, outputTokens: 20, costUsd } },
+  });
+  assert.equal(itemsUsage([{ json: { usage: "none" } }, {}]), "");
+  assert.equal(
+    itemsUsage([item(0.0123)]),
+    "1 AI request · 1,000 tokens in · 20 out · $0.0123",
+  );
+  assert.equal(
+    itemsUsage([item(0.2), item(0.3)]),
+    "2 AI requests · 2,000 tokens in · 40 out · $0.50",
+  );
+  assert.equal(
+    itemsUsage([item(0.2), item()]),
+    "2 AI requests · 2,000 tokens in · 40 out",
+  );
 });

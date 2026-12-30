@@ -238,6 +238,25 @@ func (c *Client) Open(ctx context.Context, key string) (io.ReadCloser, Object, e
 	return res.Body, objectOf(key, res), nil
 }
 
+// OpenRange opens length bytes of an object from offset on.
+func (c *Client) OpenRange(ctx context.Context, key string, offset, length int64) (io.ReadCloser, error) {
+	res, err := c.do(ctx, "GET", key, nil, 0, "", "Range", fmt.Sprintf("bytes=%d-%d", offset, offset+length-1))
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusPartialContent {
+		// The whole object: skip to the range.
+		if _, err = io.CopyN(io.Discard, res.Body, offset); err != nil {
+			res.Body.Close()
+			return nil, err
+		}
+	}
+	return struct {
+		io.Reader
+		io.Closer
+	}{io.LimitReader(res.Body, length), res.Body}, nil
+}
+
 func objectOf(key string, res *http.Response) Object {
 	o := Object{Key: key, Size: res.ContentLength, ContentType: res.Header.Get("Content-Type"), ETag: strings.Trim(res.Header.Get("ETag"), `"`)}
 	o.LastModified, _ = http.ParseTime(res.Header.Get("Last-Modified"))

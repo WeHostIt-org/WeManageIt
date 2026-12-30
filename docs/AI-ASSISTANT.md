@@ -169,6 +169,7 @@ Helpers are one-click questions for common work. Each is off until an administra
 | Changes and security | Prioritise by Exposure | Open vulnerability findings and the vulnerability policy |
 | Backups and cost | Backup Health Digest, Restore Test Reminders | The backup dashboard, recovery points and recovery readiness |
 | Backups and cost | Explain the Cost Change | The cost trend and this month's costs |
+| Backups and cost | Explain Cloud Spend, Suggest Cloud Sizes | [Cloud's](CLOUD.md) spend, servers, pools and unused resources; a change is only ever suggested |
 | Automation | Help with This Script | An Action's script; it is never run |
 | Automation | Draft a Runbook | An incident, when one is named |
 | Automation | Diagnose This Run | A run's output |
@@ -209,7 +210,19 @@ The provider, key and budgets you use here also serve one-shot helpers in other 
 
 ## Tenants
 
-The assistant is part of the main instance. It is not opened inside tenants.
+The assistant, helpers, digests and AI clients' settings are part of the main instance. They are not opened inside tenants.
+
+### Inside a Tenant
+
+A [tenant](TENANTS.md) has a Knowledge store of its own under **Knowledge → AI Knowledge**: a search by meaning over its Docs pages, published Runbooks and incidents.
+
+- It is off until a Tenant Owner or Admin selects **Turn On AI Knowledge**, which reads everything once. After that it follows changes every five minutes; **Index Again** reads everything anew, once a minute at most. **Turn Off** removes every passage.
+- It always uses the built-in embedder, so nothing a tenant writes goes to an AI provider and nothing is billed. The built-in embedder compares words and pairs of words, so a search in the words of the page works best.
+- Members find only what they may open: each result is opened again as them, and kinds hidden from their role are left out. Secrets in passages are masked.
+- A tenant's store holds at most 5,000 passages; the page says how many items did not fit. Each person may search 120 times an hour.
+- Turning it on or off is recorded in the tenant's Activity as `ai.knowledge.switch`.
+
+The API is `/api/tenant/knowledge`, with `/index` and `/search`.
 
 ## Audit
 

@@ -166,7 +166,7 @@ func (m *Module) KnowledgeDraft(ctx context.Context, r *http.Request, spaceID, t
 	if err != nil {
 		return "", err
 	}
-	platform.Audit(m.DB, r, "docs.page.create", id, "success")
+	m.audit(r, "docs.page.create", id)
 	return id, nil
 }
 

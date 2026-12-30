@@ -56,7 +56,7 @@ func TestDataTables(t *testing.T) {
 		json.Unmarshal([]byte(p), &port)
 	}
 	resource := idOf(call(root, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "warehouse", "type": "postgresql", "value": map[string]any{
-		"host": pg.Hostname(), "port": port, "user": pg.User.Username(), "password": "unused", "dbname": strings.TrimPrefix(pg.Path, "/"), "sslmode": "disable"}}, 200))
+		"host": pg.Hostname(), "port": port, "user": pg.User.Username(), "password": databasePassword(pg), "dbname": strings.TrimPrefix(pg.Path, "/"), "sslmode": "disable"}}, 200))
 	call(vic, "POST", base+"/query", map[string]any{"sql": "select 1"}, 403)
 	call(dana, "POST", base+"/query", map[string]any{"sql": "select 1"}, 409)
 	call(dana, "PUT", base, map[string]any{"resourceId": resource}, 403)
@@ -166,4 +166,13 @@ func TestDataTables(t *testing.T) {
 	}
 	call(dana, "DELETE", base+"/rows", map[string]any{"schema": data, "table": "orders", "key": map[string]any{"id": 2}}, 200)
 	call(dana, "POST", base+"/change", map[string]any{"action": "drop_table", "schema": data, "table": "orders"}, 200)
+}
+
+// databasePassword is the test database's password, or any text where the
+// server asks for none.
+func databasePassword(u *url.URL) string {
+	if password, set := u.User.Password(); set {
+		return password
+	}
+	return "unused"
 }

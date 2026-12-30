@@ -16,6 +16,12 @@ type Spec struct {
 	// (169.254.169.254, fd00:ec2::254, 100.100.100.200), which is blocked
 	// otherwise.
 	AllowMetadata bool `json:"allowMetadata,omitempty"`
+	// Public keeps every connection of the check on public addresses, and
+	// Hosts, when it has any, on those hosts ("*.example.com" names those
+	// below it), redirects included. Core sets them for a tenant's checks;
+	// they are never part of a saved or sent spec.
+	Public bool     `json:"-"`
+	Hosts  []string `json:"-"`
 
 	// HTTP(s), keyword, JSON query, real browser, WebSocket upgrade.
 	URL                 string            `json:"url,omitempty"`

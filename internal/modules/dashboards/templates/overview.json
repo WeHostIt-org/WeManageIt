@@ -1,0 +1,18 @@
+{
+  "name": "My Home",
+  "description": "What Overview shows, for you to arrange",
+  "widgets": [
+    {"id": "summary", "type": "estate-summary"},
+    {"id": "attention", "type": "attention", "config": {"limit": 12}},
+    {"id": "recent", "type": "recent", "config": {"limit": 6}},
+    {"id": "estate", "type": "estate-health"}
+  ],
+  "layouts": {
+    "lg": [
+      {"i": "summary", "x": 0, "y": 0, "w": 12, "h": 5},
+      {"i": "attention", "x": 0, "y": 5, "w": 8, "h": 9},
+      {"i": "recent", "x": 8, "y": 5, "w": 4, "h": 9},
+      {"i": "estate", "x": 0, "y": 14, "w": 12, "h": 7}
+    ]
+  }
+}

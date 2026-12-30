@@ -169,27 +169,46 @@ type member struct {
 	createdAt                        time.Time
 	// askedAt is when its create was asked for.
 	askedAt *time.Time
+	// emptyAt is when a draining server was first seen empty.
+	emptyAt *time.Time
+	// flow says a Flow finishes it; setup where that stands, for event.
+	flow         bool
+	setup, event string
+	host         *HostReport
+}
+
+const memberColumns = `id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership,
+ drain_empty_at,flow_id<>'',setup,setup_event,host_kind,host_memory_mb,host_used_mb,host_free_ports,host_guests,host_players,host_maintenance,host_at,
+ (SELECT max(o.created_at) FROM cloud_operations o WHERE o.server_id=s.id AND o.kind='create')`
+
+func scanMembers(rows pgx.Rows) ([]member, error) {
+	defer rows.Close()
+	var out []member
+	for rows.Next() {
+		var x member
+		var h HostReport
+		var at *time.Time
+		if err := rows.Scan(&x.id, &x.name, &x.state, &x.env, &x.bound, &x.ext, &x.drainAt, &x.protected, &x.volumes, &x.createdAt, &x.origin, &x.ownership,
+			&x.emptyAt, &x.flow, &x.setup, &x.event, &h.Kind, &h.MemoryMB, &h.UsedMB, &h.FreePorts, &h.Guests, &h.Players, &h.Maintenance, &at, &x.askedAt); err != nil {
+			return nil, err
+		}
+		if at != nil {
+			h.At = *at
+			x.host = &h
+		}
+		out = append(out, x)
+	}
+	return out, rows.Err()
 }
 
 func (m *Module) members(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, pool string) ([]member, error) {
-	rows, err := q.Query(ctx, `SELECT id::text,name,state,COALESCE(environment_id::text,''),bound,external_id,drain_at,protected OR provider_protected,volumes,created_at,origin,ownership,
- (SELECT max(o.created_at) FROM cloud_operations o WHERE o.server_id=s.id AND o.kind='create')
- FROM cloud_servers s WHERE pool_id::text=$1 AND state = ANY($2) ORDER BY created_at DESC,id`, pool, liveStates)
+	rows, err := q.Query(ctx, `SELECT `+memberColumns+` FROM cloud_servers s WHERE pool_id::text=$1 AND state = ANY($2) ORDER BY created_at DESC,id`, pool, liveStates)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	var out []member
-	for rows.Next() {
-		var x member
-		if err := rows.Scan(&x.id, &x.name, &x.state, &x.env, &x.bound, &x.ext, &x.drainAt, &x.protected, &x.volumes, &x.createdAt, &x.origin, &x.ownership, &x.askedAt); err != nil {
-			return nil, err
-		}
-		out = append(out, x)
-	}
-	return out, rows.Err()
+	return scanMembers(rows)
 }
 
 // autoscale evaluates every pool that is not Off or stopped.
@@ -223,6 +242,8 @@ type decision struct {
 	reason string
 	signal string
 	target int
+	// empty says the server a drain is for has no guests already.
+	empty bool
 }
 
 func none(reason, signal string, size int) decision {
@@ -246,9 +267,14 @@ func (m *Module) evaluatePool(ctx context.Context, id string, sends *int) {
 		return
 	}
 	switch {
-	case d.action == "none" || p.Mode == "simulate":
-		if p.Mode == "simulate" && d.action != "none" {
+	case d.action == "none" || dry(p.Mode):
+		if d.action != "none" {
 			d.reason = "Would " + d.reason
+			if p.Mode == "notify" && d.reason != p.Decision && (d.action == "out" || d.action == "drain" || d.action == "in") {
+				m.alert(ctx, "cloud-pool-notify:"+p.ID, "info", "Cloud pool "+p.Name+" would change", d.reason+". Its mode is Notify, so nothing was asked for. "+d.signal)
+			}
+		} else if p.Mode == "notify" && m.Resolve != nil && strings.HasPrefix(p.Decision, "Would ") {
+			_ = m.Resolve(ctx, "cloud-pool-notify:"+p.ID, "The pool would no longer change")
 		}
 		m.record(ctx, p, now, d, nil)
 	case p.Backend == "iac":
@@ -260,6 +286,9 @@ func (m *Module) evaluatePool(ctx context.Context, id string, sends *int) {
 	}
 }
 
+// dry says a mode asks for nothing.
+func dry(mode string) bool { return mode == "simulate" || mode == "notify" }
+
 // decide works out what a pool should do now. A non-empty stop stops the
 // pool instead.
 func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision, stop string) {
@@ -269,6 +298,9 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 	}
 	if st.Paused {
 		return none("The kill switch is on", "", p.Size), ""
+	}
+	if p.Paused {
+		return none("Paused by "+p.PausedBy, "", p.Size), ""
 	}
 	c, err := m.connection(ctx, p.ProviderID)
 	if err != nil {
@@ -299,6 +331,9 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		case "enrol_failed":
 			return d, "The agent on " + x.name + " did not enrol; look at the server, then resume the pool"
 		}
+		if x.event == eventReady && x.setup == "failed" && p.Backend == "cloud" {
+			return d, "The Flow that finishes " + x.name + " failed; look at its run, run it again, then resume the pool"
+		}
 	}
 	var open int
 	_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM cloud_operations WHERE pool_id=$1 AND state IN ('approval','queued','sending','sent')`, p.ID).Scan(&open)
@@ -309,6 +344,9 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		if x.state == "requested" || x.state == "creating" || x.state == "booting" {
 			return none("Waiting for new servers to enrol", "", size), ""
 		}
+		if x.event == eventReady && (x.setup == "waiting" || x.setup == "running") && p.Backend == "cloud" {
+			return none("Waiting for the Flow that finishes "+x.name, "", size), ""
+		}
 	}
 	if p.BackoffUntil != nil && now.Before(*p.BackoffUntil) {
 		return none("Waiting after a failed change, until "+p.BackoffUntil.Format("15:04 UTC"), "", size), ""
@@ -318,19 +356,47 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		from = *resumed
 	}
 	var changed int
-	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(count),0) FROM cloud_scale_events WHERE pool_id=$1 AND action IN ('out','in') AND mode<>'simulate' AND at > $2`, p.ID, from).Scan(&changed)
+	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(sum(count),0) FROM cloud_scale_events WHERE pool_id=$1 AND action IN ('out','in') AND mode NOT IN ('simulate','notify') AND at > $2`, p.ID, from).Scan(&changed)
 	if changed >= anomalyChanges {
 		return d, fmt.Sprintf("The pool changed by %d servers in the last hour, the most allowed; check what drives it, then resume the pool", changed)
 	}
 	if p.Backend == "iac" {
 		return m.decideIac(ctx, p, c, list, now), ""
 	}
-	if d, ok := m.drainStep(ctx, p, c, list, now); ok {
+	least, why, err := m.least(ctx, p, now)
+	if err != nil {
+		return none("Could not read the pool's scheduled capacity", "", size), ""
+	}
+	held := p.held(now)
+	if d, ok := m.drainStep(ctx, p, c, list, least, now); ok {
 		return d, ""
 	}
-	if size < p.MinSize {
-		n := min(p.MinSize-size, p.MaxStep)
-		return decision{action: "out", count: n, target: size + n, reason: fmt.Sprintf("add %d: the pool has fewer than its least servers (%d)", n, p.MinSize)}, ""
+	if size < least {
+		n := min(least-size, p.MaxStep)
+		return decision{action: "out", count: n, target: size + n, reason: fmt.Sprintf("add %d: %s", n, firstNonEmpty(why, fmt.Sprintf("the pool has fewer than its least servers (%d)", least)))}, ""
+	}
+	if held {
+		if size > least {
+			return m.inStep(ctx, p, c, list, Signal{Text: "Held at " + fmt.Sprint(least) + " servers"}, room{}, least, "", now), ""
+		}
+		return none("Held: "+why, "", size), ""
+	}
+	if !p.Policy.open(now) {
+		return none("Outside the hours this pool acts in", "", size), ""
+	}
+	// Room for guests comes first: orders that wait cannot wait for the
+	// processors to be busy.
+	free := m.roomOf(ctx, p, list, now)
+	if free.counts && free.ok {
+		if n := free.short(p); n > 0 {
+			return m.outStep(ctx, p, size, n, "The pool has too little room for its guests", free.text, now), ""
+		}
+	}
+	if p.Metric == "capacity" {
+		if !free.ok {
+			return none(free.why, free.text, size), ""
+		}
+		return m.inStep(ctx, p, c, list, Signal{Text: free.text}, free, least, "it has more room than it needs", now), ""
 	}
 	var enrolled []string
 	for _, x := range list {
@@ -351,17 +417,24 @@ func (m *Module) decide(ctx context.Context, p Pool, now time.Time) (d decision,
 		return none(sig.Reason, sig.Text, size), ""
 	}
 	if sig.Dir > 0 {
-		if size >= p.MaxSize {
-			m.alert(ctx, "cloud-pool-max:"+p.ID, "warning", "Cloud pool "+p.Name+" is at its most servers", sig.Reason+" ("+sig.Text+"), but the pool already has "+fmt.Sprint(p.MaxSize)+" servers.")
-			return none("At the most servers: "+strings.ToLower(sig.Reason[:1])+sig.Reason[1:], sig.Text, size), ""
-		}
-		if p.LastOutAt != nil && now.Sub(*p.LastOutAt) < time.Duration(p.CooldownOutMinutes)*time.Minute {
-			return none("Waiting after the last scale-out", sig.Text, size), ""
-		}
-		n := min(p.MaxStep, p.MaxSize-size)
-		return decision{action: "out", count: n, target: size + n, signal: sig.Text, reason: fmt.Sprintf("add %d: %s", n, strings.ToLower(sig.Reason[:1])+sig.Reason[1:])}, ""
+		return m.outStep(ctx, p, size, p.MaxStep, sig.Reason, sig.Text, now), ""
 	}
-	return m.inStep(ctx, p, c, list, sig, now), ""
+	return m.inStep(ctx, p, c, list, sig, free, least, fmt.Sprintf("use stayed below %d%%", p.InBelow), now), ""
+}
+
+// outStep adds up to n servers for a reason, inside the pool's most, its
+// cooldown and its own spend caps.
+func (m *Module) outStep(ctx context.Context, p Pool, size, n int, reason, text string, now time.Time) decision {
+	lower := strings.ToLower(reason[:1]) + reason[1:]
+	if size >= p.MaxSize {
+		m.alert(ctx, "cloud-pool-max:"+p.ID, "warning", "Cloud pool "+p.Name+" is at its most servers", reason+" ("+text+"), but the pool already has "+fmt.Sprint(p.MaxSize)+" servers.")
+		return none("At the most servers: "+lower, text, size)
+	}
+	if p.LastOutAt != nil && now.Sub(*p.LastOutAt) < time.Duration(p.CooldownOutMinutes)*time.Minute {
+		return none("Waiting after the last scale-out", text, size)
+	}
+	n = min(n, p.MaxStep, p.MaxSize-size)
+	return decision{action: "out", count: n, target: size + n, signal: text, reason: fmt.Sprintf("add %d: %s", n, lower)}
 }
 
 // record writes a decision that asks for nothing on the pool and, when it
@@ -410,7 +483,7 @@ func (m *Module) writeDecision(ctx context.Context, tx pgx.Tx, p Pool, now time.
 	}
 	// A decision that asks for nothing (not to act, or what a simulation
 	// would do) is kept once, until the reason changes.
-	if (d.action == "none" || p.Mode == "simulate") && d.reason == p.Decision {
+	if (d.action == "none" || dry(p.Mode)) && d.reason == p.Decision {
 		return nil
 	}
 	if ops == nil {
@@ -465,7 +538,26 @@ func (m *Module) scaleOut(ctx context.Context, p Pool, now time.Time, d decision
 	}
 	n := min(d.count, *sends)
 	var ops []string
+	unit, _, _, _ := m.priceOf(ctx, tx, c.ID, p.Type, p.Location)
+	hold := func(why string) {
+		_ = tx.Rollback(ctx)
+		m.alert(ctx, "cloud-pool-cap:"+p.ID, "warning", "Cloud pool "+p.Name+" cannot add servers", why)
+		m.record(ctx, p, now, none(why, d.signal, p.Size), nil)
+	}
+	extra := map[string]string{}
+	if err := m.fields(ctx, c, p.Location, p.Policy.FlowBy, p.Policy.Extras, extra); err != nil {
+		hold("What the pool gives its servers is no longer there: " + err.Error())
+		return
+	}
 	for i := 0; i < n; i++ {
+		// Servers asked for in this step are in the pool already.
+		if why := m.overCap(ctx, tx, p, unit, now); why != "" {
+			if len(ops) == 0 {
+				hold(why)
+				return
+			}
+			break
+		}
 		monthly, vcpus, memoryMB, err := m.checkRails(ctx, tx, c, p.Type, p.Location, "")
 		if err != nil {
 			var re railError
@@ -498,9 +590,16 @@ func (m *Module) scaleOut(ctx context.Context, p Pool, now time.Time, d decision
 		if p.Mode == "propose" || st.ApproveCreate {
 			state = "approval"
 		}
-		req, _ := json.Marshal(map[string]string{"name": name, "type": p.Type, "location": p.Location, "image": p.Image, "pool": p.Name})
+		fields := map[string]string{"name": name, "type": p.Type, "location": p.Location, "image": p.Image, "pool": p.Name}
+		for k, v := range extra {
+			fields[k] = v
+		}
+		req, _ := json.Marshal(fields)
 		if _, err = tx.Exec(ctx, `INSERT INTO cloud_servers(id,provider_id,name,origin,ownership,state,status,type,location,image,vcpus,memory_mb,monthly,created_by,pool_id)
  VALUES($1::uuid,$2::uuid,$3,'created','this','requested','unknown',$4,$5,$6,$7,$8,$9,'autoscaler',$10::uuid)`, serverID, c.ID, name, p.Type, p.Location, p.Image, vcpus, memoryMB, monthly, p.ID); err != nil {
+			return
+		}
+		if _, err = tx.Exec(ctx, labelsSQL, labelArgs(serverID, fields)...); err != nil {
 			return
 		}
 		if _, err = tx.Exec(ctx, `INSERT INTO cloud_operations(id,provider_id,server_id,kind,origin,state,request,monthly,requested_by,requested_by_id,created_at,pool_id)
@@ -547,10 +646,15 @@ func (m *Module) scaleOut(ctx context.Context, p Pool, now time.Time, d decision
 func (m *Module) poolMayCreate(ctx context.Context, tx pgx.Tx, o opRow) string {
 	var typ, location, image, mode, state string
 	var maxSize int
-	if err := tx.QueryRow(ctx, `SELECT type,location,image,mode,state,max_size FROM cloud_pools WHERE id::text=$1 AND archived_at IS NULL FOR SHARE`, o.poolID).
-		Scan(&typ, &location, &image, &mode, &state, &maxSize); err != nil {
+	var paused bool
+	var raw []byte
+	if err := tx.QueryRow(ctx, `SELECT type,location,image,mode,state,max_size,paused,policy FROM cloud_pools WHERE id::text=$1 AND archived_at IS NULL FOR SHARE`, o.poolID).
+		Scan(&typ, &location, &image, &mode, &state, &maxSize, &paused, &raw); err != nil {
 		return "The pool is gone"
 	}
+	p := Pool{ID: o.poolID}
+	_ = json.Unmarshal(raw, &p.Policy)
+	_ = tx.QueryRow(ctx, `SELECT currency FROM cloud_providers WHERE id::text=$1`, o.provider).Scan(&p.Currency)
 	switch {
 	case mode != "propose" && mode != "act":
 		return "The pool's autoscaling is no longer on"
@@ -558,6 +662,14 @@ func (m *Module) poolMayCreate(ctx context.Context, tx pgx.Tx, o opRow) string {
 		return "The pool's autoscaling stopped"
 	case typ != o.request["type"] || location != o.request["location"] || image != o.request["image"]:
 		return "The pool now asks for another size, location or image"
+	case paused:
+		return "The pool is paused"
+	case p.Policy.FirewallTemplate != o.request["firewallTemplate"] || p.Policy.FlowID != o.request["flowId"]:
+		return "The pool now asks for another firewall or Flow"
+	}
+	// The server itself is already in the pool's cost.
+	if why := m.overCap(ctx, tx, p, 0, m.now()); why != "" {
+		return why
 	}
 	var others int
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM cloud_servers WHERE pool_id::text=$1 AND id::text<>$2 AND state = ANY($3)`, o.poolID, o.server, liveStates).Scan(&others); err != nil {
@@ -583,7 +695,7 @@ func (m *Module) stopPool(ctx context.Context, p Pool, reason, level string) {
 	if err != nil || tag.RowsAffected() == 0 {
 		return
 	}
-	_, _ = tx.Exec(ctx, `UPDATE cloud_servers SET drain_at=NULL WHERE pool_id::text=$1 AND drain_at IS NOT NULL`, p.ID)
+	_, _ = tx.Exec(ctx, `UPDATE cloud_servers SET drain_at=NULL,drain_empty_at=NULL WHERE pool_id::text=$1 AND drain_at IS NOT NULL`, p.ID)
 	if _, err = tx.Exec(ctx, `INSERT INTO cloud_scale_events(pool_id,at,mode,action,size,target,reason) VALUES($1::uuid,$2,$3,'stop',$4,$4,$5)`, p.ID, now, p.Mode, p.Size, reason); err != nil {
 		return
 	}

@@ -17,6 +17,12 @@ import (
 // rollupWindow is how many recent hours are recomputed each time.
 const rollupWindow = 3 * time.Hour
 
+// schemaLoad: the traffic of an address is found without reading every
+// record (TestFirewallLoad).
+const schemaLoad = `
+CREATE INDEX sec_flows_hourly_remote ON sec_flows_hourly(remote);
+INSERT INTO module_migrations VALUES('firewall',22);`
+
 // rollup brings sec_event_hours up to date.
 func (m *Module) rollup(ctx context.Context) error {
 	tx, err := m.DB.Begin(ctx)

@@ -249,3 +249,20 @@ CREATE TABLE oncall_notes(id uuid PRIMARY KEY, schedule_id uuid NOT NULL REFEREN
  created_by_name text NOT NULL DEFAULT '', created_at timestamptz NOT NULL DEFAULT now());
 CREATE INDEX oncall_notes_schedule ON oncall_notes(schedule_id, created_at DESC);`,
 }
+
+// tenantKeys make names, open incidents and settings unique in each tenant
+// rather than on the instance. They run once the tables have tenant_id.
+const tenantKeys = `ALTER TABLE incident_settings DROP CONSTRAINT IF EXISTS incident_settings_pkey, DROP CONSTRAINT IF EXISTS incident_settings_id_check;
+CREATE UNIQUE INDEX IF NOT EXISTS incident_settings_tenant ON incident_settings(tenant_id);
+ALTER TABLE incident_rules DROP CONSTRAINT IF EXISTS incident_rules_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS incident_rules_tenant_name ON incident_rules(tenant_id,name);
+ALTER TABLE oncall_schedules DROP CONSTRAINT IF EXISTS oncall_schedules_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS oncall_schedules_tenant_name ON oncall_schedules(tenant_id,name);
+ALTER TABLE escalation_policies DROP CONSTRAINT IF EXISTS escalation_policies_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS escalation_policies_tenant_name ON escalation_policies(tenant_id,name);
+ALTER TABLE incident_integrations DROP CONSTRAINT IF EXISTS incident_integrations_name_key;
+CREATE UNIQUE INDEX IF NOT EXISTS incident_integrations_tenant_name ON incident_integrations(tenant_id,name);
+DROP INDEX IF EXISTS incidents_open_key;
+CREATE UNIQUE INDEX IF NOT EXISTS incidents_tenant_open_key ON incidents(tenant_id,dedup_key) WHERE state<>'resolved' AND dedup_key<>'';
+DROP INDEX IF EXISTS incident_paging_providers_one;
+CREATE UNIQUE INDEX IF NOT EXISTS incident_paging_providers_tenant_one ON incident_paging_providers(tenant_id, scope, coalesce(scope_id,'00000000-0000-0000-0000-000000000000'), channel) WHERE enabled;`

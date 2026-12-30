@@ -1,8 +1,10 @@
-// Command parity writes docs/GRAFANA-PARITY.md from internal/parity, and
-// runs the query checks that compare WeManageIt with Prometheus.
+// Command parity writes docs/GRAFANA-PARITY.md from internal/parity, runs
+// the query checks that compare WeManageIt with Prometheus, and feeds both a
+// live series (web/tests/grafana-comparison.mjs uses the last two).
 //
 //	go run ./cmd/parity -write docs/GRAFANA-PARITY.md
 //	go run ./cmd/parity compare -prometheus http://prometheus:9090 -core http://127.0.0.1:8080 -setup-token-file setup-token
+//	go run ./cmd/parity feed -prometheus http://prometheus:9090 -core http://127.0.0.1:8080 -ingest-token-file ingest-token
 //
 // compare writes the same generated series to Prometheus (started with
 // --web.enable-remote-write-receiver) and to Core, waits until both answer,
@@ -10,6 +12,9 @@
 // check differs. Core is reached either fresh, with its first-run setup
 // token (an administrator and an ingest token are made), or with an API
 // token and an ingest token (-api-token-file, -ingest-token-file).
+//
+// feed writes parity_sent_ms to both every second until it is stopped: the
+// time it was sent, so a panel showing it tells how old its data is.
 package main
 
 import (
@@ -24,8 +29,10 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"wemanageit/internal/parity"
@@ -34,6 +41,15 @@ import (
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "compare" {
 		if err := compare(os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "parity:", err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "feed" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := feed(ctx, os.Args[2:]); err != nil {
 			fmt.Fprintln(os.Stderr, "parity:", err)
 			os.Exit(1)
 		}
@@ -62,6 +78,40 @@ func main() {
 		}
 	default:
 		fmt.Print(report)
+	}
+}
+
+func feed(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("feed", flag.ExitOnError)
+	prom := fs.String("prometheus", "http://127.0.0.1:9090", "Prometheus address")
+	core := fs.String("core", "http://127.0.0.1:8080", "WeManageIt Core address")
+	ingestFile := fs.String("ingest-token-file", "", "file holding a Core ingest token for metrics")
+	_ = fs.Parse(args)
+	token, err := readSecret(*ingestFile)
+	if err != nil {
+		return err
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+		batch := parity.Sent(time.Now())
+		// At the same moment, so neither has a head start.
+		failed := make(chan error, 2)
+		go func() {
+			failed <- parity.Push(ctx, client, strings.TrimRight(*prom, "/")+"/api/v1/write", nil, batch)
+		}()
+		go func() {
+			failed <- parity.Push(ctx, client, strings.TrimRight(*core, "/")+"/ingest/v1/write", http.Header{"Authorization": {"Bearer " + token}}, batch)
+		}()
+		if err := errors.Join(<-failed, <-failed); err != nil && ctx.Err() == nil {
+			return err
+		}
 	}
 }
 

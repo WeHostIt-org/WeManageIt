@@ -146,7 +146,7 @@ export default function DashboardSettings({
           </button>
         </div>
       </header>
-      {!board.canEdit && (
+      {!board.canEdit && !board.provisionedFrom && (
         <p className="dg-note">
           You may view this dashboard but not change it.
         </p>
@@ -1849,8 +1849,8 @@ export function PermissionTable({
       </form>
       {provisioned && (
         <p className="dg-note">
-          This folder is provisioned; changes may be replaced the next time it
-          is applied.
+          This folder is provisioned. If its bundle sets permissions, changes
+          made here are replaced the next time it is applied.
         </p>
       )}
       <div className="form-actions">

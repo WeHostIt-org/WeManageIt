@@ -130,13 +130,17 @@ func fetchMetadata(ctx context.Context, raw string) (string, error) {
 	if !trustedURL(raw) {
 		return "", errors.New("The metadata URL must be https")
 	}
+	return metadataBody(ctx, metadataClient(15*time.Second), raw)
+}
+
+func metadataBody(ctx context.Context, client *http.Client, raw string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", raw, nil)
 	if err != nil {
 		return "", err
 	}
-	res, err := metadataClient(15 * time.Second).Do(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("Could not fetch the metadata: %w", err)
 	}
@@ -259,7 +263,7 @@ func (m *Module) refreshMetadata(ctx context.Context, p Provider, s providerSecr
 	if s.SAMLMetadataURL == "" || (!force && time.Since(s.SAMLFetched) < 24*time.Hour) {
 		return s, nil
 	}
-	body, err := fetchMetadata(ctx, s.SAMLMetadataURL)
+	body, err := metadataFor(ctx, p, s, s.SAMLMetadataURL)
 	if err == nil {
 		var ed *saml.EntityDescriptor
 		if ed, err = parseMetadata(body); err == nil && ed.EntityID != p.Issuer {
@@ -273,6 +277,9 @@ func (m *Module) refreshMetadata(ctx context.Context, p Provider, s providerSecr
 	s.SAMLMetadata, s.SAMLFetched = body, time.Now()
 	stored := s
 	raw, _ := json.Marshal(stored)
+	if p.own != nil {
+		return s, m.ofTenants().SignInSecret(ctx, p.ID, m.Vault.Seal(string(raw)))
+	}
 	_, err = m.DB.Exec(ctx, `UPDATE auth_providers SET secret=$2 WHERE id=$1`, p.ID, m.Vault.Seal(string(raw)))
 	return s, err
 }
@@ -388,7 +395,7 @@ func (m *Module) startSAML(w http.ResponseWriter, r *http.Request, p Provider, s
 }
 
 func (m *Module) samlMetadata(w http.ResponseWriter, r *http.Request) {
-	p, s, err := m.provider(r.Context(), r.PathValue("id"))
+	p, s, err := m.signInProvider(r.Context(), r.PathValue("id"))
 	if err != nil || p.Kind != "saml" {
 		http.NotFound(w, r)
 		return
@@ -436,7 +443,7 @@ func (m *Module) samlACS(w http.ResponseWriter, r *http.Request) {
 		reject("SAML response without a sign-in this site started (IdP-initiated sign-in is off)")
 		return
 	}
-	p, s, err := m.provider(r.Context(), id)
+	p, s, err := m.signInProvider(r.Context(), id)
 	if err != nil || p.Kind != "saml" || (!p.Enabled && !flow.Test) || p.Version != flow.Version {
 		reject("SAML provider unavailable")
 		return
@@ -487,6 +494,16 @@ func (m *Module) acceptAssertion(ctx context.Context, p Provider, a *saml.Assert
 	if a.Conditions != nil && !a.Conditions.NotOnOrAfter.IsZero() {
 		expires = a.Conditions.NotOnOrAfter.Add(5 * time.Minute)
 	}
+	if p.own != nil {
+		fresh, err := m.ofTenants().SignInAssertion(ctx, p.ID, a.ID, expires)
+		if err != nil {
+			return "", nil, err
+		}
+		if !fresh {
+			return "", nil, errors.New("This SAML assertion was already used")
+		}
+		return assertionClaims(p, a)
+	}
 	tag, err := m.DB.Exec(ctx, `INSERT INTO auth_saml_assertions(provider_id,assertion_id,expires_at) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, p.ID, a.ID, expires)
 	if err != nil {
 		return "", nil, err
@@ -495,6 +512,11 @@ func (m *Module) acceptAssertion(ctx context.Context, p Provider, a *saml.Assert
 		return "", nil, errors.New("This SAML assertion was already used")
 	}
 	_, _ = m.DB.Exec(ctx, `DELETE FROM auth_saml_assertions WHERE expires_at<now()`)
+	return assertionClaims(p, a)
+}
+
+// assertionClaims reads an assertion's subject and attributes.
+func assertionClaims(p Provider, a *saml.Assertion) (string, map[string]any, error) {
 	claims := map[string]any{}
 	subject := ""
 	if a.Subject != nil && a.Subject.NameID != nil {
@@ -578,12 +600,16 @@ func (m *Module) samlFinish(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fail = m.linkFailures(fail, linkedUser, flow)
-	p, _, err := m.provider(r.Context(), flow.ProviderID)
+	p, _, err := m.signInProvider(r.Context(), flow.ProviderID)
 	if reason, code := providerChanged(p, err, flow); code != "" {
 		fail(reason, code)
 		return
 	}
 	test := func(subject string, claims map[string]any, failure string) {
+		if p.own != nil {
+			m.completeTenantSSO(w, r, r.Context(), p, flow, linkedUser, subject, claims, failure, fail)
+			return
+		}
 		t := m.finishTest(r, p, flow, subject, claims, failure)
 		outcome := "tested"
 		if !t.OK {

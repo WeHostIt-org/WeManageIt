@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 )
 
@@ -251,6 +253,26 @@ func (m *Module) RunFlowWith(ctx context.Context, u platform.User, id string, in
 		return "", err
 	}
 	return j.ID, nil
+}
+
+// Started reads a run RunFlowWith started. Its record is written when it
+// starts, so one that still waits in the queue has none yet: that answers
+// a Run that is queued, not that it is gone.
+func (m *Module) Started(ctx context.Context, id string) (Run, error) {
+	run, err := m.Run(ctx, id)
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return run, err
+	}
+	run = Run{}
+	run.JobID = id
+	if err := m.DB.QueryRow(ctx, `SELECT state FROM jobs WHERE id::text=$1 AND kind='flow.run'`, id).Scan(&run.State); err != nil {
+		return run, err
+	}
+	// It started between the two reads.
+	if started, err := m.Run(ctx, id); err == nil {
+		return started, nil
+	}
+	return run, nil
 }
 
 // RecentRuns are a Flow's latest runs that were not tests, newest first.

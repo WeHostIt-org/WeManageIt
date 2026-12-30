@@ -142,7 +142,7 @@ func (m *Module) collectWeb(ctx context.Context, live Live) (Batch, error) {
 		}
 	}
 	// Monitors: the host they check, and the certificate they saw.
-	rows, err = m.DB.Query(ctx, `SELECT m.id::text,m.type,m.spec,s.cert FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id`)
+	rows, err = m.DB.Query(ctx, `SELECT m.id::text,m.type,m.spec,s.cert FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.tenant_id=1`)
 	if err != nil {
 		return b, err
 	}

@@ -286,3 +286,28 @@ func TestBackupStateHost(t *testing.T) {
 		}
 	}
 }
+
+// TestAppBackupsHost (plugin API 24): ctx.backups.apps answers for the
+// plugin's own contributed apps, under the rules of ctx.backups.state.
+func TestAppBackupsHost(t *testing.T) {
+	var asked []pluginkit.App
+	m := &Module{Host: Host{AppBackups: func(_ context.Context, apps []pluginkit.App) (any, error) {
+		asked = apps
+		return []any{}, nil
+	}}}
+	apps := &pluginkit.Contributes{Apps: []pluginkit.App{{ID: "vault", Images: []string{"vault/*"}}}}
+	call := func(mf pluginkit.Manifest, inv invocation) error {
+		inv.Plugin = &mf
+		_, err := m.backupState(context.Background(), inv, hostCall{Fn: "backupState.apps"}, func(string) error { return nil })
+		return err
+	}
+	admin := invocation{Caller: &Caller{ID: "u1", Role: "admin"}}
+	if err := call(pluginkit.Manifest{API: 24, Contributes: apps}, admin); err != nil || len(asked) != 1 || asked[0].ID != "vault" {
+		t.Fatal(err, asked)
+	}
+	if call(pluginkit.Manifest{API: 23, Contributes: apps}, admin) == nil || call(pluginkit.Manifest{API: 24}, admin) == nil ||
+		call(pluginkit.Manifest{API: 24, Contributes: apps}, invocation{Caller: &Caller{ID: "u2", Role: "operator"}}) == nil ||
+		call(pluginkit.Manifest{API: 24, Contributes: apps}, invocation{Owner: "ws-1", Background: "job"}) == nil {
+		t.Fatal("allowed")
+	}
+}

@@ -85,6 +85,12 @@ const outcomes: Record<string, string> = {
     "Your access requires a different sign-in provider. Use the provider your administrator set for your role.",
   "not-provisioned":
     "There is no {product} account for this sign-in. Ask an administrator for an invitation.",
+  "email-domain":
+    "Your email address is not in one of this tenant's verified domains. Ask a Tenant Owner for an invitation.",
+  "connect-first":
+    "You already have an account in this tenant. Sign in with it, then connect it to this provider under Your Account.",
+  "members-full":
+    "This tenant has no room for another member. Ask a Tenant Owner.",
   released:
     "This sign-in was released from a removed account and is not linked to any account yet. Sign in to your {product} account another way and link it under Settings, Your Account, or ask an administrator for an invitation.",
 };
@@ -121,6 +127,12 @@ export default function Auth({
     [registration, setRegistration] = useState(false),
     [register, setRegister] = useState(false),
     [providers, setProviders] = useState<SignInProvider[]>([]),
+    [byEmail, setByEmail] = useState(false),
+    // The tenant's own identity provider, at its sign-in address.
+    [own, setOwn] = useState<{
+      provider: { id: string; name: string } | null;
+      address?: string;
+    } | null>(null),
     [invite, setInvite] = useState(
       () => new URLSearchParams(location.search).get("invite") ?? "",
     ),
@@ -221,6 +233,7 @@ export default function Auth({
         registration: boolean;
         providers: typeof providers;
         passwordless?: boolean;
+        emailSignIn?: boolean;
       }>("/auth/status"),
     ])
       .then(([d, s]) => {
@@ -232,6 +245,14 @@ export default function Auth({
         setRegistration(!onDomain && s.registration);
         setProviders(onDomain ? [] : s.providers.filter((p) => !p.guests));
         setPasswordless(!onDomain && !!s.passwordless);
+        setByEmail(!onDomain && !!s.emailSignIn);
+        const slug = d.slug ?? pathSlug;
+        if (slug)
+          void api<NonNullable<typeof own>>(
+            "/tenancy/sign-in?tenant=" + encodeURIComponent(slug),
+          )
+            .then(setOwn)
+            .catch(() => {});
       })
       .catch((e) => setError(message(e)));
     const auth = new URLSearchParams(location.search).get("auth");
@@ -343,6 +364,21 @@ export default function Auth({
     } catch (err) {
       errs.fail(err, inviteTerms);
     } finally {
+      setBusy(false);
+    }
+  }
+  async function acceptWithTenant() {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api<{ url: string }>(
+        "/tenancy/invitations/sign-in",
+        "POST",
+        { token: tenantInvite },
+      );
+      location.assign(r.url);
+    } catch (err) {
+      setError(message(err));
       setBusy(false);
     }
   }
@@ -539,11 +575,26 @@ export default function Auth({
           <div className="auth-invite">
             <h3>You Are Invited to {tenantOffer.tenant}</h3>
             <p className="muted">
-              You will join as {roleLabel(tenantOffer.role)}. The link works
-              once, until {formatDateTime(tenantOffer.expiresAt)}.
+              You will join as{" "}
+              {roleLabel(tenantOffer.role, tenantOffer.roleName)}. The link
+              works once, until {formatDateTime(tenantOffer.expiresAt)}.
               {tenantOffer.note && ` “${tenantOffer.note}”`}
             </p>
             <ErrorBox error={error} stay />
+            {tenantOffer.provider && (
+              <div className="auth-providers">
+                <button
+                  type="button"
+                  className="primary full"
+                  disabled={busy}
+                  onClick={() => void acceptWithTenant()}
+                >
+                  <Building2 size={18} aria-hidden="true" />
+                  Accept with {tenantOffer.provider}
+                </button>
+                <p className="muted">Or create an account with a password.</p>
+              </div>
+            )}
             <form
               ref={errs.formRef}
               onSubmit={acceptTenantInvite}
@@ -573,7 +624,10 @@ export default function Auth({
                   autoComplete="new-password"
                 />
               </Field>
-              <button className="primary full" disabled={busy}>
+              <button
+                className={tenantOffer.provider ? "full" : "primary full"}
+                disabled={busy}
+              >
                 Create Account
               </button>
             </form>
@@ -857,7 +911,29 @@ export default function Auth({
                 <ArrowRight size={18} />
               </button>
             </form>
-            {!setup && !register && (providers.length > 0 || passwordless) && (
+            {!setup && !register && own?.provider && (
+              <div className="auth-providers">
+                {own.address ? (
+                  // Sign-in through a provider comes back to the main
+                  // address, so it begins there too.
+                  <a className="button full" href={own.address}>
+                    <Building2 size={18} aria-hidden="true" />
+                    Continue with {own.provider.name}
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    className="full"
+                    disabled={busy}
+                    onClick={() => void provider(own.provider!.id)}
+                  >
+                    <Building2 size={18} aria-hidden="true" />
+                    Continue with {own.provider.name}
+                  </button>
+                )}
+              </div>
+            )}
+            {!setup && !register && (byEmail || passwordless) && (
               <div className="auth-providers">
                 {passwordless && (
                   <Button
@@ -883,7 +959,7 @@ export default function Auth({
                       Continue with {p.name}
                     </button>
                   ))}
-                {providers.length > 0 && (
+                {byEmail && (
                   <form className="auth-route" onSubmit={route}>
                     <Field label="Or continue with your work email">
                       <input

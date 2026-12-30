@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Run is one run of a Runbook: a record people advance step by step.
@@ -379,6 +380,9 @@ func (m *Module) subject(ctx context.Context, u platform.User, kind, id string) 
 	if kind == "" && id == "" {
 		return nil, nil
 	}
+	if inTenant(ctx) {
+		return nil, httpError{400, "Runs in a tenant have no subject"}
+	}
 	s := &Subject{Kind: kind, ID: id}
 	var err error
 	switch kind {
@@ -398,7 +402,8 @@ func (m *Module) subject(ctx context.Context, u platform.User, kind, id string) 
 }
 
 func (m *Module) gate(ctx context.Context, c ChangeRequest) error {
-	if m.Changes == nil {
+	// The change calendar is the platform's.
+	if m.Changes == nil || inTenant(ctx) {
 		return nil
 	}
 	d, err := m.Changes(ctx, c)
@@ -791,7 +796,11 @@ func (m *Module) stepAction(w http.ResponseWriter, r *http.Request) {
 			name := strings.TrimSpace(in.User)
 			if name != "" {
 				var exists bool
-				_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE username=$1 AND status='active')`, name).Scan(&exists)
+				if inTenant(ctx) {
+					_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users u JOIN tenant_members x ON x.user_id=u.id AND x.tenant_id=$2 AND x.removed_at IS NULL WHERE u.username=$1 AND u.status='active')`, name, int64(tenant.Of(ctx))).Scan(&exists)
+				} else {
+					_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE username=$1 AND status='active')`, name).Scan(&exists)
+				}
 				if !exists {
 					return httpError{400, "Unknown user"}
 				}
@@ -1012,7 +1021,7 @@ func (m *Module) end(w http.ResponseWriter, r *http.Request, abandon bool) {
 		writeErr(w, err)
 		return
 	}
-	if m.Ended != nil && !run.Test {
+	if m.Ended != nil && !run.Test && !inTenant(ctx) {
 		run.State = state
 		go m.Ended(context.WithoutCancel(ctx), run)
 	}

@@ -3,12 +3,14 @@ package observability
 import (
 	"bytes"
 	"compress/gzip"
+	"compress/zlib"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -18,6 +20,8 @@ import (
 
 	"wemanageit/internal/telemetry/ingest"
 	"wemanageit/internal/telemetry/model"
+
+	"github.com/klauspost/compress/zstd"
 )
 
 type pushCase struct {
@@ -141,6 +145,28 @@ func TestPushProtocolsSecurity(t *testing.T) {
 	if stats.Pushes["influx"].Rejected != 1 || stats.Pushes["loki"].Accepted != 2 {
 		t.Fatalf("push stats %+v", stats.Pushes)
 	}
+	// Each refused line has its reason, in the message and as data.
+	var partial struct {
+		Code, Message string
+		Data          []influxLineError
+	}
+	w = pushTo(public, "/ingest/influx/api/v2/write", "text/plain", "ok value=1\nbad value=\nnofields\nok value=2 yesterday\n"+strings.Repeat("x\n", 9), map[string]string{"Authorization": "Token " + tok})
+	if err := json.Unmarshal(w.Body.Bytes(), &partial); err != nil || w.Code != 400 || partial.Code != "invalid" || len(partial.Data) != 12 {
+		t.Fatalf("partial write: %d %v %s", w.Code, err, w.Body)
+	}
+	if d := partial.Data[1]; d.Line != 3 || d.Original != "nofields" || d.Reason == "" {
+		t.Fatalf("the third line's error %+v", d)
+	}
+	for _, want := range []string{"1 values stored, 12 lines refused", "line 2: ", "line 3: ", "line 4: invalid timestamp", "and 2 more"} {
+		if !strings.Contains(partial.Message, want) {
+			t.Fatalf("message %q lacks %q", partial.Message, want)
+		}
+	}
+	w = pushTo(public, "/ingest/influx/write", "text/plain", "bad value=\n", map[string]string{"Authorization": "Token " + tok})
+	if !strings.Contains(w.Body.String(), `"error":"partial write: 0 values stored, 1 lines refused; line 1: `) {
+		t.Fatalf("version 1's partial write: %s", w.Body)
+	}
+
 }
 
 func TestIngestSources(t *testing.T) {
@@ -482,4 +508,72 @@ func remoteWriteBody(t *testing.T, metric string, labels map[string]string) []by
 		t.Fatal(err)
 	}
 	return b
+}
+
+// The Datadog agent's addresses: the key check, each kind of body and its
+// compression, and what a token may send.
+func TestDatadogPush(t *testing.T) {
+	m, db := testModule(t)
+	ctx := context.Background()
+	_, _ = db.Exec(ctx, `INSERT INTO environments VALUES($1,'web-a')`, envA)
+	private, public := mux(m)
+	_, tok := newIngestToken(t, private, []string{"metrics", "logs"}, envA)
+	_, mtok := newIngestToken(t, private, []string{"metrics"}, envA)
+	for key, code := range map[string]int{tok: 200, "wmi_ingest_nope": 403, "": 403} {
+		if w := call(t, public, "GET", "/ingest/datadog/api/v1/validate?api_key="+key, nil, adminUser, nil); w.Code != code {
+			t.Fatalf("validate %q: %d %s", key, w.Code, w.Body)
+		}
+	}
+	now := strconv.FormatInt(time.Now().Unix(), 10)
+	pack := func(encoding, body string) string {
+		var b bytes.Buffer
+		var w io.WriteCloser
+		switch encoding {
+		case "zstd":
+			w, _ = zstd.NewWriter(&b)
+		case "deflate":
+			w = zlib.NewWriter(&b)
+		default:
+			return body
+		}
+		_, _ = w.Write([]byte(body))
+		_ = w.Close()
+		return b.String()
+	}
+	for _, c := range []struct {
+		path, encoding, body, token string
+		code                        int
+	}{
+		{"/api/v1/series", "deflate", `{"series":[{"metric":"dd.gauge","points":[[` + now + `,2]],"tags":["wmi_environment:elsewhere"]}]}`, tok, 202},
+		{"/api/v2/series", "zstd", `{"series":[{"metric":"dd.count","type":1,"points":[{"timestamp":` + now + `,"value":4}]}]}`, tok, 202},
+		{"/api/v1/check_run", "", `[{"check":"up","status":0,"timestamp":` + now + `}]`, tok, 202},
+		{"/api/v2/logs", "zstd", `[{"message":"dd log","service":"web"}]`, tok, 202},
+		{"/intake/", "", `{"events":{"api":[{"msg_title":"dd event","timestamp":` + now + `}]}}`, tok, 202},
+		{"/intake/", "", `{"events":{"api":[{"msg_title":"left out","timestamp":` + now + `}]}}`, mtok, 202},
+		{"/api/v2/logs", "", `[{"message":"refused"}]`, mtok, 403},
+		{"/api/v1/series", "", `{"series":[]}`, "wmi_ingest_nope", 403},
+		{"/api/v1/series", "", `nonsense`, tok, 400},
+		{"/api/v2/series", "zstd", "not zstd", tok, 400},
+	} {
+		body := c.body
+		if body != "not zstd" {
+			body = pack(c.encoding, body)
+		}
+		w := pushTo(public, "/ingest/datadog"+c.path, "application/json", body, map[string]string{"DD-API-KEY": c.token, "Content-Encoding": c.encoding})
+		if w.Code != c.code {
+			t.Fatalf("%s: %d %s, want %d", c.path, w.Code, w.Body, c.code)
+		}
+	}
+	_ = m.Store.Flush(ctx)
+	var series, logs int
+	_ = m.Store.DB.QueryRow(ctx, `SELECT count(*) FROM obs_series WHERE metric IN ('dd_gauge','dd_count','datadog_service_check') AND environment_id=$1 AND labels->>'wmi_source'='datadog'`, envA).Scan(&series)
+	_ = m.Store.DB.QueryRow(ctx, `SELECT count(*) FROM obs_logs WHERE body IN ('dd log','dd event','left out','refused')`).Scan(&logs)
+	if series != 3 || logs != 2 {
+		t.Fatalf("%d series and %d logs stored, want 3 and 2", series, logs)
+	}
+	// A preview starts counts from nothing and stores nothing.
+	pv := call(t, private, "POST", "/api/observe/ingest-sources/preview", map[string]any{"protocol": "datadog", "body": `{"series":[{"metric":"dd.count","type":"count","points":[[` + now + `,4]]}]}`}, adminUser, nil)
+	if pv.Code != 200 || !strings.Contains(pv.Body.String(), `"metric":"dd_count"`) || !strings.Contains(pv.Body.String(), `"value":4`) {
+		t.Fatalf("preview: %d %s", pv.Code, pv.Body)
+	}
 }

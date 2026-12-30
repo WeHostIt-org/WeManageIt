@@ -319,7 +319,7 @@ func (m *Module) startPluginRun(ctx context.Context, f Flow, n Node, how string,
 	if err != nil {
 		return err
 	}
-	if err := subFlowsAllowed(ctx, m.DB, owner, p); err != nil {
+	if err := m.subFlowsAllowed(ctx, m.DB, owner, p); err != nil {
 		m.blocked(ctx, owner, f.ID, "", n.Name+": "+err.Error())
 		return err
 	}

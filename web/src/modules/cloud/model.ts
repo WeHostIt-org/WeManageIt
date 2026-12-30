@@ -9,6 +9,20 @@ export type ProviderKind = {
   endpoint: string;
   scope: string;
   protection: boolean;
+  /** reboot, rescue, rebuild, reinstall, snapshot. */
+  abilities: string[];
+  quotas: boolean;
+  /** Its API gives invoices. */
+  invoices: boolean;
+  /** The connection also needs a project, a user and regions. */
+  options: boolean;
+};
+
+/** ConnectionOptions are a provider's own settings that are not secret. */
+export type ConnectionOptions = {
+  project?: string;
+  user?: string;
+  regions?: string[];
 };
 
 export type Connection = {
@@ -32,6 +46,11 @@ export type Connection = {
   createdMonthly: string;
   revision: number;
   createdBy: string;
+  options: ConnectionOptions;
+  /** The account's own limit on servers, where the provider tells none. */
+  serverLimit: number;
+  resourcesAt: string | null;
+  resourcesMessage: string;
 };
 
 export type ConnectionInput = {
@@ -46,6 +65,8 @@ export type ConnectionInput = {
   maxMemoryGb: number;
   maxMonthly: string;
   revision: number;
+  options?: ConnectionOptions;
+  serverLimit: number;
 };
 
 export type Kind = "managed" | "agent" | "unmanaged" | "unknown";
@@ -90,6 +111,37 @@ export type CloudServer = {
   version: number;
   /** The IaC environment whose built-in state holds the server. */
   managedBy?: IacRef;
+  role: string;
+  customer: string;
+  game: string;
+  /** When its time to live ends and WeManageIt destroys it. */
+  expiresAt: string | null;
+  /** How often a snapshot is taken: 0 never, 24 or 168. */
+  snapshotHours: number;
+  snapshotKeep: number;
+  snapshotNext: string | null;
+  rescue: boolean;
+  /** Its Flow's state: "", waiting, running, done or failed. */
+  setup: string;
+  setupEvent: string;
+  setupRun: string;
+  setupMessage: string;
+  flowId: string;
+  /** What it earns a month, where a Flow reports it. */
+  revenue: string;
+  host?: HostReport;
+};
+
+/** HostReport is what a panel says of a server that hosts guests. */
+export type HostReport = {
+  kind: string;
+  memoryMb: number;
+  usedMb: number;
+  freePorts: number;
+  guests: number;
+  players: number;
+  maintenance: boolean;
+  at: string;
 };
 
 /** An IaC environment that manages a cloud server. */
@@ -114,6 +166,12 @@ export type Settings = {
   selfApproval: boolean;
   approvalGroups: string[];
   enrolMinutes: number;
+  /** Harden a new server on its first boot. */
+  baseline: boolean;
+  /** What happens to one whose agent never enrolled. */
+  enrolCleanup: "leave" | "ask" | "destroy";
+  /** The most a last snapshot may cost a month; empty for no cap. */
+  finalSnapshotMax: string;
   version: number;
 };
 
@@ -292,7 +350,7 @@ export type Operation = {
   connection: string;
   serverId: string;
   serverName: string;
-  kind: "create" | "destroy" | "resize" | "stop" | "start";
+  kind: "create" | "destroy" | ChangeKind;
   origin: string;
   state: OpState;
   request: Record<string, string>;
@@ -309,12 +367,58 @@ export type Operation = {
   finishedAt: string | null;
 };
 
-export type CreateInput = {
+/** Extras are the parts of a create that a person and a pool share. */
+export type Extras = {
+  firewallTemplate: string;
+  network: string;
+  sshKeys: string[];
+  tags: Record<string, string>;
+  role: string;
+  customer: string;
+  game: string;
+  flowId: string;
+};
+
+export const noExtras = (): Extras => ({
+  firewallTemplate: "",
+  network: "",
+  sshKeys: [],
+  tags: {},
+  role: "",
+  customer: "",
+  game: "",
+  flowId: "",
+});
+
+export type CreateInput = Extras & {
   connection: string;
   name: string;
   type: string;
   location: string;
   image: string;
+  count: number;
+  ttlHours: number;
+};
+
+/** ttlChoices are the times to live to choose from, in hours. */
+export const ttlChoices: [number, string][] = [
+  [0, "Never"],
+  [1, "1 Hour"],
+  [4, "4 Hours"],
+  [12, "12 Hours"],
+  [24, "1 Day"],
+  [72, "3 Days"],
+  [168, "7 Days"],
+  [720, "30 Days"],
+];
+
+/** Plan is what a change that was only checked would do. */
+export type Plan = {
+  state: "checked";
+  label: string;
+  monthly: string;
+  currency: string;
+  fingerprint: string;
 };
 
 export const opStateLabels: Record<OpState, string> = {
@@ -359,7 +463,15 @@ export const lifecycleLabel = (s: string) =>
     destroyed: "Destroyed",
   })[s] ?? "";
 
-export type ChangeKind = "resize" | "stop" | "start";
+export type ChangeKind =
+  | "resize"
+  | "stop"
+  | "start"
+  | "reboot"
+  | "rescue"
+  | "unrescue"
+  | "rebuild"
+  | "snapshot";
 
 /** opVerbs name an operation's kind: the verb and its -ing form. */
 export const opVerbs: Record<Operation["kind"], [string, string]> = {
@@ -368,13 +480,27 @@ export const opVerbs: Record<Operation["kind"], [string, string]> = {
   resize: ["Resize", "Resizing"],
   stop: ["Stop", "Stopping"],
   start: ["Start", "Starting"],
+  reboot: ["Reboot", "Rebooting"],
+  rescue: ["Rescue", "Rescuing"],
+  unrescue: ["End Rescue of", "Ending Rescue of"],
+  rebuild: ["Rebuild", "Rebuilding"],
+  snapshot: ["Take Snapshot of", "Taking Snapshot of"],
 };
 
 export const changeLabels: Record<ChangeKind, string> = {
   resize: "Resize Server",
   stop: "Stop Server",
   start: "Start Server",
+  reboot: "Reboot Server",
+  rescue: "Start Rescue System",
+  unrescue: "End Rescue System",
+  rebuild: "Rebuild Server",
+  snapshot: "Take Snapshot",
 };
+
+/** interrupts says whether a change stops what runs on the server, so it
+ * asks for the server's name typed. */
+export const interrupts = (k: ChangeKind) => k !== "start" && k !== "snapshot";
 
 /** changeBlock says why a server cannot be resized, stopped or started
  * through WeManageIt, from what the page knows (Core reads the provider
@@ -384,10 +510,19 @@ export function changeBlock(
   c: Connection | undefined,
   paused: boolean,
   kind: ChangeKind,
+  abilities?: string[],
 ) {
   if (s.kind !== "managed")
     return "WeManageIt changes only servers it created itself.";
-  if (s.poolId) return "This server is its pool's; change the pool instead.";
+  if (s.poolId && kind !== "reboot" && kind !== "snapshot")
+    return "This server is its pool's; change the pool instead.";
+  const ability = kind === "unrescue" ? "rescue" : kind;
+  if (
+    abilities &&
+    !["resize", "stop", "start"].includes(kind) &&
+    !abilities.includes(ability)
+  )
+    return "The provider has no such action in its API.";
   if (!c?.actions) return "This connection does not allow changes.";
   if (paused) return "Cloud changes are stopped by the kill switch.";
   if (!["booting", "enrolled", "enrol_failed"].includes(s.state))
@@ -398,6 +533,20 @@ export function changeBlock(
     return "The server is not stopped.";
   if (kind === "resize" && s.status !== "off")
     return "Stop the server before resizing it.";
+  if ((kind === "reboot" || kind === "rescue") && s.status !== "running")
+    return "The server is not running.";
+  if (kind === "rescue" && s.rescue)
+    return "The server is already in its rescue system.";
+  if (kind === "unrescue" && !s.rescue)
+    return "The server is not in its rescue system.";
+  if (kind === "snapshot" && s.status !== "running" && s.status !== "off")
+    return "Wait until the server is running or stopped.";
+  if (kind === "rebuild") {
+    if (!c.destroy)
+      return "A rebuild erases the disk, and this connection does not allow destroying.";
+    if (s.protected || s.providerProtected) return "This server is protected.";
+    if (s.rescue) return "End the rescue system first.";
+  }
   return "";
 }
 
@@ -421,7 +570,7 @@ export function destroyBlock(
   return "";
 }
 
-export type PoolMode = "off" | "simulate" | "propose" | "act";
+export type PoolMode = "off" | "simulate" | "notify" | "propose" | "act";
 
 /** Pool is a group of servers of one size on one connection (CP3). */
 export type Pool = {
@@ -436,7 +585,7 @@ export type Pool = {
   minSize: number;
   maxSize: number;
   mode: PoolMode;
-  metric: "cpu" | "memory";
+  metric: PoolMetric;
   outAbove: number;
   inBelow: number;
   sustainMinutes: number;
@@ -476,7 +625,96 @@ export type Pool = {
   iacTarget: string;
   /** An autoscale plan of the environment waits for review or apply. */
   iacPending: boolean;
+  policy: PoolPolicy;
+  /** The fewest servers now: the pool's own, or scheduled capacity. */
+  least: number;
+  paused: boolean;
+  pausedBy: string;
+  holdSize: number | null;
+  holdUntil: string | null;
+  holdBy: string;
+  queuedOrders: number;
+  queuedMemoryMb: number;
+  queuedAt: string | null;
 };
+
+export type PoolMetric = "cpu" | "memory" | "capacity";
+
+export const metricLabels: Record<PoolMetric, string> = {
+  cpu: "CPU Use",
+  memory: "Memory Use",
+  capacity: "Memory Given to Guests",
+};
+
+/** PoolPolicy is what a pool weighs beside its thresholds, and what it
+ * gives its servers. */
+export type PoolPolicy = Extras & {
+  headroom: number;
+  guestMemoryMb: number;
+  minFreePorts: number;
+  dayCap: string;
+  monthCap: string;
+  fromHour: number;
+  toHour: number;
+  /** 0 is Sunday; none means every day. */
+  days: number[];
+  timezone: string;
+  waitHours: number;
+  finalSnapshot: boolean;
+  flowBy: string;
+};
+
+export const noPolicy = (timezone = "UTC"): PoolPolicy => ({
+  ...noExtras(),
+  headroom: 0,
+  guestMemoryMb: 0,
+  minFreePorts: 0,
+  dayCap: "",
+  monthCap: "",
+  fromHour: 0,
+  toHour: 0,
+  days: [],
+  timezone,
+  waitHours: 0,
+  finalSnapshot: false,
+  flowBy: "",
+});
+
+/** PoolWindow is scheduled capacity. */
+export type PoolWindow = {
+  id: string;
+  name: string;
+  startsAt: string;
+  endsAt: string;
+  servers: number;
+  repeats: "none" | "daily" | "weekly";
+  timezone: string;
+  createdBy: string;
+  active: boolean;
+};
+
+export const repeatLabels: Record<PoolWindow["repeats"], string> = {
+  none: "Once",
+  daily: "Every Day",
+  weekly: "Every Week",
+};
+
+/** poolRoom adds up what the pool's servers report; null when none does. */
+export function poolRoom(servers: Pick<CloudServer, "host" | "drainAt">[]) {
+  const hosts = servers.flatMap((s) => (s.host ? [s.host] : []));
+  if (!hosts.length) return null;
+  const add = (f: (h: HostReport) => number) =>
+    hosts.reduce((n, h) => n + f(h), 0);
+  const total = add((h) => h.memoryMb),
+    used = add((h) => h.usedMb);
+  return {
+    percent: total ? Math.round((used / total) * 100) : 0,
+    freeMb: Math.max(0, total - used),
+    freePorts: add((h) => h.freePorts),
+    guests: add((h) => h.guests),
+    players: add((h) => h.players),
+  };
+}
 
 export type PoolBackend = "cloud" | "iac";
 
@@ -489,7 +727,7 @@ export type PoolInput = {
   minSize: number;
   maxSize: number;
   mode: PoolMode;
-  metric: "cpu" | "memory";
+  metric: PoolMetric;
   outAbove: number;
   inBelow: number;
   sustainMinutes: number;
@@ -502,6 +740,7 @@ export type PoolInput = {
   backend: PoolBackend;
   iacEnvironmentId: string;
   iacVariable: string;
+  policy: PoolPolicy;
 };
 
 export type PoolBudget = {
@@ -533,6 +772,7 @@ export type ScaleEvent = {
 export const modeLabels: Record<PoolMode, string> = {
   off: "Off",
   simulate: "Simulate",
+  notify: "Notify",
   propose: "Propose",
   act: "Act",
 };
@@ -540,6 +780,7 @@ export const modeLabels: Record<PoolMode, string> = {
 export const modeHelp: Record<PoolMode, string> = {
   off: "Nothing is evaluated.",
   simulate: "Decisions are recorded; nothing is asked for.",
+  notify: "An alert says what the pool would do.",
   propose: "Each change waits in Approvals.",
   act: "Changes run within the rails without an approval.",
 };
@@ -551,13 +792,15 @@ export const modeTone = (m: PoolMode): Tone =>
 export const poolStatus = (p: Pool): { label: string; tone: Tone } =>
   p.state === "stopped"
     ? { label: "Stopped", tone: "bad" }
-    : p.mode === "off"
-      ? { label: "Off", tone: "neutral" }
-      : p.draining > 0
-        ? { label: "Draining", tone: "warn" }
-        : p.pending > 0
-          ? { label: "Waiting for Servers", tone: "warn" }
-          : { label: "Watching", tone: "good" };
+    : p.paused
+      ? { label: "Paused", tone: "neutral" }
+      : p.mode === "off"
+        ? { label: "Off", tone: "neutral" }
+        : p.draining > 0
+          ? { label: "Draining", tone: "warn" }
+          : p.pending > 0
+            ? { label: "Waiting for Servers", tone: "warn" }
+            : { label: "Watching", tone: "good" };
 
 export const eventLabels: Record<ScaleEvent["action"], string> = {
   none: "No Change",
@@ -601,6 +844,7 @@ export const emptyPool = (connection: string): PoolInput => ({
   backend: "cloud",
   iacEnvironmentId: "",
   iacVariable: "",
+  policy: noPolicy(),
 });
 
 export const poolToInput = (p: Pool): PoolInput => ({
@@ -625,6 +869,7 @@ export const poolToInput = (p: Pool): PoolInput => ({
   backend: p.backend ?? "cloud",
   iacEnvironmentId: p.iacEnvironmentId ?? "",
   iacVariable: p.iacVariable ?? "",
+  policy: p.policy,
 });
 
 /** POOL_NAME is the rule for a pool's name; its servers are named after it. */
@@ -652,19 +897,33 @@ export function poolProblem(v: PoolInput) {
     return "Keep the least servers at or below the most, and the most between 1 and 100.";
   if (v.outAbove - v.inBelow < 20)
     return "Keep the scale-out threshold at least 20 points above the scale-in threshold.";
+  if (
+    (v.policy.headroom > 0 || v.metric === "capacity") &&
+    v.policy.guestMemoryMb < 128
+  )
+    return "Say how much memory one guest takes, at least 128 MB, so the pool can count how many fit.";
   return "";
 }
 
 export type FindingKind =
-  "unknown" | "not_enrolled" | "unmanaged" | "stopped" | "idle";
+  | "unknown"
+  | "not_enrolled"
+  | "unmanaged"
+  | "stopped"
+  | "idle"
+  | "volume_unused"
+  | "ip_unused"
+  | "snapshot_old";
 
 export type Finding = {
   kind: FindingKind;
   serverId: string;
+  /** Set for a volume, an address or a snapshot. */
+  resourceId: string;
   name: string;
   connection: string;
   externalId: string;
-  serverKind: Kind;
+  serverKind: string;
   status: string;
   type: string;
   location: string;
@@ -686,7 +945,30 @@ export const findingLabels: Record<FindingKind, string> = {
   unmanaged: "Not in Inventory",
   stopped: "Stopped, Still Billed",
   idle: "Idle",
+  volume_unused: "Unused Volume",
+  ip_unused: "Unused Address",
+  snapshot_old: "Old Snapshot",
 };
+
+/** setupEvents name what a server's Flow was told. */
+export const setupEvents: Record<string, string> = {
+  ready: "Setting Up",
+  drain: "Emptying",
+  undrain: "Taking Back",
+  leave: "Before the Destroy",
+};
+
+/** setupLabel says what a server's own Flow is doing, or "". */
+export const setupLabel = (s: Pick<CloudServer, "setup" | "setupEvent">) =>
+  ({
+    waiting: "Waiting to Start",
+    running: "Running",
+    done: "Done",
+    failed: "Failed",
+  })[s.setup] ?? "";
+
+export const setupTone = (s: string): Tone =>
+  s === "done" ? "good" : s === "failed" ? "bad" : "warn";
 
 export const findingTone = (k: FindingKind): Tone =>
   k === "unknown" || k === "not_enrolled" ? "bad" : "warn";

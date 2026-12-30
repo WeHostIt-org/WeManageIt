@@ -768,7 +768,7 @@ func (m *Module) runCase(ctx context.Context, u platform.User, e Eval, c EvalCas
 	defer cancel()
 	t := &turn{m: m, ctx: cctx, u: u, convID: "eval-" + e.ID, provider: provider, model: model, local: local, locality: map[bool]string{true: "local", false: "cloud"}[local],
 		red: red, redact: redact && red.Active(), key: key.Key, settings: settings, out: &sse{gone: true}, llm: model0, policy: policy, tier: "read", feature: "evaluation"}
-	t.price, t.priced = m.priceOf(ctx, model)
+	t.price, t.priced = m.priceOf(ctx, provider, model)
 
 	first := c.Input
 	if e.Target != "assistant" {

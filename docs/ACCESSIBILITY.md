@@ -18,6 +18,7 @@ While Help is off, a small question mark in a circle stands beside each heading,
 - **Escape**, or a click or tap anywhere else, closes it. **Escape** puts the cursor back on the question mark.
 - With the keyboard, move to the question mark and press **Enter** or **Space**. The box takes the cursor, so a screen reader reads it out; **Tab** moves to **Open the Guide**, and **Tab** again closes the box and carries on through the page.
 - A screen reader names each question mark after its item, such as "Help: Forwarding To Syslog And SIEM". A field's explanation is still read as the field's description, whether Help is on or off.
+- Beside a page's title the question mark is larger and filled. It opens the title's explanation, or, where the page has none (or Help is on), goes straight to the page's guide.
 - In a dialog, a menu, a pop-up panel, a drawer or the workspace switcher, the box opens over it, and reading it leaves that open. Choosing the question mark beside a menu item opens the help, not the item. **Escape** closes only the box: press it again to close the dialog or menu.
 - On a narrow screen the box stays inside the screen, and it opens beside, above or below the question mark so it covers the item as little as it can. It does not cover the header at the top of the page when there is room below.
 
@@ -39,6 +40,7 @@ The guide for each area is in [the Wiki](#the-wiki).
 - **Home** has one search box, a card for each section with a line about it and its number of pages, and up to two shortcuts: **Help for the page you came from**, and **Pick up where you left off**, the last page read in this browser.
 - **A section** lists its pages, each with its first sentence. The list on the left shows every section, with the pages of the open one; choosing another section opens that one instead.
 - **A page** has its address at the top (Wiki, section, page), each part a link, and **On This Page** beside it, which follows you as you scroll. On a narrower screen **On This Page** folds out under the title. Each block of code has a **Copy** button, and the pages before and after are at the end.
+- **A picture or diagram** in a page (a screenshot, an attached image, an image in a text) opens larger in a popup in the middle of the screen when you choose it; Escape, **Close** or a click beside it closes it. Icons, logos and pictures that are links or choices are left as they are. Scroll or pinch to zoom, drag to move it, or use the buttons and the +, −, 0 (fit) and arrow keys; **Full Screen** (F) fills the screen and Escape closes it. Pages in the Docs workspace do the same with their diagrams and images.
 - **On a phone**, **Contents** opens the list of sections in a drawer. Escape, a tap outside it or choosing a page closes it.
 - **Search** looks through every page and leads to the part that matched, with your words marked. Press `/` to reach the box from anywhere in the Wiki, Enter to open the best match and Escape to clear it.
 - **Close Wiki** returns to the page you came from.
@@ -76,6 +78,8 @@ To keep every dialog open until it is closed with its button or `Esc`, open **Se
 ### Compact tables and charts
 
 Tables use Comfortable rows unless you choose otherwise. A table with three rows or more has a **Compact Rows** button at the right end of its header: it brings that table's rows closer together, and pressing it again puts them back. Under a chart, **Compact Charts** makes every chart shorter. Both choices are kept for you in this browser, each table on its own, and leave the **Spacing** setting as it is.
+
+**Show Data** under a chart lists its numbers in a table of its own, in a box that scrolls by itself. **Search** finds rows by any words in them, each column heading sorts, **From** and **To** keep a date and time range, and **Export CSV** saves the rows that show, in the order they show. Drag the bar under the table to change its height, or focus it and press the up and down arrow keys (with Shift for larger steps, Home and End for the smallest and largest). The height is kept for every chart in this browser.
 
 A chart names its unit and when its last sample was taken.
 

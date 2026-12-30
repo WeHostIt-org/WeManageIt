@@ -217,6 +217,10 @@ func (m *Module) refresh(ctx context.Context, environment string) error {
 	if _, err = tx.Exec(ctx, `DELETE FROM supply_images WHERE environment_id::text=$1 AND seen_at<$2`, environment, now); err != nil {
 		return err
 	}
+	// An image that is gone is judged again when it comes back.
+	if _, err = tx.Exec(ctx, `DELETE FROM supply_allowed a WHERE environment_id::text=$1 AND created_at<$2 AND NOT EXISTS(SELECT 1 FROM supply_images i WHERE i.environment_id=a.environment_id AND i.image_id=a.image_id)`, environment, now.Add(-24*time.Hour)); err != nil {
+		return err
+	}
 	return tx.Commit(ctx)
 }
 
@@ -285,6 +289,9 @@ func (m *Module) Tick(ctx context.Context) {
 	}
 	if err = m.bases(ctx); err == nil {
 		err = m.checkAll(ctx)
+	}
+	if err == nil {
+		err = m.sendStarts(ctx, nil)
 	}
 	if err == nil {
 		err = m.settle(ctx)

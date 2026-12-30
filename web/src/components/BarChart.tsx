@@ -6,6 +6,7 @@
 import { useId } from "react";
 import { axisNumber, niceTicks } from "./LineChart";
 import ChartHeight, { useCompactCharts } from "./ChartHeight";
+import DataTable, { ChartData } from "./DataTable";
 import { formatDateTime } from "../lib/datetime";
 
 export type Bars = { label: string; values: (number | null)[] };
@@ -23,6 +24,7 @@ export default function BarChart({
   label,
   at,
   compact,
+  over,
 }: {
   categories: string[];
   series: Bars[];
@@ -32,6 +34,9 @@ export default function BarChart({
   at?: string | number | Date;
   // compact fixes the height; without it the person chooses.
   compact?: boolean;
+  // over draws the series in one place, for series that never both have a
+  // value: the days so far and those to come.
+  over?: boolean;
 }) {
   const [chosen] = useCompactCharts();
   const short = compact ?? chosen;
@@ -58,8 +63,9 @@ export default function BarChart({
   const band = (W - left - right) / categories.length,
     gap = Math.min(12, band * 0.2),
     // Bars stay slim when there are few categories, centred in their band.
-    bar = Math.min(48, (band - gap) / series.length),
-    inset = (band - bar * series.length) / 2;
+    across = over ? 1 : series.length,
+    bar = Math.min(48, (band - gap) / across),
+    inset = (band - bar * across) / 2;
   // Every category is labelled while they fit; otherwise every nth.
   const every = Math.ceil(
     categories.length / Math.floor((W - left - right) / 56),
@@ -124,7 +130,7 @@ export default function BarChart({
                 <rect
                   key={j}
                   className={"chart-bar series-" + j}
-                  x={left + i * band + inset + j * bar}
+                  x={left + i * band + inset + (over ? 0 : j * bar)}
                   y={y0}
                   width={Math.max(1, bar - 1)}
                   height={h}
@@ -175,39 +181,28 @@ export default function BarChart({
           )}
           {compact === undefined && <ChartHeight />}
         </p>
-        <details className="chart-data">
-          <summary>Show Data</summary>
-          <div className="table-scroll">
-            <table>
-              <caption className="sr-only">{label}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Category</th>
-                  {series.map((s) => (
-                    <th scope="col" key={s.label}>
-                      {s.label}
-                      {unit && ` (${unit})`}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((c, i) => (
-                  <tr key={c + i}>
-                    <th scope="row">{c}</th>
-                    {series.map((s) => (
-                      <td key={s.label}>
-                        {s.values[i] === null || s.values[i] === undefined
-                          ? "No value"
-                          : s.values[i]!.toLocaleString()}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        <ChartData>
+          {() => (
+            <DataTable
+              label={label}
+              noun="row"
+              count={categories.length}
+              columns={[
+                {
+                  label: "Category",
+                  value: (r) => categories[r],
+                  text: (r) => categories[r],
+                },
+                ...series.map((s) => ({
+                  label: s.label + (unit && ` (${unit})`),
+                  value: (r: number) => s.values[r],
+                  text: (r: number) =>
+                    s.values[r]?.toLocaleString() ?? "No value",
+                })),
+              ]}
+            />
+          )}
+        </ChartData>
       </figcaption>
     </figure>
   );

@@ -64,6 +64,9 @@ type Module struct {
 	// Delegated confirms, when an execution starts, that its actor still
 	// holds the permission or right that let them queue it.
 	Delegated func(ctx context.Context, actorID, grant string) bool
+	// TenantFlowRuns, when set, are the most Flow runs a tenant may have
+	// running at once, for the tenants that have such a limit.
+	TenantFlowRuns func(ctx context.Context) map[int64]int64
 	// StopGrace is how long a handler has to return after its execution
 	// times out or is cancelled; one that does not is recorded as failed so
 	// it stops holding an execution slot. Two minutes when zero.
@@ -344,7 +347,25 @@ func (m *Module) claim(ctx context.Context, owner string, limit int, tags []stri
 	return
 }
 
+// tenantCaps are TenantFlowRuns as query parameters.
+func (m *Module) tenantCaps(ctx context.Context) (ids, most []int64) {
+	ids, most = []int64{}, []int64{}
+	if m.TenantFlowRuns != nil {
+		for id, n := range m.TenantFlowRuns(ctx) {
+			ids, most = append(ids, id), append(most, n)
+		}
+	}
+	return
+}
+
 // claimOwned claims the next execution and returns the tenant it belongs to.
+//
+// Slots are shared fairly between tenants: among executions that may start,
+// the tenant with the fewest running executions in the same slots goes first,
+// and only then priority and age decide, so a tenant that queues a thousand
+// Flow runs, at whatever priority, never holds up another's. With one
+// tenant this is priority and age, as before. A Flow another Flow called is
+// not held to its tenant's limit: its caller waits for it.
 func (m *Module) claimOwned(ctx context.Context, owner string, limit int, tags []string, flowSlots int) (id, payload, kind string, of tenant.ID, err error) {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
@@ -352,13 +373,15 @@ func (m *Module) claimOwned(ctx context.Context, owner string, limit int, tags [
 	}
 	defer tx.Rollback(ctx)
 	var actor string
-	err = tx.QueryRow(ctx, `WITH next AS (
- SELECT id FROM jobs j WHERE state='pending' AND (j.tag=ANY($3) OR kind IN (`+ownSlots+`) OR kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
+	capped, most := m.tenantCaps(ctx)
+	err = tx.QueryRow(ctx, `WITH busy AS (SELECT tenant_id,CASE WHEN kind IN (`+ownSlots+`) THEN kind ELSE '' END AS pool,count(*) AS n FROM jobs WHERE state='running' AND (NOT remote OR kind IN (`+ownSlots+`)) GROUP BY 1,2), next AS (
+ SELECT j.id FROM jobs j LEFT JOIN busy b ON b.tenant_id=j.tenant_id AND b.pool=CASE WHEN j.kind IN (`+ownSlots+`) THEN j.kind ELSE '' END WHERE j.state='pending' AND (j.tag=ANY($3) OR j.kind IN (`+ownSlots+`) OR j.kind<>'action.run') AND (run_after IS NULL OR run_after<=now())
  AND (parent_id IS NULL OR EXISTS(SELECT 1 FROM jobs p WHERE p.id=j.parent_id AND p.state='running' AND NOT p.cancel_requested))
- AND ((kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < CASE WHEN j.kind='flow.run' THEN $4 ELSE 4 END)
- OR (kind NOT IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (`+ownSlots+`)) < $2))
- ORDER BY priority DESC,sequence FOR UPDATE SKIP LOCKED LIMIT 1)
- UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor,j.tenant_id`, owner, limit, tags, flowSlots).Scan(&id, &payload, &kind, &actor, &of)
+ AND ((j.kind IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs r WHERE r.state='running' AND r.kind=j.kind) < CASE WHEN j.kind='flow.run' THEN $4 ELSE 4 END)
+ OR (j.kind NOT IN (`+ownSlots+`) AND (SELECT count(*) FROM jobs WHERE state='running' AND NOT remote AND kind NOT IN (`+ownSlots+`)) < $2))
+ AND (j.kind<>'flow.run' OR j.parent_id IS NOT NULL OR COALESCE(b.n,0)<COALESCE((SELECT c.most FROM unnest($5::bigint[],$6::bigint[]) AS c(id,most) WHERE c.id=j.tenant_id),9223372036854775807))
+ ORDER BY COALESCE(b.n,0),priority DESC,sequence FOR UPDATE OF j SKIP LOCKED LIMIT 1)
+ UPDATE jobs j SET state='running',worker_id=$1,started_at=now() FROM next WHERE j.id=next.id RETURNING j.id,j.payload,j.kind,j.actor,j.tenant_id`, owner, limit, tags, flowSlots, capped, most).Scan(&id, &payload, &kind, &actor, &of)
 	if err != nil {
 		return
 	}
@@ -567,4 +590,14 @@ func (m *Module) Kinds() []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+// ClaimForTest claims the next execution as the dispatcher would, without
+// running it, and returns its tenant.
+func (m *Module) ClaimForTest(ctx context.Context, flowSlots int) (tenant.ID, bool, error) {
+	_, _, _, of, err := m.claimOwned(ctx, platform.ID(), 1, []string{""}, flowSlots)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, false, nil
+	}
+	return of, err == nil, err
 }

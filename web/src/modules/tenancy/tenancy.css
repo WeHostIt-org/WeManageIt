@@ -32,9 +32,24 @@
 .tenancy-panel-head {
   justify-content: space-between;
 }
+.tenancy-copy > span {
+  flex: 0 0 10rem;
+}
 .tenancy-copy input {
   flex: 1 1 16rem;
   min-width: 0;
+}
+.tenancy-status-head > p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+.tenancy-status-address {
+  overflow-wrap: anywhere;
+}
+.tenancy-status-last {
+  max-width: 60ch;
+  font-weight: 400;
+  white-space: pre-line;
 }
 .tenancy-switch {
   display: grid;
@@ -137,6 +152,51 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+.tenancy-dialog {
+  display: grid;
+  gap: var(--space-16);
+}
+.tenancy-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: var(--space-8) var(--space-16);
+  max-height: 16rem;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-control);
+}
+.tenancy-choices .check {
+  margin: 0;
+}
+.tenancy-form-grid,
+.tenancy-panel .tenancy-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  align-items: start;
+  gap: var(--space-16);
+}
+.tenancy-wide {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: var(--space-8);
+  min-width: 0;
+}
+/* A switch and what it does read as one. */
+.tenancy-panel fieldset .check {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+}
+.tenancy-panel fieldset .check + .muted {
+  margin: calc(-1 * var(--space-8)) 0 0;
+}
+.tenancy-wide p,
+.tenancy-panel > p {
+  margin: 0;
 }
 
 /* Opened modules inside a tenant (open.tsx). */
@@ -289,9 +349,6 @@
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   align-items: end;
   gap: var(--space-12);
-}
-.tenancy-log-form .form-actions {
-  margin: 0;
 }
 .tenancy-log-lines {
   display: grid;
@@ -476,4 +533,336 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 0 var(--space-16);
+}
+
+/* The tenant view: a sidebar of grouped pages beside the page, as on the
+   platform. On a narrow screen the Pages button opens it above the page. */
+.tenancy-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.tenancy-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+}
+.tenancy-body > .tenancy-shell-main {
+  align-content: start;
+  width: 100%;
+  max-width: 88rem;
+  margin: 0;
+}
+.tenancy-body > .tenancy-shell-main:focus {
+  outline: none;
+}
+.tenancy-nav {
+  padding: var(--space-12);
+  border-inline-end: 1px solid var(--edge);
+  background: var(--panel);
+}
+.tenancy-nav > div {
+  display: grid;
+  gap: 2px;
+  margin-bottom: var(--space-12);
+}
+.tenancy-nav p {
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+.tenancy-nav button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-6) var(--space-12);
+  border-color: transparent;
+  background: transparent;
+  color: var(--secondary);
+  font-weight: 500;
+  text-align: start;
+}
+.tenancy-nav button > svg {
+  flex: none;
+}
+.tenancy-nav button > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+}
+.tenancy-nav button:hover {
+  background: var(--panel-raised);
+  color: var(--foreground);
+}
+.tenancy-nav button[aria-current] {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.tenancy-nav-head,
+.tenancy-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.tenancy-nav-head {
+  justify-content: space-between;
+}
+.tenancy-nav .tenancy-arrange {
+  width: auto;
+  min-height: 32px;
+  padding: var(--space-4);
+}
+.tenancy-title h1 {
+  margin: 0;
+}
+.tenancy-star[aria-pressed="true"] {
+  color: var(--cyan);
+}
+.tenancy-quick {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-quick li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+.tenancy-quick li > span {
+  flex: 1;
+}
+.tenancy-topbar > .tenancy-search {
+  flex: 1 1 14rem;
+  max-width: 28rem;
+}
+.tenancy-nav-count {
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.tenancy-menu {
+  display: none;
+}
+@media (max-width: 900px) {
+  .tenancy-menu {
+    display: inline-grid;
+  }
+  .tenancy-body {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+  }
+  .tenancy-nav {
+    display: none;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .tenancy-nav.open {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: 0 var(--space-12);
+  }
+}
+.tenancy-metrics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+}
+.tenancy-metrics-bar > p {
+  flex: 1 1 18rem;
+  margin: 0;
+}
+.tenancy-metrics-bar .field {
+  margin: 0;
+}
+.tenancy-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  gap: var(--gap);
+}
+/* The grid spaces them, not the margin of stacked panels. */
+.tenancy-metrics > .panel {
+  margin: 0;
+}
+
+/* Two buttons don't fit the row's last column. */
+.tenancy-log-form .form-actions {
+  grid-column: 1 / -1;
+  border-top: 0;
+  padding-top: 0;
+  margin-top: 0;
+}
+
+/* Docs inside a tenant: the shell names the page, so Docs' own titles are
+   headings within it. */
+.tenancy-docs .tenancy-docs-views {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 1rem;
+}
+.tenancy-module .section-title h1 {
+  font-size: 1.25rem;
+}
+/* The page's own title is already above it. */
+.tenancy-runbooks .section-title .title-with-star,
+.tenancy-flows .section-title .title-with-star {
+  display: none;
+}
+.tenancy-module .resource-title h1 {
+  font-size: 1.25rem;
+}
+.tenancy-oncall-lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  margin-bottom: var(--space-12);
+}
+.tenancy-oncall-lead p {
+  margin: 0;
+}
+.tenancy-oncall-now {
+  display: block;
+}
+.tenancy-oncall-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--space-16);
+}
+.tenancy-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-8);
+}
+.tenancy-ask > :first-child {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.tenancy-found {
+  display: grid;
+  gap: var(--space-16);
+  margin: var(--space-16) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.tenancy-found a {
+  margin-right: var(--space-8);
+  font-weight: 600;
+}
+.tenancy-found p {
+  margin: var(--space-4) 0 0;
+  overflow-wrap: anywhere;
+}
+.tenancy-after {
+  margin-top: var(--space-16);
+}
+
+.tenancy-plugin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+/* Plugins inside a tenant: one row for each, the whole row opens it. */
+.tenancy-plugins {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tenancy-plugins li + li {
+  border-top: 1px solid var(--line);
+}
+.tenancy-plugins button {
+  display: grid;
+  grid-template-columns: 2rem 1fr auto auto;
+  align-items: center;
+  gap: var(--space-12);
+  width: 100%;
+  min-height: 3.5rem;
+  padding: var(--space-8) var(--space-4);
+  border: 0;
+  background: none;
+  text-align: start;
+}
+.tenancy-plugins button:hover {
+  background: var(--panel-raised);
+}
+.tenancy-plugin-mark img {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+.tenancy-plugin-words {
+  display: grid;
+  min-width: 0;
+}
+.tenancy-plugin-words > span {
+  color: var(--secondary);
+}
+@media (max-width: 40rem) {
+  .tenancy-plugins button {
+    grid-template-columns: 2rem 1fr auto;
+  }
+  .tenancy-plugins button > .muted {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+.tenant-health {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16) var(--space-24);
+}
+.tenant-score {
+  margin: 0;
+  color: var(--secondary);
+}
+.tenant-score strong {
+  color: var(--ink);
+  font-size: 3.25rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-score.score-warn strong {
+  color: var(--status-warn);
+}
+.tenant-score.score-bad strong {
+  color: var(--status-bad);
+}
+.tenant-health ul {
+  flex: 1 1 18rem;
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tenant-health li {
+  display: flex;
+  gap: var(--space-12);
+}
+.tenant-health li b {
+  flex: 0 0 2.25rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.tenant-invite-link {
+  overflow-wrap: anywhere;
+}
+.tenant-data-form {
+  display: grid;
+  gap: var(--space-16);
+}
+.tenant-data-form > :not(.form-actions) {
+  margin: 0;
+}
+.tenant-data-form > .tenancy-banner {
+  flex-wrap: nowrap;
+}
+.tenant-again {
+  margin-top: var(--space-16);
 }

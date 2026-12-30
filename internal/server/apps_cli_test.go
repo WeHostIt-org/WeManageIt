@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"wemanageit/internal/appbuild"
 
 	"wemanageit/internal/cli"
 	"wemanageit/internal/platform"
@@ -128,6 +129,26 @@ func TestAppsCLI(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(copyDir, "src", "App.svelte")); err != nil || !strings.Contains(string(b), "$state") {
 		t.Fatalf("pulled App.svelte: %v", err)
+	}
+
+	// A drag-and-drop app keeps its page beside the record of which app it is.
+	dragged, draggedCopy := filepath.Join(work, "dragged"), filepath.Join(work, "dragged-copy")
+	if code, out := wmi(ctx, "apps", "new", dragged, "--framework", "visual", "--name", "Dragged"); code != 0 {
+		t.Fatalf("new visual app: %s", out)
+	}
+	if code, out := wmi(ctx, "apps", "push", dragged, "--deploy"); code != 0 || !strings.Contains(out, "Deployed.") {
+		t.Fatalf("push visual app: %s", out)
+	}
+	if code, out := wmi(ctx, "apps", "pull", "Dragged", draggedCopy); code != 0 {
+		t.Fatalf("pull visual app: %s", out)
+	}
+	local, _ := os.ReadFile(filepath.Join(dragged, appbuild.VisualFile))
+	pulled, err := os.ReadFile(filepath.Join(draggedCopy, appbuild.VisualFile))
+	if err != nil || len(local) == 0 || string(local) != string(pulled) {
+		t.Fatalf("pulled page: %v %.80q", err, pulled)
+	}
+	if b, _ := os.ReadFile(filepath.Join(draggedCopy, "app.json")); !strings.Contains(string(b), `"visual"`) {
+		t.Fatalf("pulled app.json %s", b)
 	}
 
 	// The dev server, for a plain app pushed without deploying.

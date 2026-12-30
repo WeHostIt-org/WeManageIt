@@ -143,7 +143,7 @@ func (n *pageNet) guard(host string) *dialGuard {
 	g = &dialGuard{allowMetadata: n.spec.AllowMetadata, redirected: true}
 	if first != nil {
 		first.mu.Lock()
-		g.dialed, g.public = first.dialed, first.public
+		g.dialed, g.started = first.dialed, first.started
 		first.mu.Unlock()
 	}
 	return g

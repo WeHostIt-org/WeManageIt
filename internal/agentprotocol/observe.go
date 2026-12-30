@@ -107,4 +107,6 @@ type ScrapeResult struct {
 	Text     string `json:"text,omitempty"`
 	Error    string `json:"error,omitempty"`
 	Millis   int64  `json:"millis"`
+	// Notes say what an SNMP device lacks of what is read.
+	Notes []string `json:"notes,omitempty"`
 }

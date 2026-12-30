@@ -1,3 +1,4 @@
+import { Enlargeable } from "../../components/DiagramViewer";
 import { Button } from "../../components/Button";
 import { PageStar } from "../../components/QuickAccessStar";
 import { LoadingPlaceholder } from "../../components/Skeleton";
@@ -383,9 +384,10 @@ export default function Changes({
                       <div className="change-images">
                         {!a.new && (
                           <figure>
-                            <img
+                            <Enlargeable
                               src={imageSource(site, a.path)}
                               alt=""
+                              name={`${a.path}, live`}
                               width={176}
                               height={110}
                             />
@@ -393,9 +395,10 @@ export default function Changes({
                           </figure>
                         )}
                         <figure>
-                          <img
+                          <Enlargeable
                             src={imageSource(site, a.path, true, a.sha256)}
                             alt=""
+                            name={`${a.path}, draft`}
                             width={176}
                             height={110}
                           />

@@ -235,7 +235,7 @@ func (m *Module) withdraw(w http.ResponseWriter, r *http.Request) {
 		m.CloseApproval(ctx, "incident", i.ID)
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE incident_proposals SET state='withdrawn',decided_at=now() WHERE id::text=$1`, p.ID)
-	platform.Audit(m.DB, r, "incident.proposal.withdraw", i.ID, "success")
+	m.audit(r, "incident.proposal.withdraw", i.ID, "success")
 	p.State = "withdrawn"
 	platform.JSON(w, 200, p)
 }

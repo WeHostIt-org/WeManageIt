@@ -1,0 +1,73 @@
+/* The Agent Library (AgentLibrary.tsx). */
+.al-sub {
+  display: block;
+  font-weight: 400;
+}
+.al-config {
+  margin-top: var(--space-20);
+}
+.al-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.al-fields {
+  display: grid;
+  gap: var(--space-16);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.al-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(24rem, 100%), 1fr));
+  gap: var(--space-16);
+  align-items: start;
+}
+.al-grid .field {
+  margin: 0;
+  min-width: 0;
+}
+.al-fields details > summary {
+  cursor: pointer;
+  margin-bottom: var(--space-12);
+}
+.al-tools {
+  display: grid;
+  gap: var(--space-8);
+}
+.al-tools h3 {
+  margin: 0;
+  font-size: var(--text-body);
+}
+.al-tools select {
+  max-width: 20rem;
+}
+.al-files {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.al-files li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-height: 2.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.al-files li:last-child {
+  border-bottom: 0;
+}
+.al-file {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.al-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  align-items: center;
+}

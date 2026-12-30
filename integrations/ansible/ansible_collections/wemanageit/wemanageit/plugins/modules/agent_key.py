@@ -47,6 +47,10 @@ options:
     description: "Make its servers uptime vantage points."
     type: bool
     default: false
+  for_tenant:
+    description: "The number of the tenant its servers belong to, for good; 0 is the platform."
+    type: int
+    default: 0
   state:
     description: "Whether it should exist."
     type: str

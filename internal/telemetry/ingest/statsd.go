@@ -152,6 +152,10 @@ func PreviewStatsD(body string, ts []Template, quantiles []float64) ([]MappedLin
 		}
 		name, raw := fields[0][:colon], fields[0][colon+1:]
 		v, err := strconv.ParseFloat(strings.TrimPrefix(raw, "+"), 64)
+		if fields[1] == "s" && raw != "" {
+			// A set's value is any text; one line is one different value.
+			v, err = 1, nil
+		}
 		if err != nil {
 			rep.Reject(i+1, "invalid value", line)
 			continue
@@ -165,8 +169,7 @@ func PreviewStatsD(body string, ts []Template, quantiles []float64) ([]MappedLin
 		case "ms", "h", "d":
 			typ = "timer"
 		case "s":
-			rep.Reject(i+1, "sets are not stored: count unique values in the sender", line)
-			continue
+			typ = "set"
 		default:
 			rep.Reject(i+1, "unknown type "+strconv.Quote(fields[1]), line)
 			continue

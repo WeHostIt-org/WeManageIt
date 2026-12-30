@@ -483,12 +483,16 @@ func (c *NodeCall) send(ctx context.Context, client *http.Client, p map[string]a
 				c.r.addSecret(v...)
 			}
 		}
+		sender, err := c.withSecretHeaders(ctx, client, req)
+		if err != nil {
+			return httpResponse{}, err
+		}
 		rctx, cancel := context.WithTimeout(ctx, timeout)
 		var resp *http.Response
 		if useCred {
 			resp, err = c.HTTP(rctx, "credential", req.WithContext(rctx))
 		} else {
-			resp, err = client.Do(req.WithContext(rctx))
+			resp, err = sender.Do(req.WithContext(rctx))
 		}
 		if err != nil {
 			cancel()

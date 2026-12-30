@@ -11,6 +11,7 @@ import (
 	"wemanageit/internal/modules/flows/llm"
 	"wemanageit/internal/modules/live"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // AI usage (docs/FLOWS-AI.md): every model call of an AI node is counted
@@ -90,7 +91,7 @@ func (m *Module) aiAllowed(ctx context.Context, userID, provider, endpoint, mode
 	if privateOnly {
 		ctx = credentials.WithPrivateOnly(ctx)
 	}
-	_, priced := m.price(ctx, model)
+	_, priced := m.price(ctx, provider, model)
 	release, err := m.AIGate.Charge(ctx, userID, provider, priced)
 	if err != nil {
 		return ctx, none, err
@@ -156,6 +157,17 @@ func (m *Module) checkAILimit(ctx context.Context, workspace, provider string) e
 	if m.DB == nil {
 		return nil
 	}
+	if t := tenant.Of(ctx); t != tenant.Platform && m.TenantTokens != nil {
+		if most := m.TenantTokens(ctx, t); most != nil {
+			var used int64
+			if err := m.DB.QueryRow(tenant.AsPlatform(ctx), `SELECT COALESCE(sum(input_tokens+output_tokens),0) FROM ai_usage WHERE tenant_id=$1 AND month=$2`, int64(t), month(time.Now())).Scan(&used); err != nil {
+				return fmt.Errorf("could not check the tenant's AI usage: %w", err)
+			}
+			if used >= *most {
+				return fmt.Errorf("%w: this tenant has used its %d AI tokens for this month", errAILimit, *most)
+			}
+		}
+	}
 	micros, tokens := m.effectiveLimit(ctx, workspace, provider)
 	if micros == nil && tokens == nil {
 		return nil
@@ -178,25 +190,35 @@ func providerTitle(name string) string {
 	return name
 }
 
-// price is a model's price: an administrator's, else the built-in one.
-func (m *Module) price(ctx context.Context, model string) (llm.Price, bool) {
-	if m.DB != nil {
-		var p llm.Price
-		if m.DB.QueryRow(ctx, `SELECT input,output,cache_read,cache_write FROM ai_prices WHERE model=$1 AND archived_at IS NULL`, model).Scan(&p.Input, &p.Output, &p.CacheRead, &p.CacheWrite) == nil {
-			return p, true
-		}
+// price is a provider's price for a model (llm.PriceOf).
+func (m *Module) price(ctx context.Context, provider, model string) (llm.Price, bool) {
+	if m.DB == nil {
+		return llm.BuiltinPrice(model)
 	}
-	return llm.BuiltinPrice(model)
+	return llm.PriceOf(ctx, m.DB, provider, model)
 }
 
 // recordAIUsage counts a call's usage and alerts at 80% and 100% of the
 // workspace's limits. It returns the call's cost in micro-dollars, and
 // whether the model has a price.
 func (m *Module) recordAIUsage(ctx context.Context, workspace, flowID, provider, model string, u llm.Usage) (int64, bool) {
-	p, priced := m.price(ctx, model)
+	p, priced := m.price(ctx, provider, model)
+	// A provider that counted no tokens, as image models billed by the
+	// picture do, leaves the cost unknown.
+	priced = priced && u.Total() > 0
 	cost := int64(0)
 	if priced {
 		cost = p.Cost(u)
+	}
+	if u.WebSearches > 0 {
+		// A provider whose search price is unknown leaves the call without
+		// a cost, never with one that is too low.
+		search, known := llm.SearchCost(provider, u.WebSearches)
+		if priced = priced && known; priced {
+			cost += search
+		} else {
+			cost = 0
+		}
 	}
 	if m.DB == nil {
 		return cost, priced

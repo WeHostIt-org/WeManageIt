@@ -109,10 +109,10 @@ var createsInWorkspace = map[string]bool{"/api/actions": true, "/api/flows": tru
 
 // developerTools are editing helpers any workspace developer may call.
 var developerTools = map[string]bool{
-	"POST /api/actions/infer": true, "GET /api/actions/runtime": true, "GET /api/actions/languages": true,
+	"POST /api/actions/infer": true, "POST /api/actions/preview": true, "GET /api/actions/runtime": true, "GET /api/actions/languages": true,
 	"POST /api/flows/check": true, "POST /api/flows/node-options": true, "POST /api/flows/ai/build": true, "POST /api/flows/test": true, "POST /api/flows/openflow": true, "POST /api/flows/convert": true,
 	"POST /api/flows/import/n8n": true,
-	"POST /api/apps/types":       true, "GET /api/apps/templates": true,
+	"POST /api/apps/types":       true, "GET /api/apps/templates": true, "GET /api/apps/components": true, "GET /api/apps/recipients": true,
 }
 
 // memberTools are catalogs any workspace member may read: the Builder
@@ -123,8 +123,27 @@ var developerTools = map[string]bool{
 var memberTools = map[string]bool{
 	"GET /api/flows/node-types": true, "GET /api/flows/expressions/helpers": true, "GET /api/flows/languages": true,
 	"GET /api/flows/ai/usage": true, "GET /api/flows/ai/evaluations": true, "PUT /api/flows/ai/limits": true, "GET /api/flows/ai/prices": true, "PUT /api/flows/ai/prices": true,
+	"GET /api/flows/ai/prices/source": true, "PUT /api/flows/ai/prices/source": true, "POST /api/flows/ai/prices/fetch": true,
 	"GET /api/flows/ai/vector-stores": true, "POST /api/flows/ai/vector-stores/archive": true,
+	"GET /api/apps/default":   true,
 	"GET /api/flow-templates": true, "GET /api/flow-templates/{id}": true,
+	// The Agent Library's handlers check the caller's role in the
+	// workspace: members read the lists, developers change them.
+	"GET /api/agent-library/configurations": true, "POST /api/agent-library/configurations": true,
+	"GET /api/agent-library/configurations/{id}": true, "PUT /api/agent-library/configurations/{id}": true,
+	"GET /api/agent-library/configurations/{id}/versions": true, "POST /api/agent-library/configurations/{id}/archive": true,
+	"GET /api/agent-library/sandboxes": true, "POST /api/agent-library/sandboxes": true,
+	"PUT /api/agent-library/sandboxes/{id}": true, "POST /api/agent-library/sandboxes/{id}/archive": true,
+	"GET /api/agent-library/volumes": true, "POST /api/agent-library/volumes": true,
+	"PUT /api/agent-library/volumes/{id}": true, "DELETE /api/agent-library/volumes/{id}": true,
+	// A session is its person's own; the handlers check that they still
+	// develop in its workspace, and that its administrators change settings.
+	"GET /api/ai-sessions": true, "POST /api/ai-sessions": true, "GET /api/ai-sessions/{id}": true, "PUT /api/ai-sessions/{id}": true, "DELETE /api/ai-sessions/{id}": true,
+	"POST /api/ai-sessions/{id}/messages": true, "POST /api/ai-sessions/{id}/stop": true, "POST /api/ai-sessions/{id}/runs": true,
+	"POST /api/ai-sessions/{id}/discard": true, "POST /api/ai-sessions/{id}/save": true, "GET /api/ai-sessions/{id}/attachments/{attachment}": true,
+	"GET /api/ai-sessions/settings": true, "PUT /api/ai-sessions/settings": true, "POST /api/ai-sessions/settings/tools": true,
+	"POST /api/ai-sessions/skills": true, "PUT /api/ai-sessions/skills/{skill}": true, "POST /api/ai-sessions/skills/{skill}/archive": true,
+	"GET /api/agent-library/volumes/{id}/files": true, "GET /api/agent-library/volumes/{id}/file": true,
 }
 
 // memberReads are reads any workspace member may make: their handlers
@@ -283,7 +302,7 @@ func (m *Module) workspaceGrant(ctx context.Context, userID, workspace, role str
 	if role == "member" && workspace == "*" {
 		return workspaces.MemberAnywhere(ctx, m.DB, userID)
 	}
-	if role != "developer" {
+	if role != "developer" && role != "operator" {
 		return false
 	}
 	if workspace == "*" {
@@ -291,7 +310,7 @@ func (m *Module) workspaceGrant(ctx context.Context, userID, workspace, role str
 	}
 	var have string
 	_ = m.DB.QueryRow(ctx, `SELECT role FROM workspace_members WHERE workspace_id::text=$1 AND user_id::text=$2`, workspace, userID).Scan(&have)
-	return have == "admin" || have == "developer"
+	return have == "admin" || have == "developer" || have == "operator" && role == "operator"
 }
 
 // memberAnywhere reports whether someone belongs to any workspace.

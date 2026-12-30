@@ -125,8 +125,16 @@ func (m *Module) restore(w http.ResponseWriter, r *http.Request) {
 	// schedules, then rebuild the row from its snapshot. A snapshot taken
 	// before the table had tenant_id (docs/TENANCY.md) gets the tenant
 	// restoring it; jsonb_populate_record leaves keys a table lacks out.
+	// Columns PostgreSQL works out itself (flows.platform_workspace) take no
+	// value, so the insert names the others.
 	owner := int64(tenant.Of(ctx))
-	_, err = tx.Exec(ctx, `INSERT INTO `+info.table+` SELECT r.* FROM
+	var columns, values string
+	if err = tx.QueryRow(ctx, `SELECT string_agg(quote_ident(attname),',' ORDER BY attnum),string_agg('r.'||quote_ident(attname),',' ORDER BY attnum)
+ FROM pg_attribute WHERE attrelid=$1::regclass AND attnum>0 AND NOT attisdropped AND attgenerated=''`, info.table).Scan(&columns, &values); err != nil {
+		platform.Error(w, 503, "Workspace storage unavailable")
+		return
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO `+info.table+`(`+columns+`) SELECT `+values+` FROM
  (SELECT jsonb_build_object('tenant_id',$3::bigint) || CASE WHEN EXISTS(SELECT 1 FROM workspace_folders WHERE id::text=$1::jsonb->>'folder_id') THEN $1::jsonb ELSE jsonb_set($1::jsonb,'{folder_id}','null') END d) x,
  jsonb_populate_record(NULL::`+info.table+`,CASE WHEN $2::text='schedule' THEN jsonb_set(x.d,'{enabled}','false') ELSE x.d END) r`, string(data), kind, owner)
 	var pgErr *pgconn.PgError

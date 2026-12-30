@@ -213,6 +213,16 @@ func (f tenancyFixture) tenantChatOps(cover func(...string), clean func(string, 
 	in["version"] = alpha.Version
 	f.expect(ann, "PUT", "/api/chatops/connections/"+alpha.ID, in, nil, 200, "")
 	f.expect(ann, "POST", "/api/chatops/connections/"+alpha.ID+"/test", map[string]string{"channel": chatRoom}, nil, 200, "")
+	// The platform can hold alpha's connections to a list of addresses.
+	if _, err := f.app.Auth.DB.Exec(f.ctx, `UPDATE tenants SET egress_hosts='{chat.example.com}' WHERE slug='alpha'`); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := f.do(ann, "POST", "/api/chatops/connections/"+alpha.ID+"/test", map[string]string{"channel": chatRoom}, nil); !strings.Contains(string(body), "not among the outgoing addresses") {
+		t.Fatalf("an address off the list: %s", body)
+	}
+	if _, err := f.app.Auth.DB.Exec(f.ctx, `UPDATE tenants SET egress_hosts='{}' WHERE slug='alpha'`); err != nil {
+		t.Fatal(err)
+	}
 	link := func(c *http.Client, id, token string) string {
 		t.Helper()
 		var code struct{ Code string }

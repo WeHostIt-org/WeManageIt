@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // Settings are the Docs workspace's settings, one set per tenant.
@@ -66,6 +67,9 @@ type Settings struct {
 	CanCreateSpaces bool `json:"canCreateSpaces"`
 	CanManage       bool `json:"canManage"`
 	CanSetScanner   bool `json:"canSetScanner"`
+	// Tenant says these are the Docs of a tenant, where live blocks, linked
+	// assets, Runbooks, imports, Git sync and Route Through do not exist.
+	Tenant bool `json:"tenant"`
 	// Jobs is the background work still to do, for administrators.
 	Jobs *JobProgress `json:"jobs,omitempty"`
 }
@@ -130,8 +134,9 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	s.CanCreateSpaces = roleRank(u.Role) >= roleRank(s.CreateRole)
-	s.CanManage = u.Role == "admin"
+	s.CanCreateSpaces = roleRank(roleHere(r.Context(), u)) >= roleRank(s.CreateRole)
+	s.CanManage = administers(r.Context(), u)
+	s.Tenant = tenant.Of(r.Context()) != tenant.Platform
 	if s.CanSetScanner = installAdmin(r.Context()); s.CanSetScanner {
 		s.ScannerAddress, _, _ = m.scanner(r.Context())
 	}
@@ -144,7 +149,7 @@ func (m *Module) getSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
-	if platform.CurrentUser(r).Role != "admin" {
+	if !administers(r.Context(), platform.CurrentUser(r)) {
 		platform.Error(w, 403, "Only administrators change Docs settings")
 		return
 	}
@@ -246,7 +251,7 @@ func (m *Module) putSettings(w http.ResponseWriter, r *http.Request) {
 	if before.SearchLanguage != in.SearchLanguage {
 		m.wakeUp()
 	}
-	platform.Audit(m.DB, r, "docs.settings.update", "docs", "success")
+	m.audit(r, "docs.settings.update", "docs")
 	m.getSettings(w, r)
 }
 
@@ -440,7 +445,7 @@ func (m *Module) createSpace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := platform.CurrentUser(r)
-	if roleRank(u.Role) < roleRank(st.CreateRole) {
+	if roleRank(roleHere(ctx, u)) < roleRank(st.CreateRole) {
 		platform.Error(w, 403, "Your role may not create spaces; an administrator chooses who may in Docs settings")
 		return
 	}
@@ -469,7 +474,7 @@ func (m *Module) createSpace(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Space")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.space.create", id, "success")
+	m.audit(r, "docs.space.create", id)
 	r.SetPathValue("space", id)
 	m.writeSpace(w, r, 201)
 }
@@ -548,7 +553,7 @@ func (m *Module) updateSpace(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "Someone else changed this space; reload and try again")
 		return
 	}
-	platform.Audit(m.DB, r, "docs.space.update", wd.space.ID, "success")
+	m.audit(r, "docs.space.update", wd.space.ID)
 	r.SetPathValue("space", wd.space.ID)
 	m.writeSpace(w, r, 200)
 }
@@ -603,7 +608,7 @@ func (m *Module) spaceTrash(w http.ResponseWriter, r *http.Request, remove bool)
 		platform.Error(w, 409, "Someone else changed this space; reload and try again")
 		return
 	}
-	platform.Audit(m.DB, r, action, wd.space.ID, "success")
+	m.audit(r, action, wd.space.ID)
 	r.SetPathValue("space", wd.space.ID)
 	m.writeSpace(w, r, 200)
 }
@@ -658,10 +663,10 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := Principals{Groups: []Principal{}, People: []Principal{}}
-	if rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM iam_groups WHERE tenant_id=$1 ORDER BY lower(name)`, tenantOf(ctx)); err == nil {
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,name FROM `+groups+` WHERE tenant_id=$1 ORDER BY lower(name)`, tenantOf(ctx)); err == nil {
 		out.Groups, _ = pgx.CollectRows(rows, pgx.RowToStructByPos[Principal])
 	}
-	if rows, err := m.DB.Query(ctx, `SELECT id::text,username FROM users u WHERE status='active' AND COALESCE(to_jsonb(u)->>'kind','person')='person' AND `+memberOf+` ORDER BY lower(username)`, tenantOf(ctx)); err == nil {
+	if rows, err := m.DB.Query(ctx, `SELECT id::text,username FROM users u WHERE status='active' AND `+personOnly(ctx)+memberOf+` ORDER BY lower(username)`, tenantOf(ctx)); err == nil {
 		out.People, _ = pgx.CollectRows(rows, pgx.RowToStructByPos[Principal])
 	}
 	if out.Groups == nil {
@@ -671,6 +676,16 @@ func (m *Module) principals(w http.ResponseWriter, r *http.Request) {
 		out.People = []Principal{}
 	}
 	platform.JSON(w, 200, out)
+}
+
+// personOnly leaves service and customer accounts out of the platform's
+// people. Members of a tenant are people, and confined work may not read
+// the whole row of a user.
+func personOnly(ctx context.Context) string {
+	if tenant.Of(ctx) != tenant.Platform {
+		return ""
+	}
+	return `COALESCE(to_jsonb(u)->>'kind','person')='person' AND `
 }
 
 // memberOf limits a query of users u to the people of tenant $1: members

@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 	"wemanageit/internal/probe"
 )
 
@@ -36,6 +37,8 @@ type live struct {
 	saveResponse  bool
 	certExpiry    bool
 	domainExpiry  bool
+	// tenant owns the monitor (tenants.go).
+	tenant tenant.ID
 	// certNotified is the certificate warning day last sent (0 none, -1
 	// expired).
 	certNotified int
@@ -65,6 +68,8 @@ type Change struct {
 	// Resend is true for a reminder while down.
 	Resend bool
 	Cert   *probe.Cert
+	// Tenant is whose monitor it is.
+	Tenant tenant.ID
 }
 
 type timers []*live
@@ -328,10 +333,10 @@ func (s *scheduler) read(ctx context.Context, id string) (*live, error) {
 	var lastCheck, lastPush *time.Time
 	err := s.m.DB.QueryRow(ctx, `SELECT m.name,m.type,m.parent_id::text,m.spec,m.secrets,m.interval_s,m.retry_interval_s,m.max_retries,m.resend_every,
  m.active,m.resource,m.proxy_id::text,COALESCE(s.status,'unknown'),COALESCE(s.retries,0),COALESCE(s.down_count,0),s.last_check,COALESCE(s.last_push,m.created_at),
- m.cert_expiry,m.domain_expiry,COALESCE(s.cert_notified,0)
+ m.cert_expiry,m.domain_expiry,COALESCE(s.cert_notified,0),m.tenant_id
  FROM uptime_monitors m LEFT JOIN uptime_state s ON s.monitor_id=m.id WHERE m.id::text=$1`, id).
 		Scan(&l.name, &l.typ, &parent, &spec, &sealed, &l.interval, &l.retry, &l.maxRetries, &l.resendEvery, &l.active, &l.resource, &proxyID,
-			&status, &l.retries, &l.downCount, &lastCheck, &lastPush, &l.certExpiry, &l.domainExpiry, &l.certNotified)
+			&status, &l.retries, &l.downCount, &lastCheck, &lastPush, &l.certExpiry, &l.domainExpiry, &l.certNotified, &l.tenant)
 	if err != nil {
 		return nil, err
 	}
@@ -581,8 +586,11 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 		return nil
 	}
 	s.mu.Lock()
-	spec, typ, name, resource, lastPush, interval := l.spec, l.typ, l.name, l.resource, l.lastPush, l.interval
+	spec, typ, name, resource, lastPush, interval, owner := l.spec, l.typ, l.name, l.resource, l.lastPush, l.interval, l.tenant
 	s.mu.Unlock()
+	if owner > tenant.Platform {
+		return s.runTenant(ctx, id, owner, typ, spec)
+	}
 	var r probe.Result
 	switch typ {
 	case TypeManual:
@@ -615,29 +623,7 @@ func (s *scheduler) runOne(ctx context.Context, id string) error {
 			s.agentsOnly(ctx, id, l, vp)
 			return nil
 		}
-		env := s.m.Env
-		if typ == "docker" && resource != nil {
-			// The engine is a socket-proxy host, read through the
-			// allowlisted client, or a WeManageIt environment.
-			if hostID := resource.DockerHostID; hostID != "" {
-				env.Docker = func(ctx context.Context, name string) (probe.ContainerState, error) {
-					return s.m.dockerHostContainer(ctx, hostID, name)
-				}
-			} else if s.m.Container != nil {
-				envID := resource.EnvironmentID
-				env.Docker = func(ctx context.Context, name string) (probe.ContainerState, error) {
-					return s.m.Container(ctx, envID, name)
-				}
-			}
-			if spec.Container == "" {
-				spec.Container = resource.Name
-			}
-		}
-		if err := s.m.fillJourney(ctx, &spec, journeyPlace{id: id, name: name}); err != nil {
-			r = probe.Result{Message: sentence(err.Error())}
-		} else {
-			r = probe.Run(ctx, &spec, &env)
-		}
+		r = s.m.probeCore(ctx, id, name, &spec, resource)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
@@ -813,7 +799,7 @@ func (s *scheduler) applyFull(ctx context.Context, id string, status int, latenc
 		p := now
 		row.push = &p
 	}
-	name, typ, parent := l.name, l.typ, l.parent
+	name, typ, parent, owner := l.name, l.typ, l.parent, l.tenant
 	s.mu.Unlock()
 
 	beat := beatRow{monitor: id, at: now, status: status, latency: latency, message: row.message, vantage: vantage, important: imp}
@@ -842,9 +828,9 @@ func (s *scheduler) applyFull(ctx context.Context, id string, status int, latenc
 		if r != nil {
 			cert = r.Cert
 		}
-		c := Change{MonitorID: id, Name: name, Type: typ, From: prev, To: status, Message: row.message, Latency: latency, At: now, Resend: resend, Cert: cert}
+		c := Change{MonitorID: id, Name: name, Type: typ, From: prev, To: status, Message: row.message, Latency: latency, At: now, Resend: resend, Cert: cert, Tenant: owner}
 		s.m.notify(ctx, c)
-		if s.m.OnChange != nil {
+		if s.m.OnChange != nil && owner <= tenant.Platform {
 			s.m.OnChange(ctx, c)
 		}
 	}
@@ -875,6 +861,9 @@ func (s *scheduler) sealResponse(b []byte) string {
 	return s.m.Vault.Seal(string(b))
 }
 
+// ownerOf is the tenant of the monitor $1: results are its owner's.
+const ownerOf = `(SELECT tenant_id FROM uptime_monitors WHERE id=$1::uuid)`
+
 // writeNow stores an important beat and the state together.
 func (s *scheduler) writeNow(ctx context.Context, b beatRow, row stateRow) error {
 	tx, err := s.m.DB.Begin(ctx)
@@ -882,7 +871,7 @@ func (s *scheduler) writeNow(ctx context.Context, b beatRow, row stateRow) error
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified) VALUES($1,$2,$3,$4,$5,$6,true,$7)`,
+	if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified,tenant_id) VALUES($1,$2,$3,$4,$5,$6,true,$7,`+ownerOf+`)`,
 		b.monitor, b.at, b.status, b.latency, b.message, b.vantage, nullBytes(b.verified)); err != nil {
 		return err
 	}
@@ -903,8 +892,8 @@ func writeState(ctx context.Context, q interface {
 		b, _ := json.Marshal(row.cert)
 		cert = b
 	}
-	_, err := q.Exec(ctx, `INSERT INTO uptime_state(monitor_id,status,retries,down_count,last_check,last_change,latency_ms,message,cert,response,screenshot,last_push)
- VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN $5::timestamptz END,$7,$8,$9,$10,$11,$12)
+	_, err := q.Exec(ctx, `INSERT INTO uptime_state(monitor_id,status,retries,down_count,last_check,last_change,latency_ms,message,cert,response,screenshot,last_push,tenant_id)
+ VALUES($1,$2,$3,$4,$5,CASE WHEN $6 THEN $5::timestamptz END,$7,$8,$9,$10,$11,$12,`+ownerOf+`)
  ON CONFLICT(monitor_id) DO UPDATE SET status=EXCLUDED.status,retries=EXCLUDED.retries,down_count=EXCLUDED.down_count,last_check=EXCLUDED.last_check,
  last_change=CASE WHEN $6 THEN EXCLUDED.last_check ELSE uptime_state.last_change END,latency_ms=EXCLUDED.latency_ms,message=EXCLUDED.message,
  cert=COALESCE(EXCLUDED.cert,uptime_state.cert),response=CASE WHEN EXCLUDED.response<>'' THEN EXCLUDED.response ELSE uptime_state.response END,
@@ -968,8 +957,8 @@ func (s *scheduler) write(ctx context.Context, beats []beatRow, states map[strin
 		if _, err := tx.CopyFrom(ctx, pgx.Identifier{"uptime_beats_in2"}, []string{"monitor_id", "at", "status", "latency_ms", "message", "vantage", "important", "verified"}, pgx.CopyFromRows(rows)); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified)
- SELECT b.monitor_id,b.at,b.status,b.latency_ms,b.message,b.vantage,b.important,b.verified FROM uptime_beats_in2 b JOIN uptime_monitors m ON m.id=b.monitor_id`); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO uptime_beats(monitor_id,at,status,latency_ms,message,vantage,important,verified,tenant_id)
+ SELECT b.monitor_id,b.at,b.status,b.latency_ms,b.message,b.vantage,b.important,b.verified,m.tenant_id FROM uptime_beats_in2 b JOIN uptime_monitors m ON m.id=b.monitor_id`); err != nil {
 			return err
 		}
 	}
@@ -986,8 +975,8 @@ func (s *scheduler) write(ctx context.Context, beats []beatRow, states map[strin
 		}
 	}
 	for k, d := range stats {
-		_, err := tx.Exec(ctx, `INSERT INTO uptime_stats(monitor_id,period,bucket,up,down,maintenance,latency_sum,latency_n,latency_min,latency_max)
- SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,NULLIF($9::integer,-1),NULLIF($10::integer,-1) WHERE EXISTS(SELECT 1 FROM uptime_monitors WHERE id=$1::uuid)
+		_, err := tx.Exec(ctx, `INSERT INTO uptime_stats(monitor_id,period,bucket,up,down,maintenance,latency_sum,latency_n,latency_min,latency_max,tenant_id)
+ SELECT $1::uuid,$2,$3,$4,$5,$6,$7,$8,NULLIF($9::integer,-1),NULLIF($10::integer,-1),m.tenant_id FROM uptime_monitors m WHERE m.id=$1::uuid
  ON CONFLICT(monitor_id,period,bucket) DO UPDATE SET up=uptime_stats.up+EXCLUDED.up,down=uptime_stats.down+EXCLUDED.down,
  maintenance=uptime_stats.maintenance+EXCLUDED.maintenance,latency_sum=uptime_stats.latency_sum+EXCLUDED.latency_sum,
  latency_n=uptime_stats.latency_n+EXCLUDED.latency_n,latency_min=LEAST(uptime_stats.latency_min,EXCLUDED.latency_min),

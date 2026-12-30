@@ -43,6 +43,10 @@ type fakeAgent struct {
 	mu         sync.Mutex
 	tasks      []agentprotocol.Task
 	violations []string
+	// registry has the images Core may pull here, as nobody; pulled are
+	// those it did.
+	registry   map[string]bool
+	pulled     []string
 	containers map[string]*fakeObject // by ID
 	networks   map[string]*fakeObject // by name
 	volumes    map[string]*fakeObject // by name
@@ -71,13 +75,18 @@ func newCSRKey(t interface{ Fatal(...any) }) (string, ed25519.PrivateKey) {
 // startFakeAgent enrols an agent called name, which keeps polling until
 // the test ends.
 func (f tenancyFixture) startFakeAgent(name string) *fakeAgent {
-	t := f.t
 	var k struct{ ID, Key string }
 	f.decode(f.expect(f.admin, "POST", "/api/agent-keys", map[string]any{"name": name, "days": 1, "maxUses": 1, "tags": []string{}, "autoApprove": true}, nil, 201, ""), &k)
+	return f.runFakeAgent(name, k.Key)
+}
+
+// runFakeAgent enrols with a key and keeps polling until the test ends.
+func (f tenancyFixture) runFakeAgent(name, enrolKey string) *fakeAgent {
+	t := f.t
 	csr, key := newCSRKey(t)
 	a := &fakeAgent{f: f, key: key, images: map[string]bool{"nginx:1.27": true, "busybox:1.36": true},
 		containers: map[string]*fakeObject{}, networks: map[string]*fakeObject{}, volumes: map[string]*fakeObject{}}
-	f.decode(f.expect(anonymous(), "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: k.Key, Name: name, CSR: csr}, nil, 201, ""), &a.identity)
+	f.decode(f.expect(anonymous(), "POST", "/agent/v1/enroll", agentprotocol.Enrollment{Key: enrolKey, Name: name, CSR: csr}, nil, 201, ""), &a.identity)
 	raw, _ := base64.StdEncoding.DecodeString(f.app.Agents.TaskKey())
 	a.pub = ed25519.PublicKey(raw)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -203,6 +212,9 @@ func (a *fakeAgent) handle(task agentprotocol.Task) agentprotocol.Result {
 	defer a.mu.Unlock()
 	a.tasks = append(a.tasks, task)
 	tenant := int64(0)
+	if task.Tenant == "" && a.registry != nil {
+		task.Path = strings.TrimPrefix(task.Path, "/v1.47")
+	}
 	if task.Tenant != "" {
 		if err := agentprotocol.VerifyTask(a.identity.ID, task, a.pub, time.Now()); err != nil {
 			return a.violate("unsigned tenant task %s %s: %v", task.Method, task.Path, err)
@@ -219,13 +231,29 @@ func (a *fakeAgent) handle(task agentprotocol.Task) agentprotocol.Result {
 				return a.violate("Core sent a task naming %s %s, which is not tenant %d's", o.Kind, o.Ref, tenant)
 			}
 		}
+	} else if a.registry != nil && task.Method == "GET" && task.Path == "/version" {
+		return reply(200, map[string]string{"ApiVersion": "1.47", "Version": "27.0.0"})
+	} else if image, ok := a.anonymousPull(task); ok {
+		if !a.registry[image] {
+			return reply(404, map[string]string{"message": "manifest unknown"})
+		}
+		a.pulled, a.images[image] = append(a.pulled, image), true
+		return reply(200, map[string]string{"status": "Pull complete"})
 	} else if !platformRead(task) {
 		return a.violate("a platform write during the tenant harness: %s %s %s", task.Kind, task.Method, task.Path)
 	} else if task.Kind == "facts" {
 		return reply(200, agentprotocol.Facts{Facts: map[string]any{}, Errors: map[string]string{}, Families: []string{}})
 	} else if !strings.HasPrefix(task.Path, "/containers/json") {
 		// The platform's own background reads (the server snapshot).
-		switch strings.SplitN(task.Path, "?", 2)[0] {
+		path := strings.SplitN(task.Path, "?", 2)[0]
+		if image, ok := strings.CutPrefix(path, "/images/"); ok && image != "json" {
+			image = strings.TrimSuffix(image, "/json")
+			if !a.images[image] {
+				return reply(404, map[string]string{"message": "No such image"})
+			}
+			return reply(200, map[string]any{"RepoDigests": []string{"x@sha256:" + strings.Repeat("a", 64)}})
+		}
+		switch path {
 		case "/images/json", "/networks", "/plugins":
 			return reply(200, []any{})
 		case "/system/df":
@@ -245,6 +273,16 @@ func (a *fakeAgent) handle(task agentprotocol.Task) agentprotocol.Result {
 		return a.compose(tenant, task)
 	}
 	return a.docker(tenant, task)
+}
+
+// anonymousPull is the one platform write tenants cause: Core pulling an
+// image from the tenant's list, without a credential.
+func (a *fakeAgent) anonymousPull(task agentprotocol.Task) (string, bool) {
+	u, err := url.Parse(task.Path)
+	if err != nil || a.registry == nil || task.Kind != "docker" || task.Method != "POST" || u.Path != "/images/create" || task.Header.Get("X-Registry-Auth") != "" {
+		return "", false
+	}
+	return u.Query().Get("fromImage"), true
 }
 
 func (a *fakeAgent) find(kind, ref string) *fakeObject {
@@ -725,7 +763,7 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	f.expect(ann, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 409, "The app changed since you reviewed it. Review it again")
 	app["sha256"] = offered[0].SHA256
 	f.decode(f.expect(ben, "GET", "/api/tenant/apps", nil, nil, 200, ""), &offered)
-	if len(offered) != 20 {
+	if len(offered) != 22 {
 		t.Fatalf("offered to bravo: %d apps", len(offered))
 	}
 	f.expect(vera, "POST", "/api/tenant/apps/official/linkding/install", app, nil, 403, "Your role in this tenant does not allow this")
@@ -940,6 +978,8 @@ func (f tenancyFixture) tenantWorkloads(cover func(...string), clean func(string
 	f.expect(staff, "DELETE", base+"/"+made.ID, map[string]any{"confirm": "web"}, nil, 403, "")
 	onlyPortChecks(t, "support access", agent.since(before))
 	f.expect(staff, "POST", "/api/tenancy/support/"+grant.ID+"/end", nil, nil, 200, "")
+
+	f.tenantMCP(cover, clean, ann, vera, server, made.ID, bravoMade.ID, agent)
 
 	// Removal: typed confirmation, and only the tenant's own named volumes.
 	f.expect(ann, "DELETE", base+"/"+made.ID, map[string]any{"confirm": "wrong", "volumes": true}, nil, 400, "Type the container's name to confirm")

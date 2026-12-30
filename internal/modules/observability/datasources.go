@@ -556,6 +556,10 @@ func (m *Module) deleteSource(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Data source not found")
 		return
 	}
+	if s.Provisioned != "" {
+		platform.Error(w, 409, "This data source is provisioned from "+s.Provisioned+"; remove it there")
+		return
+	}
 	if _, err := m.DB.Exec(r.Context(), `DELETE FROM obs_datasources WHERE id=$1`, s.ID); err != nil {
 		platform.Error(w, 500, "The data source could not be deleted")
 		return

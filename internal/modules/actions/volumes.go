@@ -17,6 +17,9 @@ type VolumeStore interface {
 	// Push saves the files under dir that are new or changed since before,
 	// and removes from the volume those no longer there.
 	Push(ctx context.Context, volume, dir string, before map[string]string) (saved, removed int, err error)
+	// Copy saves the files under dir into a folder of the storage the same
+	// way, and returns their digests for the next copy.
+	Copy(ctx context.Context, folder, dir string, before map[string]string) (after map[string]string, saved, removed int, err error)
 }
 
 // mountVolumes copies an Action's volumes into its run directory, and

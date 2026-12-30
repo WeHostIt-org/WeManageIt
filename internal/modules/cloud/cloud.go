@@ -86,7 +86,7 @@ CREATE INDEX cloud_servers_env ON cloud_servers(environment_id) WHERE environmen
 INSERT INTO module_migrations VALUES('cloud',1);`
 
 // migrations are applied in this order: version n is migrations[n-1].
-var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5}
+var migrations = []string{schemaV1, schemaV2, schemaV3, schemaV4, schemaV5, schemaV6}
 
 // Module is Cloud Provisioning.
 type Module struct {
@@ -101,6 +101,8 @@ type Module struct {
 	CanRead func(ctx context.Context, userID, kind, id string) bool
 	// HasRight checks a feature right.
 	HasRight func(ctx context.Context, userID, right string) bool
+	// ActiveUser reads a person again: whoever approved a Flow's change.
+	ActiveUser func(ctx context.Context, userID string) (platform.User, bool)
 	// StepUp asks for a recent sign-in, answering the request when there
 	// was none.
 	StepUp func(w http.ResponseWriter, r *http.Request) bool
@@ -120,6 +122,9 @@ type Module struct {
 	// Install issues a single-use onboarding key bound to one Server name
 	// and says how a new server reaches Core (agents.IssueMachineInstall).
 	Install func(ctx context.Context, keyName, serverName string, ttl time.Duration, autoApprove bool) (MachineInstall, error)
+	// Reinstall issues a key with which a rebuilt server enrols again as
+	// the Server it was (agents.IssueMachineReinstall).
+	Reinstall func(ctx context.Context, keyName, server string, ttl time.Duration) (MachineInstall, error)
 	// RevokeKey revokes an onboarding key that was not used.
 	RevokeKey func(ctx context.Context, id string) error
 	// KeyUsed says whether an onboarding key enrolled its server.
@@ -136,6 +141,9 @@ type Module struct {
 	Workloads func(ctx context.Context, server string, fresh bool) (Workload, error)
 	// Iac connects Cloud to Infrastructure as Code (see iacpool.go).
 	Iac IacHooks
+	// Flows runs the Flow that finishes a server and is told before it
+	// leaves (lifecycleflow.go).
+	Flows FlowHooks
 	// Now is replaced in tests.
 	Now func() time.Time
 
@@ -224,6 +232,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cloud/servers/{id}/destroy", m.destroyServer)
 	mux.HandleFunc("POST /api/cloud/servers/{id}/protect", m.protectServer)
 	mux.HandleFunc("POST /api/cloud/servers/{id}/change", m.changeServer)
+	mux.HandleFunc("PUT /api/cloud/servers/{id}/details", m.labelServer)
+	m.registerResources(mux)
 	mux.HandleFunc("GET /api/cloud/operations", m.listOperations)
 	mux.HandleFunc("GET /api/cloud/findings", m.listFindings)
 	mux.HandleFunc("POST /api/cloud/operations/{id}/cancel", m.cancelOperation)
@@ -235,6 +245,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/cloud/pools/{id}/archive", m.archivePool)
 	mux.HandleFunc("GET /api/cloud/pools/{id}/events", m.poolEvents)
 	mux.HandleFunc("POST /api/cloud/pools/{id}/resume", m.resumePool)
+	mux.HandleFunc("POST /api/cloud/pools/{id}/pause", m.pausePool)
+	mux.HandleFunc("POST /api/cloud/pools/{id}/hold", m.holdPool)
+	mux.HandleFunc("GET /api/cloud/pools/{id}/windows", m.listWindows)
+	mux.HandleFunc("POST /api/cloud/pools/{id}/windows", m.addWindow)
+	mux.HandleFunc("DELETE /api/cloud/pools/{id}/windows/{window}", m.removeWindow)
+	mux.HandleFunc("PUT /api/cloud/pools/{id}/queue", m.reportQueue)
+	mux.HandleFunc("PUT /api/cloud/servers/{id}/report", m.reportServer)
+	mux.HandleFunc("POST /api/cloud/servers/{id}/setup", m.runSetupAgain)
+	m.registerCosts(mux)
 }
 
 // viewer is who reads: administrators see everything, holders of View
@@ -299,14 +318,24 @@ type Settings struct {
 	ApprovalGroups []string `json:"approvalGroups"`
 	// EnrolMinutes is how long a new server has to install the agent.
 	EnrolMinutes int `json:"enrolMinutes"`
-	Version      int `json:"version"`
+	// Baseline hardens a new server on its first boot (userdata.go).
+	Baseline bool `json:"baseline"`
+	// EnrolCleanup is what happens to a server whose agent never enrolled:
+	// leave it, ask to destroy it, or destroy it.
+	EnrolCleanup string `json:"enrolCleanup"`
+	// FinalSnapshotMax is the most a last snapshot before a destroy may
+	// cost a month, in the connection's currency.
+	FinalSnapshotMax string `json:"finalSnapshotMax"`
+	Version          int    `json:"version"`
 }
 
 func (m *Module) settings(ctx context.Context) (Settings, string, error) {
 	var s Settings
 	var installation string
-	err := m.DB.QueryRow(ctx, `SELECT installation,paused,paused_by,paused_at,pause_reason,approve_create,approve_destroy,approve_change,self_approval,approval_groups,enrol_minutes,version FROM cloud_settings WHERE id`).
-		Scan(&installation, &s.Paused, &s.PausedBy, &s.PausedAt, &s.PauseReason, &s.ApproveCreate, &s.ApproveDestroy, &s.ApproveChange, &s.SelfApproval, &s.ApprovalGroups, &s.EnrolMinutes, &s.Version)
+	var finalMax int64
+	err := m.DB.QueryRow(ctx, `SELECT installation,paused,paused_by,paused_at,pause_reason,approve_create,approve_destroy,approve_change,self_approval,approval_groups,enrol_minutes,version,baseline,enrol_cleanup,final_snapshot_max FROM cloud_settings WHERE id`).
+		Scan(&installation, &s.Paused, &s.PausedBy, &s.PausedAt, &s.PauseReason, &s.ApproveCreate, &s.ApproveDestroy, &s.ApproveChange, &s.SelfApproval, &s.ApprovalGroups, &s.EnrolMinutes, &s.Version, &s.Baseline, &s.EnrolCleanup, &finalMax)
+	s.FinalSnapshotMax = formatMicros(finalMax)
 	if s.ApprovalGroups == nil {
 		s.ApprovalGroups = []string{}
 	}
@@ -330,12 +359,14 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
-	// ApproveChange is read apart: a client that does not know it (made
-	// before resize, stop and start) leaves it as it is, rather than
-	// turning it off.
+	// The later settings are read apart: a client that does not know one
+	// leaves it as it is, rather than turning it off.
 	var raw struct {
 		Settings
-		ApproveChange *bool `json:"approveChange"`
+		ApproveChange    *bool   `json:"approveChange"`
+		Baseline         *bool   `json:"baseline"`
+		EnrolCleanup     *string `json:"enrolCleanup"`
+		FinalSnapshotMax *string `json:"finalSnapshotMax"`
 	}
 	if !platform.Decode(w, r, &raw) {
 		return
@@ -366,13 +397,37 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 	if raw.ApproveChange != nil {
 		in.ApproveChange = *raw.ApproveChange
 	}
+	in.Baseline, in.EnrolCleanup, in.FinalSnapshotMax = before.Baseline, before.EnrolCleanup, before.FinalSnapshotMax
+	if raw.Baseline != nil {
+		in.Baseline = *raw.Baseline
+	}
+	if raw.EnrolCleanup != nil {
+		in.EnrolCleanup = *raw.EnrolCleanup
+	}
+	if raw.FinalSnapshotMax != nil {
+		in.FinalSnapshotMax = *raw.FinalSnapshotMax
+	}
+	if !slicesContains([]string{"leave", "ask", "destroy"}, in.EnrolCleanup) {
+		platform.Error(w, 400, "A server that never enrolled is left, asked about or destroyed")
+		return
+	}
+	finalMax, err := parseMicros(in.FinalSnapshotMax)
+	if err != nil || finalMax < 0 || finalMax > 1_000_000*1_000_000 {
+		platform.Error(w, 400, "The most a last snapshot may cost is an amount such as 5 or 2.50")
+		return
+	}
+	if in.EnrolCleanup == "destroy" && before.EnrolCleanup != "destroy" && !m.may(ctx, u, DestroyRight) {
+		platform.Error(w, 403, "Destroying servers by itself needs the Destroy Cloud Servers right")
+		return
+	}
 	if before.Version != in.Version {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return
 	}
 	// Loosening a guard (turning the kill switch off, or an approval off)
 	// asks for a recent sign-in; turning the kill switch on never waits.
-	loosens := (before.Paused && !in.Paused) || (before.ApproveCreate && !in.ApproveCreate) || (before.ApproveDestroy && !in.ApproveDestroy) || (before.ApproveChange && !in.ApproveChange) || (!before.SelfApproval && in.SelfApproval)
+	loosens := (before.Paused && !in.Paused) || (before.ApproveCreate && !in.ApproveCreate) || (before.ApproveDestroy && !in.ApproveDestroy) || (before.ApproveChange && !in.ApproveChange) || (!before.SelfApproval && in.SelfApproval) ||
+		(before.Baseline && !in.Baseline) || (in.EnrolCleanup == "destroy" && before.EnrolCleanup != "destroy")
 	if loosens && m.StepUp != nil && !m.StepUp(w, r) {
 		return
 	}
@@ -391,8 +446,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		pausedBy, pausedAt, in.PauseReason = "", nil, ""
 	}
 	tag, err := tx.Exec(ctx, `UPDATE cloud_settings SET paused=$1,paused_by=$2,paused_at=$3,pause_reason=$4,approve_create=$5,approve_destroy=$6,self_approval=$7,approval_groups=$8,enrol_minutes=$9,
- approve_change=$12,version=version+1,updated_by=$10,updated_at=now() WHERE id AND version=$11`,
-		in.Paused, pausedBy, pausedAt, in.PauseReason, in.ApproveCreate, in.ApproveDestroy, in.SelfApproval, in.ApprovalGroups, in.EnrolMinutes, u.Username, in.Version, in.ApproveChange)
+ approve_change=$12,baseline=$13,enrol_cleanup=$14,final_snapshot_max=$15,version=version+1,updated_by=$10,updated_at=now() WHERE id AND version=$11`,
+		in.Paused, pausedBy, pausedAt, in.PauseReason, in.ApproveCreate, in.ApproveDestroy, in.SelfApproval, in.ApprovalGroups, in.EnrolMinutes, u.Username, in.Version, in.ApproveChange, in.Baseline, in.EnrolCleanup, finalMax)
 	if err != nil || tag.RowsAffected() == 0 {
 		platform.Error(w, 409, "The settings changed since you opened them; reload and try again")
 		return

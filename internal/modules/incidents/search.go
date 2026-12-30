@@ -47,6 +47,7 @@ func (m *Module) SearchText(r *http.Request, words []string, from, to *time.Time
 		limit = 50
 	}
 	query := strings.Join(words, " & ")
+	r = r.WithContext(own(r.Context()))
 	ctx := r.Context()
 	rows, err := m.DB.Query(ctx, `SELECT * FROM (
  SELECT i.id::text,i.number,i.title,left(i.summary,300),i.severity,i.state,i.triggered_at AS at,0::bigint AS event

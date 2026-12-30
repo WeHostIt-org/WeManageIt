@@ -211,7 +211,7 @@ const tab = (name) =>
 
 try {
   await page.goto(base);
-  await page.getByLabel("Setup token").fill(token);
+  await page.getByLabel(fieldLabel("Setup token")).fill(token);
   await page.getByLabel(fieldLabel("Username")).fill("ai-builder");
   await page
     .getByLabel(fieldLabel("Password"))
@@ -219,6 +219,17 @@ try {
   await createWorkspace(page);
   const workspaces = await call("/api/workspaces", undefined, "GET");
   const ws = (workspaces.workspaces ?? workspaces)[0].id;
+  const policy = await call("/api/ai/policy", undefined, "GET");
+  await call(
+    "/api/ai/policy/providers/ai_anthropic",
+    {
+      cloudMode: "all",
+      keyMode: "per_user",
+      version: policy.providers.find((p) => p.name === "ai_anthropic").policy
+        .version,
+    },
+    "PUT",
+  );
   const cred = await call("/api/connection-resources", {
     workspaceId: ws,
     name: "Claude",
@@ -255,10 +266,10 @@ try {
   await page.getByRole("button", { name: /^Greeter/ }).click();
   await page.getByRole("button", { name: "Build with AI" }).click();
   const build = page.getByRole("complementary", { name: "Build with AI" });
-  await build.getByLabel("Model Credential").selectOption(cred.id);
+  await build.getByLabel(fieldLabel("Model Credential")).selectOption(cred.id);
   await build.getByRole("button", { name: "Create", exact: true }).click();
   await build
-    .getByLabel("Describe the Flow")
+    .getByLabel(fieldLabel("Describe the Flow"))
     .fill("Greet whoever runs this by name");
   await build.getByRole("button", { name: "Build", exact: true }).click();
   const proposal = build.getByRole("region", { name: "Proposal" });
@@ -298,7 +309,9 @@ try {
   const details = page.locator(".nd-panel");
   await details.getByRole("button", { name: "Fix with AI" }).click();
   const fix = details.getByRole("region", { name: "Fix with AI" });
-  await expect(fix.getByLabel("Model Credential")).toHaveValue(cred.id);
+  await expect(fix.getByLabel(fieldLabel("Model Credential"))).toHaveValue(
+    cred.id,
+  );
   await fix.getByRole("button", { name: "Suggest a Fix" }).click();
   await expect(fix).toContainText("Falls back to there");
   await expect(fix.locator("ins")).toContainText('?? "there"');
@@ -314,11 +327,11 @@ try {
   await page.getByRole("button", { name: "New Evaluation" }).first().click();
   const editor = page.getByRole("dialog", { name: "New Evaluation" });
   await editor.getByLabel(fieldLabel("Name")).fill("Greetings");
-  await editor.getByLabel("Field").fill("reply");
+  await editor.getByLabel(fieldLabel("Field")).fill("reply");
   await editor.getByRole("button", { name: "Add Check" }).first().click();
-  await editor.getByLabel("Check").nth(1).selectOption("judge");
-  await editor.getByLabel("Rubric").fill("Is the reply friendly?");
-  await editor.getByLabel("Model Credential").selectOption(cred.id);
+  await editor.getByLabel(fieldLabel("Check")).nth(1).selectOption("judge");
+  await editor.getByLabel(fieldLabel("Rubric")).fill("Is the reply friendly?");
+  await editor.getByLabel(fieldLabel("Model Credential")).selectOption(cred.id);
   await editor
     .getByRole("button", { name: "Create Evaluation" })
     .first()
@@ -355,8 +368,31 @@ try {
     page.getByRole("region", { name: "Score by version" }),
   ).toContainText("v3");
   await shot("evaluations");
+
+  // --- Changes that are not saved run too, scored by a script ---
+  await page.getByRole("button", { name: "Edit", exact: true }).first().click();
+  const again = page.getByRole("dialog", { name: "Edit Evaluation" });
+  await again.getByLabel(fieldLabel("Check")).nth(1).selectOption("code");
+  await expect(again.locator(".monaco-editor")).toBeVisible({ timeout: 30000 });
+  await again.locator(".monaco-editor").first().click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(
+    "return {score: 0.5, reason: 'Scored ' + output.reply};",
+  );
+  await shot("evaluation-code");
+  await again.getByRole("button", { name: /^Save/ }).first().click();
+  await expect(again).toHaveCount(0);
+  await page.getByLabel(fieldLabel("Name")).first().fill("Greeter changed");
+  await page.getByLabel("Version", { exact: true }).selectOption("0");
+  await page.getByRole("button", { name: "Run Unsaved Changes" }).click();
+  await expect(
+    page.getByRole("heading", { name: /^Results On changes to v3/ }),
+  ).toBeVisible({ timeout: 30000 });
+  await expect(results).toContainText("Custom Code: Scored Hi Ada");
   // The list shows the last run.
-  await expect(page.locator(".ev-list-row")).toContainText("75% on v3");
+  await expect(page.locator(".ev-list-row")).toContainText(
+    "50% on changes to v3",
+  );
   assert.deepEqual(errors, []);
   console.log(
     "AI Builder browser checks passed: a proposal on the canvas accepted and saved with its version note, Fix with AI on a failed node, and an Evaluation imported, run and scored live.",

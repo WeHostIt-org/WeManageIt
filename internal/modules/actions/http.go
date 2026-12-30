@@ -21,6 +21,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/actions", m.list)
 	mux.HandleFunc("GET /api/actions/runtime", m.runtime)
 	mux.HandleFunc("GET /api/actions/languages", m.languages)
+	m.registerLibrary(mux)
 	mux.HandleFunc("POST /api/actions", m.save)
 	mux.HandleFunc("GET /api/actions/{id}", m.get)
 	mux.HandleFunc("PUT /api/actions/{id}", m.save)
@@ -34,6 +35,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/actions/{id}/draft", m.discardDraft)
 	mux.HandleFunc("POST /api/actions/{id}/deploy", m.deploy)
 	mux.HandleFunc("POST /api/actions/{id}/test", m.test)
+	mux.HandleFunc("POST /api/actions/preview", m.preview)
 	mux.HandleFunc("GET /api/actions/{id}/versions", m.versions)
 	mux.HandleFunc("GET /api/actions/{id}/versions/{version}", m.versionDetail)
 	mux.HandleFunc("POST /api/actions/{id}/call", m.call)
@@ -138,9 +140,17 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 	if err := controls.checkControls(); err != nil {
 		return err
 	}
+	if controls.Template != "" {
+		var err error
+		if controls, err = m.templateSettings(ctx, in, controls); err != nil {
+			return err
+		}
+		in.Settings = controls
+	}
 	if err := m.validateRuntimeKind(ctx, in); err != nil {
 		return err
 	}
+	in.Settings.Template = controls.Template
 	if err := m.mayBind(ctx, in.WorkspaceID, in.Settings); err != nil {
 		return err
 	}
@@ -156,13 +166,10 @@ func (m *Module) validateRuntime(ctx context.Context, in *Input) error {
 		return nil
 	}
 	in.Settings.Tag, in.Settings.Priority, in.Settings.DebounceSeconds = controls.Tag, controls.Priority, controls.DebounceSeconds
-	if err := controls.checkVolumes(); err != nil {
+	if err := m.checkRunFiles(ctx, in, &controls); err != nil {
 		return err
 	}
-	if len(controls.Volumes) > 0 && (in.Runtime != "deno" || controls.Tag != "") {
-		return errors.New("Volumes are for TypeScript (Deno) Actions that run on Core; leave the worker tag empty")
-	}
-	in.Settings.Volumes = controls.Volumes
+	in.Settings.Volumes, in.Settings.Artifacts = controls.Volumes, controls.Artifacts
 	in.Settings.Sandbox = nil
 	if controls.Sandbox != nil && controls.Sandbox.Active() {
 		rt, _ := RuntimeByID(in.Runtime)
@@ -190,6 +197,13 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	switch rt.Kind {
 	case "deno":
 		in.Settings = Settings{}
+		if s.Template != "" {
+			in.Settings.Image = s.Image
+			if s.Image != "" && !imageRef.MatchString(s.Image) {
+				return errors.New("Use a valid image reference")
+			}
+			return nil
+		}
 		// A container sandbox runs Deno in a container on a Docker server.
 		if s.Sandbox != nil && s.Sandbox.Mode == "container" {
 			in.Settings = Settings{EnvironmentID: s.EnvironmentID, Image: s.Image}
@@ -247,10 +261,14 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 	switch {
 	case s.Image != "" && !imageRef.MatchString(s.Image):
 		return errors.New("Use a valid image reference")
-	case rt.ID == "container" && s.Image == "":
+	case rt.ID == "container" && s.Image == "" && s.Template == "":
 		return errors.New("Choose the image to run")
 	case len(s.Command) > 4096 || len(s.Inventory) > 64<<10:
 		return errors.New("Keep the command under 4 KiB and the inventory under 64 KiB")
+	}
+	if s.Template != "" {
+		// The template names the server.
+		return sharedvalues.Validate(s.Env)
 	}
 	if where == PlacementContainer {
 		in.Settings.EnvironmentID = s.EnvironmentID
@@ -264,6 +282,42 @@ func (m *Module) validateRuntimeKind(ctx context.Context, in *Input) error {
 		return noRunnerError(rt)
 	}
 	return sharedvalues.Validate(s.Env)
+}
+
+// checkRunFiles checks a script's volumes and artifacts. In a container,
+// volumes are the Agent Library's; Deno on Core keeps its own in the
+// workspace's storage.
+func (m *Module) checkRunFiles(ctx context.Context, in *Input, s *Settings) error {
+	if len(s.Volumes) == 0 && s.Artifacts == nil {
+		return nil
+	}
+	rt, _ := RuntimeByID(in.Runtime)
+	switch {
+	case rt.Kind != "deno" && rt.Kind != "container":
+		return errors.New("SQL and SSH Actions keep no volumes or artifacts")
+	case s.Tag != "":
+		return errors.New("Volumes and artifacts are for runs on Core or in a container; leave the worker tag empty")
+	}
+	if rt.Kind == "container" || s.Template != "" || s.Sandbox != nil && s.Sandbox.Mode == "container" {
+		if err := s.checkMounts(); err != nil {
+			return err
+		}
+		ws := in.WorkspaceID
+		if in.workspace != "" {
+			ws = in.workspace
+		}
+		if ws == "" {
+			ws = workspaces.DefaultID
+		}
+		for _, v := range s.Volumes {
+			if _, err := m.volumeNamed(ctx, ws, v.Name); err != nil {
+				return err
+			}
+		}
+	} else if err := s.checkVolumes(); err != nil {
+		return err
+	}
+	return s.checkArtifacts()
 }
 
 // onHosts reports a script placed on Server hosts.

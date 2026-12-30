@@ -31,6 +31,9 @@ type Graph struct {
 	Notes   []Note            `json:"notes,omitempty"`
 	// Groups' modules are node IDs.
 	Groups []Group `json:"groups,omitempty"`
+	// Before holds, in a run's graph, the agents a configuration was filled
+	// in on as they were drawn (agentconfigs.go).
+	Before map[string]Node `json:"before,omitempty"`
 }
 
 // Node is one node of a graph.

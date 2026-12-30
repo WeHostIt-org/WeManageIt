@@ -41,3 +41,25 @@ func TestAgentLogAllowPaths(t *testing.T) {
 	// Docker's container configs stay out of reach through a broader path.
 	f.call(f.admin, "PUT", path, settings(4, []string{"/var/lib"}, "/var/lib/docker/containers/x/config.v2.json"), 400)
 }
+
+// TestAgentLogEventChannels: a server's writers may read the Windows Event
+// Log's System, Application and Setup channels; others, such as Security,
+// need an administrator, and stay once added. (WMI-1651)
+func TestAgentLogEventChannels(t *testing.T) {
+	f := newInfraFixture(t, "winlog", nil)
+	env := platform.ID()
+	if _, err := f.app.Metrics.DB.Exec(f.ctx, `INSERT INTO environments(id,name,endpoint) VALUES($1,'win-01',$2)`, env, "agent://"+env); err != nil {
+		t.Fatal(err)
+	}
+	operator := f.user("winlog-operator", "operator")
+	path := "/api/observe/agent-logs/" + env
+	settings := func(version int, channels ...string) map[string]any {
+		return map[string]any{"mode": "errors", "sources": []map[string]any{{"kind": "eventlog", "channels": channels}}, "allowPaths": []string{}, "redact": true, "version": version}
+	}
+	f.call(operator, "PUT", path, settings(0, "system", "Application"), 200)
+	f.call(operator, "PUT", path, settings(1, "System", "Security"), 403)
+	f.call(f.admin, "PUT", path, settings(1, "/r:other-server"), 400)
+	f.call(f.admin, "PUT", path, settings(1, "System", "Security", "Microsoft-Windows-TaskScheduler/Operational"), 200)
+	f.call(operator, "PUT", path, settings(2, "Security"), 200)
+	f.call(operator, "PUT", path, settings(3, "Windows PowerShell"), 403)
+}

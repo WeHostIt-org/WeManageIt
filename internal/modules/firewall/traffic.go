@@ -1,14 +1,18 @@
 package firewall
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/metrics"
@@ -618,75 +622,138 @@ func (m *Module) trafficView(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for i := range v.Servers {
-		v.Servers[i].Totals, _ = scanFlowCount(m.DB.QueryRow(ctx, `SELECT `+flowSums+` FROM `+table+` WHERE environment_id::text=$1 AND at>=$2 AND at<$3 AND ($4='' OR direction=$4)`,
-			v.Servers[i].EnvironmentID, start, end, dir).Scan)
-		if v.Servers[i].Sampled {
-			v.Sampled = true
-		}
+		v.Sampled = v.Sampled || v.Servers[i].Sampled
 	}
-	// Every query below is limited to the Servers the person may read.
-	where := ` WHERE environment_id::text=ANY($1) AND at>=$2 AND at<$3 AND ($4='' OR direction=$4)`
-	args := []any{envs, start, end, dir}
-	_ = m.DB.QueryRow(ctx, `SELECT `+flowSums+`,count(DISTINCT remote) FROM `+table+where, args...).Scan(&v.Totals.BytesIn, &v.Totals.BytesOut, &v.Totals.PacketsIn, &v.Totals.PacketsOut, &v.Totals.Connections, &v.Remotes)
-	by := map[time.Time]FlowCount{}
-	if rows, err := m.DB.Query(ctx, `SELECT at,`+flowSums+` FROM `+table+where+` GROUP BY 1`, args...); err == nil {
-		for rows.Next() {
-			var at time.Time
-			if c, err := scanFlowCount(rows.Scan, &at); err == nil {
-				by[at.UTC()] = c
-			}
-		}
-		rows.Close()
-	}
-	for t := start.Truncate(d).Add(d); !t.After(end); t = t.Add(d) {
-		v.Series = append(v.Series, FlowPoint{At: t, FlowCount: by[t]})
-	}
-	if rows, err := m.DB.Query(ctx, `SELECT `+remoteText+`,bool_or(ip_truncated),max(geo),COALESCE(max(asn),0),max(as_org),count(DISTINCT environment_id),
- (array_agg(DISTINCT port ORDER BY port))[1:5],`+flowSums+` FROM `+table+where+` GROUP BY 1 ORDER BY sum(bytes_in+bytes_out) DESC,sum(connections) DESC,1 LIMIT 25`, args...); err == nil {
-		for rows.Next() {
-			var t TrafficRemote
-			var ports []int32
-			c, err := scanFlowCount(rows.Scan, &t.Address, &t.Truncated, &t.Geo, &t.ASN, &t.ASOrg, &t.Servers, &ports)
-			if err != nil {
-				continue
-			}
-			t.FlowCount, t.Names, t.Ports = c, []string{}, []int{}
-			for _, p := range ports {
-				t.Ports = append(t.Ports, int(p))
-			}
-			v.Talkers = append(v.Talkers, t)
-		}
-		rows.Close()
+	if err = m.trafficSums(ctx, &v, table, d, envs, dir); err != nil {
+		platform.Error(w, 500, "Could not read the traffic")
+		return
 	}
 	m.addNames(ctx, envs, v.Talkers)
-	keyed := func(sel, group, filter string, limit int) []TrafficKey {
-		out := []TrafficKey{}
-		rows, err := m.DB.Query(ctx, `SELECT `+sel+`,count(DISTINCT remote),`+flowSums+` FROM `+table+` f JOIN environments e ON e.id=f.environment_id
- WHERE f.environment_id::text=ANY($1) AND f.at>=$2 AND f.at<$3 AND ($4='' OR f.direction=$4)`+filter+` GROUP BY `+group+` ORDER BY sum(bytes_in+bytes_out) DESC,sum(connections) DESC LIMIT `+strconv.Itoa(limit), args...)
-		if err != nil {
-			return out
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var k TrafficKey
-			c, err := scanFlowCount(rows.Scan, &k.Key, &k.Server, &k.Proto, &k.Direction, &k.Remotes)
-			if err == nil {
-				k.FlowCount = c
-				out = append(out, k)
-			}
-		}
-		return out
-	}
-	v.Ports = keyed(`port::text,'',proto,direction`, `port,proto,direction`, ` AND port>0`, 15)
-	v.Processes = keyed(`process,e.name,'',''`, `process,e.name`, ` AND process<>''`, 15)
-	v.Containers = keyed(`container,e.name,'',''`, `container,e.name`, ` AND container<>''`, 15)
-	v.Countries = keyed(`geo,'','',''`, `geo`, ` AND geo<>''`, 15)
-	v.Networks = keyed(`'AS'||asn::text||CASE WHEN max(as_org)<>'' THEN ' '||max(as_org) ELSE '' END,'','',''`, `asn`, ` AND asn IS NOT NULL`, 15)
 	// New destinations always belong to a Server, so only readable ones count.
 	if evs, err := m.queryEvents(ctx, eventFilter{Envs: envs, Sources: []string{"netflow"}, Action: "new_destination", Limit: 50, From: &start, Until: &end}); err == nil {
 		v.NewDestinations = evs
 	}
 	platform.JSON(w, 200, v)
+}
+
+// trafficSums fills the view from the records of its window, limited to
+// the Servers in envs. A week of a fleet is hundreds of thousands of
+// records, so they are read once: added up per connection first, and each
+// list then from those sums.
+func (m *Module) trafficSums(ctx context.Context, v *TrafficView, table string, step time.Duration, envs []string, dir string) error {
+	tx, err := m.DB.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	// The sums stay in memory instead of temporary files.
+	if _, err = tx.Exec(ctx, `SET LOCAL work_mem='64MB'`); err != nil {
+		return err
+	}
+	where := ` WHERE environment_id=ANY($1::uuid[]) AND at>=$2 AND at<$3 AND ($4='' OR direction=$4)`
+	args := []any{envs, v.Start, v.End, dir}
+	by := map[time.Time]FlowCount{}
+	rows, err := tx.Query(ctx, `SELECT at,`+flowSums+` FROM `+table+where+` GROUP BY 1`, args...)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var at time.Time
+		c, err := scanFlowCount(rows.Scan, &at)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		by[at.UTC()] = c
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	for t := v.Start.Truncate(step).Add(step); !t.After(v.End); t = t.Add(step) {
+		v.Series = append(v.Series, FlowPoint{At: t, FlowCount: by[t]})
+	}
+	const sums = `COALESCE(sum(bytes_in),0)::bigint bytes_in,COALESCE(sum(bytes_out),0)::bigint bytes_out,COALESCE(sum(packets_in),0)::bigint packets_in,COALESCE(sum(packets_out),0)::bigint packets_out,COALESCE(sum(connections),0)::bigint connections`
+	// list adds up by key, first per remote so that those are counted
+	// without sorting them.
+	list := func(kind, group, key, server, proto, direction, extra, filter string, limit int) string {
+		return `SELECT '` + kind + `'::text kind,` + key + `::text key,` + server + `::text server,` + proto + `::text proto,` + direction + `::text direction,count(*) remotes,` + sums + `,` + extra + `
+ FROM (SELECT ` + group + `remote,max(as_org) as_org,` + sums + ` FROM f WHERE true` + filter + ` GROUP BY ` + group + `remote) x
+ GROUP BY ` + strings.TrimSuffix(group, ",") + ` ORDER BY sum(bytes_in)+sum(bytes_out) DESC,sum(connections) DESC LIMIT ` + strconv.Itoa(limit)
+	}
+	const none = `false truncated,''::text geo,0::bigint asn,''::text as_org,0::bigint servers,NULL::int[] ports`
+	parts := []string{
+		`SELECT 'total'::text,''::text,''::text,''::text,''::text,(SELECT count(*) FROM (SELECT 1 FROM f GROUP BY remote) d),` + sums + `,` + none + ` FROM f`,
+		`SELECT 'server'::text,environment_id::text,''::text,''::text,''::text,0::bigint,` + sums + `,` + none + ` FROM f GROUP BY environment_id`,
+		`SELECT 'talker'::text,` + remoteText + `,''::text,''::text,''::text,0::bigint,` + sums + `,ip_truncated,max(geo),COALESCE(max(asn),0),max(as_org),count(DISTINCT environment_id),(array_agg(DISTINCT port ORDER BY port))[1:5]
+ FROM f JOIN (SELECT remote,ip_truncated FROM f GROUP BY 1,2 ORDER BY sum(bytes_in)+sum(bytes_out) DESC,sum(connections) DESC,1 LIMIT 25) t USING(remote,ip_truncated) GROUP BY remote,ip_truncated`,
+		list("port", "port,proto,direction,", "port", "''", "proto", "direction", none, ` AND port>0`, 15),
+		list("process", "process,environment_id,", "process", "environment_id", "''", "''", none, ` AND process<>''`, 15),
+		list("container", "container,environment_id,", "container", "environment_id", "''", "''", none, ` AND container<>''`, 15),
+		list("country", "geo,", "geo", "''", "''", "''", none, ` AND geo<>''`, 15),
+		list("network", "asn,", "x.asn", "''", "''", "''", `false,''::text,x.asn,max(as_org),0::bigint,NULL::int[]`, ` AND asn IS NOT NULL`, 15),
+	}
+	rows, err = tx.Query(ctx, `WITH f AS MATERIALIZED (SELECT environment_id,direction,proto,remote,ip_truncated,port,process,container,max(geo) geo,max(asn) asn,max(as_org) as_org,`+sums+` FROM `+table+where+`
+ GROUP BY environment_id,direction,proto,remote,ip_truncated,port,process,container) (`+strings.Join(parts, `) UNION ALL (`)+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	names := map[string]int{}
+	for i, h := range v.Servers {
+		names[h.EnvironmentID] = i
+	}
+	for rows.Next() {
+		var kind string
+		var k TrafficKey
+		var t TrafficRemote
+		var ports []int32
+		c := FlowCount{}
+		if err = rows.Scan(&kind, &k.Key, &k.Server, &k.Proto, &k.Direction, &k.Remotes, &c.BytesIn, &c.BytesOut, &c.PacketsIn, &c.PacketsOut, &c.Connections, &t.Truncated, &t.Geo, &t.ASN, &t.ASOrg, &t.Servers, &ports); err != nil {
+			return err
+		}
+		k.FlowCount, t.FlowCount = c, c
+		if at, ok := names[k.Server]; ok {
+			k.Server = v.Servers[at].Name
+		}
+		switch kind {
+		case "total":
+			v.Totals, v.Remotes = c, k.Remotes
+		case "server":
+			if at, ok := names[k.Key]; ok {
+				v.Servers[at].Totals = c
+			}
+		case "talker":
+			t.Address, t.Names, t.Ports = k.Key, []string{}, []int{}
+			for _, p := range ports {
+				t.Ports = append(t.Ports, int(p))
+			}
+			v.Talkers = append(v.Talkers, t)
+		case "port":
+			v.Ports = append(v.Ports, k)
+		case "process":
+			v.Processes = append(v.Processes, k)
+		case "container":
+			v.Containers = append(v.Containers, k)
+		case "country":
+			v.Countries = append(v.Countries, k)
+		case "network":
+			k.Key = strings.TrimSpace("AS" + k.Key + " " + t.ASOrg)
+			v.Networks = append(v.Networks, k)
+		}
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	largest := func(a, b FlowCount) int {
+		return cmp.Or(cmp.Compare(b.BytesIn+b.BytesOut, a.BytesIn+a.BytesOut), cmp.Compare(b.Connections, a.Connections))
+	}
+	slices.SortFunc(v.Talkers, func(a, b TrafficRemote) int {
+		return cmp.Or(largest(a.FlowCount, b.FlowCount), cmp.Compare(a.Address, b.Address))
+	})
+	for _, l := range [][]TrafficKey{v.Ports, v.Processes, v.Containers, v.Countries, v.Networks} {
+		slices.SortStableFunc(l, func(a, b TrafficKey) int { return cmp.Or(largest(a.FlowCount, b.FlowCount), cmp.Compare(a.Key, b.Key)) })
+	}
+	return nil
 }
 
 // addNames adds the names DNS answers gave for each address, most recent
@@ -787,7 +854,7 @@ func (m *Module) trafficFlows(w http.ResponseWriter, r *http.Request) {
 	table, _, _ := flowTable(hours)
 	rows, err := m.DB.Query(ctx, `SELECT f.environment_id::text,e.name,f.direction,f.proto,`+remoteText+`,bool_or(f.ip_truncated),f.port,f.process,f.container,max(f.geo),COALESCE(max(f.asn),0),max(f.as_org),
  min(f.at),max(f.at),`+flowSums+` FROM `+table+` f JOIN environments e ON e.id=f.environment_id
- WHERE f.environment_id::text=ANY($1) AND f.at>=$2 AND f.at<$3 AND ($4='' OR f.direction=$4) AND ($5::cidr IS NULL OR f.remote <<= $5::cidr OR f.remote >>= $5::cidr)
+ WHERE f.environment_id=ANY($1::uuid[]) AND f.at>=$2 AND f.at<$3 AND ($4='' OR f.direction=$4) AND ($5::cidr IS NULL OR f.remote <<= $5::cidr OR f.remote >>= $5::cidr)
  AND ($6=0 OR f.port=$6) AND ($7='' OR f.process=$7) AND ($8='' OR f.container=$8)
  GROUP BY 1,2,3,4,5,7,8,9 ORDER BY sum(f.bytes_in+f.bytes_out) DESC,sum(f.connections) DESC,5 LIMIT $9`,
 		envs, start, end, dir, prefix, port, q.Get("process"), q.Get("container"), limit)

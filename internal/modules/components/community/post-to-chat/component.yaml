@@ -1,0 +1,5 @@
+kind: script
+name: Post to a Chat Webhook
+description: Sends a message to a Slack, Mattermost or Discord channel through its incoming webhook.
+version: "1.0"
+runtime: deno

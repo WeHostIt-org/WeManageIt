@@ -16,6 +16,9 @@ import (
 
 const resetSchema = `
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT '';
+-- The address a person last typed for themselves. While it is their email,
+-- nobody else vouched for it.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_self text NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email)) WHERE email<>'';
 CREATE TABLE IF NOT EXISTS auth_mail(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),host text NOT NULL DEFAULT '',port integer NOT NULL DEFAULT 587,
  security text NOT NULL DEFAULT 'starttls',username text NOT NULL DEFAULT '',password text NOT NULL DEFAULT '',sender text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1);
@@ -291,10 +294,14 @@ func (m *Module) confirmReset(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Password must contain 12–72 bytes")
 		return
 	}
-	var known bool
-	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM auth_password_resets WHERE digest=$1 AND used_at IS NULL AND expires_at>now())`, digest(in.Token)).Scan(&known); err == nil && !known {
+	var known string
+	if err := m.DB.QueryRow(r.Context(), `SELECT COALESCE((SELECT user_id::text FROM auth_password_resets WHERE digest=$1 AND used_at IS NULL AND expires_at>now()),'')`, digest(in.Token)).Scan(&known); err == nil && known == "" {
 		platform.Audit(m.DB, r, "auth.reset.confirm", "", "failed")
 		platform.Error(w, 400, "This reset link is invalid, used or expired. Ask for a new one.")
+		return
+	}
+	if msg := m.tenantPasswordProblem(r.Context(), known, in.Password); msg != "" {
+		platform.Error(w, 400, msg)
 		return
 	}
 	hash, err := hashPublic(r.Context(), in.Password)
@@ -435,7 +442,12 @@ func (m *Module) setUserEmail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) storeEmail(w http.ResponseWriter, r *http.Request, id, email, action string) {
-	tag, err := m.DB.Exec(r.Context(), `UPDATE users SET email=$2 WHERE id::text=$1`, id, email)
+	// An administrator's own address counts as typed by an administrator.
+	self := ""
+	if action == "user.email" && platform.CurrentUser(r).Role != "admin" {
+		self = email
+	}
+	tag, err := m.DB.Exec(r.Context(), `UPDATE users SET email_self=CASE WHEN $3='' THEN '' WHEN lower(email)=lower($3) THEN email_self ELSE $3 END,email=$2 WHERE id::text=$1`, id, email, self)
 	if err != nil {
 		platform.Error(w, 409, "Another account uses this email address")
 		return

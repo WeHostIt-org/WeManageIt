@@ -19,6 +19,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/platform/tenant"
 )
 
 // RegisterStatus adds the public status page routes: the page, its files,
@@ -177,6 +178,10 @@ func (m *Module) statusAsset(w http.ResponseWriter, r *http.Request) {
 		h := publicHeaders("text/plain; charset=utf-8", 0)
 		h["Cache-Control"] = "no-store"
 		write(w, r, 404, h, []byte("File not found\n"))
+	}
+	if slugPattern.MatchString(slug) && strings.HasPrefix(id, brandLogo) {
+		m.tenantLogo(w, r, slug, id)
+		return
 	}
 	if !slugPattern.MatchString(slug) || !uuidPattern.MatchString(id) {
 		notFound()
@@ -563,7 +568,7 @@ func (m *Module) statusFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx := r.Context()
-	p, err := m.loadPage(ctx, "slug=$1 AND published", slug)
+	p, _, err := m.publicPage(ctx, slug)
 	if err != nil {
 		notFound()
 		return
@@ -620,8 +625,17 @@ func (m *Module) statusFeed(w http.ResponseWriter, r *http.Request) {
 
 // onPublishedPage reports whether a monitor is on a published page.
 func (m *Module) onPublishedPage(ctx context.Context, id string) bool {
-	var ok bool
-	err := m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM uptime_page_monitors pm JOIN uptime_page_groups g ON g.id=pm.group_id
- JOIN uptime_pages p ON p.id=g.page_id WHERE p.published AND pm.monitor_id=$1)`, id).Scan(&ok)
-	return err == nil && ok
+	var owner tenant.ID
+	if err := m.DB.QueryRow(ctx, `SELECT p.tenant_id FROM uptime_page_monitors pm JOIN uptime_page_groups g ON g.id=pm.group_id
+ JOIN uptime_pages p ON p.id=g.page_id WHERE p.published AND pm.monitor_id=$1 LIMIT 1`, id).Scan(&owner); err != nil {
+		return false
+	}
+	if owner == tenant.Platform {
+		return true
+	}
+	if m.Tenants == nil {
+		return false
+	}
+	t, err := m.Tenants.Page(ctx, owner)
+	return err == nil && t.Open
 }

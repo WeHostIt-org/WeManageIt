@@ -440,6 +440,51 @@ export function formatRelativeShort(v: When, now = Date.now()): string {
   return (words.startsWith("in ") ? "in " : "") + n + unit;
 }
 
+/** dayKeyIn names the day (YYYY-MM-DD) a moment falls on in a time zone:
+ * for sorting and comparing, never for showing. */
+export function dayKeyIn(zone: string): (at: number) => string {
+  const f = new Intl.DateTimeFormat("en-CA", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  });
+  return (at) => f.format(at);
+}
+
+/** wallTime reads a datetime-local field's value (2026-12-08T14:05) as the
+ * moment those clocks show in a time zone; NaN when it is not a time. A
+ * time the clocks skip in spring is read as the hour after it. */
+export function wallTime(value: string, zone: string): number {
+  const asUTC = Date.parse(value + (/T\d\d:\d\d$/.test(value) ? ":00Z" : "Z"));
+  if (Number.isNaN(asUTC)) return NaN;
+  const f = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    hourCycle: "h23",
+    year: "numeric",
+    month: "numeric",
+    day: "numeric",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
+  });
+  const offset = (at: number) => {
+    const n: Record<string, number> = {};
+    for (const p of f.formatToParts(at)) n[p.type] = Number(p.value);
+    return (
+      Date.UTC(n.year, n.month - 1, n.day, n.hour, n.minute, n.second) - at
+    );
+  };
+  // The offset a day earlier and a day later: on a day the clocks change
+  // they differ, and the one that gives the same clocks back is right.
+  const day = 24 * 3600 * 1000,
+    before = asUTC - offset(asUTC - day),
+    after = asUTC - offset(asUTC + day);
+  return before + offset(before) === asUTC || after + offset(after) !== asUTC
+    ? before
+    : after;
+}
+
 // zoneLabel names a zone with its current offset, such as
 // "Europe/Berlin (UTC+01:00)".
 export function zoneLabel(zone: string, at = new Date()): string {

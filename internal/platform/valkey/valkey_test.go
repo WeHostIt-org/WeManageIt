@@ -105,3 +105,36 @@ func TestStoreLimitAndPublish(t *testing.T) {
 		t.Fatal("a command succeeded without a server")
 	}
 }
+
+// TestIdleSubscription keeps a silent subscription open past the deadline
+// its sign-in used.
+func TestIdleSubscription(t *testing.T) {
+	srv := valkeytest.Start(t, "secret-0123456789")
+	opts := valkey.Options{Address: srv.Addr, Password: "secret-0123456789", Timeout: 200 * time.Millisecond, Idle: 300 * time.Millisecond}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ready, got, done := make(chan struct{}), make(chan string, 1), make(chan error, 1)
+	go func() {
+		done <- valkey.Subscribe(ctx, opts, []string{"quiet"}, func() { close(ready) }, func(_, msg string) { got <- msg })
+	}()
+	<-ready
+	select {
+	case err := <-done:
+		t.Fatalf("the idle subscription ended: %v", err)
+	case <-time.After(1200 * time.Millisecond):
+	}
+	if srv.Count("PING") < 2 {
+		t.Fatalf("pinged %d times", srv.Count("PING"))
+	}
+	if _, err := valkey.New(opts).Do(ctx, "PUBLISH", "quiet", "hello"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case m := <-got:
+		if m != "hello" {
+			t.Fatalf("message %q", m)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message after the pings")
+	}
+}

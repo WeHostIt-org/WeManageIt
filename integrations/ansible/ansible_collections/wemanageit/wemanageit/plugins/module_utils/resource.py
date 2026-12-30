@@ -31,9 +31,22 @@ def api_name(field):
     return field.get("api") or field["name"]
 
 
+def joins(spec):
+    """The options in the path of an object that joins two others."""
+    return re.findall(r"{(\w+)}", spec["path"]) if spec.get("link") else []
+
+
 def known_by(spec):
-    """The field an object is found by; None for sections."""
-    return spec.get("single") or spec.get("key")
+    """The options an object is found by; none for sections."""
+    one = spec.get("single") or spec.get("key")
+    return joins(spec) or spec.get("keys") or ([one] if one else [])
+
+
+def answered(field, got):
+    """The server's value of a field, as the option gives it."""
+    if field.get("part"):
+        return [x.get(field["part"]) for x in got or []]
+    return got
 
 
 def arguments(spec):
@@ -45,7 +58,7 @@ def arguments(spec):
             a["elements"] = "str" if f["kind"] == "strings" else "dict"
         if f.get("choices"):
             a["choices"] = f["choices"]
-        if f["name"] == known_by(spec):
+        if f["name"] in known_by(spec):
             a["required"] = True
         if f.get("default") is not None:
             a["default"] = f["default"]
@@ -133,7 +146,7 @@ def changes(spec, params, current):
         wanted = params.get(f["name"])
         if wanted is None or f.get("path") or f.get("secret") or f.get("inputOnly"):
             continue
-        got = current.get(api_name(f))
+        got = answered(f, current.get(api_name(f)))
         if f.get("hidden"):
             wanted = without(wanted, current.get(f["hidden"]))
         if f["kind"] == "strings":
@@ -163,7 +176,25 @@ class Resource(object):
         self.id_key = spec.get("id") or "id"
         self.version_key = spec.get("version") or "version"
 
+    def at(self, template):
+        """An address with the options it names filled in."""
+        for name in joins(self.spec):
+            template = template.replace("{" + name + "}", path_escape(self.params[name]))
+        return template
+
+    def linked(self):
+        link, (outer, inner) = self.spec["link"], joins(self.spec)
+        found = self.api.request("GET", self.at(link["list"])) or []
+        if link.get("in"):
+            found = [y for x in found if x.get(self.id_key) == self.params[outer] for y in x.get(link["in"]) or []]
+        for x in found:
+            if x.get(link["match"]) == self.params[inner]:
+                return x
+        return None
+
     def item(self, ident):
+        if self.spec.get("link"):
+            return self.at(self.spec["path"])
         if self.spec.get("single"):
             return self.spec["path"].replace("{id}", path_escape(ident))
         return self.spec["path"] + "/" + path_escape(ident)
@@ -173,6 +204,13 @@ class Resource(object):
         spec, params = self.spec, self.params
         if spec.get("special") == "sections":
             return self.sections()
+        if spec.get("link"):
+            try:
+                return self.linked()
+            except WeManageItError as e:
+                if e.status == 404 and params["state"] == "absent":
+                    return None
+                raise
         if spec.get("single") and not spec.get("list"):
             at = (spec.get("item") or spec["path"]).replace("{id}", path_escape(params[spec["single"]]))
             try:
@@ -181,17 +219,17 @@ class Resource(object):
                 if e.status == 404 and params["state"] == "absent":
                     return None
                 raise
-        key = known_by(spec)
+        keys = known_by(spec)
         found = []
         for x in self.api.request("GET", spec.get("list") or spec["path"]) or []:
-            if x.get(key) != params[key] or x.get(spec.get("gone") or ""):
+            if any(x.get(k) != params[k] for k in keys) or x.get(spec.get("gone") or ""):
                 continue
             workspace = params.get("workspace_id")
             if workspace and x.get("workspaceId") != workspace:
                 continue
             found.append(x)
         if len(found) > 1:
-            raise ResourceError("%d objects have %s %s; rename one, or use the call module with its ID" % (len(found), key, params[key]))
+            raise ResourceError("%d objects have %s %s; rename one, or use the call module with its ID" % (len(found), ", ".join(keys), ", ".join(str(params[k]) for k in keys)))
         if not found:
             return None
         if spec.get("read") == "item":
@@ -257,6 +295,8 @@ class Resource(object):
             payload[self.version_key] = 0
             self.write("PUT", self.item(params[spec["single"]]), payload)
             made = {}
+        elif spec.get("link"):
+            made = self.write(spec["link"]["method"], self.at(spec["link"].get("path") or spec["path"]), payload) or {}
         else:
             made = self.write("POST", spec["path"], payload) or {}
         result = dict(changed=True)
@@ -289,7 +329,7 @@ class Resource(object):
                 return dict(changed=False)
             self.write("PUT", self.item(self.params[spec["single"]]), version)
             return dict(changed=True)
-        self.write("DELETE", self.item(current[self.id_key]), version if spec.get("deleteVersion") else None)
+        self.write("DELETE", self.item(current.get(self.id_key)), version if spec.get("deleteVersion") else None)
         return dict(changed=True)
 
 

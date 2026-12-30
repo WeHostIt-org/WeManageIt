@@ -9,11 +9,24 @@ import { Button } from "../../components/Button";
 import { ErrorBox, Field } from "../../components/ui";
 import { Ago } from "../../components/workspace";
 
-export type SiteRouter = { id: string; name: string; label: string };
+export type SiteRouter = {
+  id: string;
+  name: string;
+  label: string;
+  /** What the plugin can do in front of the site. */
+  caches?: boolean;
+  protects?: boolean;
+};
 
 export type SiteRouting = {
   via: string;
   target: string;
+  /** The provider keeps copies of pages and files; clears them on change. */
+  cache?: boolean;
+  /** The provider checks for bots and limits requests. */
+  protect?: boolean;
+  purgedAt?: string | null;
+  purgeError?: string;
   defaultTarget: string;
   state: "none" | "applying" | "made" | "failed" | "waiting";
   host: string;
@@ -91,6 +104,8 @@ export function SiteRoutePanel({
   const [route, setRoute] = useState<SiteRouting | null>(null);
   const [via, setVia] = useState("");
   const [target, setTarget] = useState("");
+  const [cache, setCache] = useState(false);
+  const [protect, setProtect] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
@@ -98,6 +113,8 @@ export function SiteRoutePanel({
     setRoute(r);
     setVia(r.via);
     setTarget(r.target);
+    setCache(!!r.cache);
+    setProtect(!!r.protect);
   }
   useEffect(() => {
     api<SiteRouting>(`${base}/route`)
@@ -105,6 +122,7 @@ export function SiteRoutePanel({
       .catch(() => setRoute(null));
   }, [base]);
   if (!route) return null;
+  const router = route.routers.find((r) => r.id === via);
   async function save() {
     if (!route) return;
     const problem = via
@@ -122,6 +140,8 @@ export function SiteRoutePanel({
         await api<SiteRouting>(`${base}/route`, "PUT", {
           via,
           target: via ? target.trim() : "",
+          cache: !!router?.caches && cache,
+          protect: !!router?.protects && protect,
           version: route.version,
         }),
       );
@@ -185,6 +205,26 @@ export function SiteRoutePanel({
               />
             </Field>
           )}
+          {router?.caches && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={cache}
+                onChange={(e) => setCache(e.target.checked)}
+              />
+              Cache the Site at the Provider
+            </label>
+          )}
+          {router?.protects && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={protect}
+                onChange={(e) => setProtect(e.target.checked)}
+              />
+              Check for Bots and Limit Requests
+            </label>
+          )}
           {status && (
             <p className="docs-muted">
               {status}
@@ -198,6 +238,17 @@ export function SiteRoutePanel({
           )}
           {route.state === "made" && route.note && (
             <p className="docs-muted">{route.note}</p>
+          )}
+          {route.cache && (route.purgeError || route.purgedAt) && (
+            <p className="docs-muted">
+              {route.purgeError ? (
+                `Clearing the provider's copies failed: ${route.purgeError}. They last ten minutes at most.`
+              ) : (
+                <>
+                  Copies cleared <Ago at={route.purgedAt!} />
+                </>
+              )}
+            </p>
           )}
           {notice && (
             <p className="help-text" role="status">

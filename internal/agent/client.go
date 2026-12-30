@@ -247,6 +247,8 @@ type Client struct {
 	// hostScripts bounds Host Scripts running at once, outside the
 	// operation slots (agentprotocol.HostScriptConcurrent).
 	hostScripts chan struct{}
+	// fwWatching: a watch of the host firewall runs (fwwatch.go).
+	fwWatching atomic.Bool
 	// tenantSlots bounds tenant tasks running at once, outside the
 	// operation slots (tenantConcurrent, tenantpolicy.go).
 	tenantSlots chan struct{}
@@ -291,6 +293,9 @@ type Client struct {
 	pinnedCA string
 	// uptime runs uptime checks (-uptime); nil otherwise.
 	uptime *uptimeRunner
+	// images holds containers that start to the supply chain rules; nil in a
+	// cluster.
+	images *imageWatch
 	// mesh measures the network with -network-probes; nil otherwise.
 	mesh *meshRunner
 	// coreOK is when a request to Core last got an answer; coreErr is the
@@ -414,6 +419,9 @@ func New(config Config) (*Client, error) {
 	c.instance = newInstance()
 	if config.Uptime {
 		c.uptime = newUptime(c)
+	}
+	if !config.Kubernetes {
+		c.images = newImageWatch(c)
 	}
 	if config.NetworkProbes {
 		c.mesh = newMesh(c)
@@ -999,6 +1007,12 @@ func (c *Client) Run(ctx context.Context) error {
 		go func() { defer close(done); c.uptime.run(uctx) }()
 		defer func() { stop(); <-done }()
 	}
+	if c.images != nil {
+		ictx, stop := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() { defer close(done); c.images.run(ictx) }()
+		defer func() { stop(); <-done }()
+	}
 	if c.mesh != nil {
 		mctx, stop := context.WithCancel(ctx)
 		done := make(chan struct{})
@@ -1108,6 +1122,17 @@ func (c *Client) serve(ctx context.Context, mode string) error {
 			<-slots
 			workers.Add(1)
 			go func() { defer workers.Done(); c.terminal(ctx, task) }()
+			continue
+		}
+		// Nor may a watch of the firewall, of which there is one at a time.
+		if task.Kind == agentprotocol.FirewallWatchTask {
+			<-slots
+			if c.fwWatching.CompareAndSwap(false, true) {
+				workers.Add(1)
+				go func() { defer workers.Done(); defer c.fwWatching.Store(false); c.execute(ctx, task) }()
+			} else {
+				go c.refuse(ctx, task, errors.New("The firewall is being watched already"))
+			}
 			continue
 		}
 		workers.Add(1)
@@ -1572,6 +1597,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 			out.header.Set("Content-Type", "application/json")
 			_, err = out.Write(body)
 		}
+	case agentprotocol.FirewallWatchTask:
+		// Read-only, the same commands and files (internal/agent/fwwatch.go).
+		out.header.Set("Content-Type", "application/x-ndjson")
+		err = c.firewallWatch(ctx, task, out)
 	case agentprotocol.FIMScanTask:
 		// Read-only: metadata and hashes of files below allowed paths, never
 		// their contents (internal/agent/fim.go).
@@ -1722,6 +1751,13 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.previewHTTP(ctx, task, out)
 	case agentprotocol.UptimePlanTask, agentprotocol.UptimeProbeTask:
 		err = c.uptimeTask(ctx, task, out)
+	case agentprotocol.ImageRulesTask:
+		if c.images == nil {
+			err = errors.New("Containers that start are not watched in a cluster")
+			break
+		}
+		out.header.Set("Content-Type", "application/json")
+		err = c.imageRules(task, out)
 	case agentprotocol.NetMeshPlanTask, agentprotocol.NetMeshTraceTask:
 		err = c.meshTask(ctx, task, out)
 	case agentprotocol.NativeUpgradeTask:
@@ -1730,6 +1766,8 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.observeTask(task, out)
 	case agentprotocol.SSHHostTask:
 		err = c.sshHost(ctx, task, out)
+	case agentprotocol.SNMPReadTask:
+		err = c.snmpRead(ctx, task, out)
 	case agentprotocol.WakeTask:
 		err = c.wake(ctx, task, out)
 	case agentprotocol.HostScriptTask:

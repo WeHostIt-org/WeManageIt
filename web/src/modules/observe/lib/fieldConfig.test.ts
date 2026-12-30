@@ -2,8 +2,10 @@ import { assert, test } from "./testing";
 import {
   applyFieldConfig,
   applyMappings,
+  defaultThresholds,
   getDisplayProcessor,
   interpolate,
+  isDefaultThresholds,
   namedSteps,
   resolveLinks,
   safeHref,
@@ -389,4 +391,32 @@ test("nearest palette colour matches palette.go", () => {
   assert.equal(nearestPaletteColour("#ffffff"), "text");
   assert.equal(nearestPaletteColour("transparent"), null);
   assert.equal(nearestPaletteColour("purple"), "purple");
+});
+
+test("only thresholds somebody chose mark a plain table cell", () => {
+  assert.equal(isDefaultThresholds(defaultThresholds()), true);
+  // As Grafana saves an untouched panel: without names.
+  assert.equal(
+    isDefaultThresholds({
+      mode: "absolute",
+      steps: [
+        { value: null, color: "green" },
+        { value: 80, color: "red" },
+      ],
+    }),
+    true,
+  );
+  for (const changed of [
+    { mode: "percentage", steps: defaultThresholds().steps },
+    { mode: "absolute", steps: defaultThresholds().steps.slice(0, 1) },
+    {
+      mode: "absolute",
+      steps: [
+        { value: null, color: "green" },
+        { value: 90, color: "red" },
+      ],
+    },
+    undefined,
+  ] as const)
+    assert.equal(isDefaultThresholds(changed as never), false);
 });

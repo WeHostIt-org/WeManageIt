@@ -1289,6 +1289,11 @@ function StepSummary({
         refName(plan.refs, list, itemKind(s.type), s.item),
     );
   }
+  if (s.monitor)
+    parts.push(
+      "Monitor: " +
+        refName(plan.refs, catalog?.monitors, "uptime-monitor", s.monitor),
+    );
   if (s.backup)
     parts.push(
       "Backup: " +
@@ -1509,6 +1514,17 @@ function StepEditor({
             kind="server"
             required={s.type === "restore" || verifyRestores(s)}
             onChange={(v) => set({ target: v })}
+          />
+        )}
+        {f.includes("monitor") && (
+          <RefSelect
+            label="Uptime Monitor"
+            value={s.monitor}
+            list={catalog?.monitors}
+            plan={plan}
+            kind="uptime-monitor"
+            hint="Runs this monitor's check once and passes when it does. A monitor with a browser leaves a picture of the page as evidence."
+            onChange={(v) => set({ monitor: v })}
           />
         )}
         {f.includes("item") && (
