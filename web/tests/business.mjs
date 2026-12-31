@@ -1011,10 +1011,11 @@ try {
   // The company's form leaves billing details alone, and theirs its fields.
   page = await app.open(companies + "?company=c1");
   await page.getByText("Northwind Dental Care Inc.").waitFor();
-  await Promise.all([
-    page.waitForResponse((x) => x.url().endsWith("/tax-check")),
-    page.getByRole("button", { name: /^Check With the EU/ }).click(),
-  ]);
+  await answered(
+    page,
+    (x) => x.url().endsWith("/tax-check"),
+    () => page.getByRole("button", { name: /^Check With the EU/ }).click(),
+  );
   assert.deepEqual(sent("/business/companies/c1/tax-check"), {
     scheme: "eu-de",
   });
