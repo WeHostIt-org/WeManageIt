@@ -166,6 +166,8 @@ const (
 	window = 5 * time.Minute
 	// codeLife is how long a link code works.
 	codeLife = 10 * time.Minute
+	// codeLength is how many letters and digits a link code has.
+	codeLength = 16
 	// requestLife is how long a command waits for its confirmation.
 	requestLife = 10 * time.Minute
 	// seenLife is how long a delivery's ID is remembered. It is far longer

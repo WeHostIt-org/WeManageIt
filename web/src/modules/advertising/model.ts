@@ -30,6 +30,9 @@ export type Account = {
   message: string;
   level: Level;
   grants: number;
+  /** clientId is the tenant that sees its numbers; 0 is nobody. */
+  clientId?: number;
+  client?: string;
 };
 export type Connection = {
   id: string;
@@ -290,4 +293,176 @@ export function isSignInAddress(url: string) {
   } catch {
     return false;
   }
+}
+
+// ---- pages and their addresses
+
+/** pageHash is a page's address, with what it opens. */
+export function pageHash(
+  page: string,
+  query: Record<string, string | undefined> = {},
+) {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v) q.set(k, v);
+  const text = q.toString();
+  return "#" + encodeURIComponent("Advertising " + page) + (text && "?" + text);
+}
+
+/** queryIn is what an address asks a page to open. */
+export const queryIn = (hash: string, page: string) =>
+  queryOf(hash, pageHash(page));
+
+/** rankOf puts the levels in order, so more than one can be compared. */
+export const rankOf = (level: Level | "") =>
+  levels.findIndex((l) => l.id === level);
+
+/** bestLevel is the most a person may do on any account. */
+export const bestLevel = (accounts: Pick<Account, "level">[]): Level | "" =>
+  accounts.reduce<Level | "">(
+    (best, a) => (rankOf(a.level) > rankOf(best) ? a.level : best),
+    "",
+  );
+
+// ---- amounts and rates
+
+/** micros reads an amount someone typed; null when it is not one. Both
+ * decimal signs work, and a sign before three digits is a thousands one. */
+export function micros(text: string): number | null {
+  let t = text.replace(/[\s'’]/g, "");
+  if (!/^\d[\d.,]*$/.test(t)) return null;
+  const last = Math.max(t.lastIndexOf("."), t.lastIndexOf(","));
+  const signs = t.replace(/\d/g, "");
+  if (last >= 0) {
+    const sign = t[last],
+      many = signs.split(sign).length > 2,
+      mixed = new Set(signs).size > 1,
+      after = t.length - last - 1;
+    t =
+      many || (!mixed && after === 3 && sign === ",")
+        ? t.replace(/[.,]/g, "")
+        : t.slice(0, last).replace(/[.,]/g, "") + "." + t.slice(last + 1);
+  }
+  const n = Math.round(Number(t) * 1e6);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+/** plain is an amount as it is typed. */
+export const plain = (amount: number) =>
+  amount ? String(Math.round(amount / 1e4) / 100) : "";
+
+export const percent = (share: number, digits = 1) =>
+  (share * 100).toLocaleString(undefined, { maximumFractionDigits: digits }) +
+  "%";
+
+/** cell writes a report's value; what a network does not count is a dash. */
+export function cell(value: unknown, kind: string, currency: string) {
+  if (value === null || value === undefined) return "–";
+  if (typeof value !== "number") return String(value);
+  switch (kind) {
+    case "money":
+      return currency ? money(value, currency) : "–";
+    case "percent":
+      return percent(value);
+    case "times":
+      return value.toLocaleString(undefined, {
+        maximumFractionDigits: 2,
+        minimumFractionDigits: 1,
+      });
+    case "seconds":
+      return (
+        value.toLocaleString(undefined, { maximumFractionDigits: 1 }) + " s"
+      );
+  }
+  return count(value);
+}
+
+/** listOf reads a line of words with commas between them. */
+export const listOf = (text: string) =>
+  text
+    .split(",")
+    .map((t) => t.trim())
+    .filter(Boolean);
+
+/** many counts things in words. */
+export const many = (n: number, one: string, more = one + "s") =>
+  `${count(n)} ${n === 1 ? one : more}`;
+
+// ---- video ads
+
+/** starts are when each scene begins, and the whole length last. A scene
+ * lasts as long as its voice, with a short rest after it. */
+export function starts(scenes: { seconds: number; sound: number }[]) {
+  const out = [0];
+  for (const s of scenes)
+    out.push(
+      out[out.length - 1] + Math.max(s.seconds, s.sound && s.sound + 0.3),
+    );
+  return out;
+}
+
+/** placed says how a picture fills a frame part way through its scene: it
+ * covers the frame, and moves a little when asked to. */
+export function placed(
+  from: { width: number; height: number },
+  to: { width: number; height: number },
+  move: string,
+  part: number,
+) {
+  const near = 1.12,
+    still = move === "none" || !move,
+    zoom = still
+      ? 1
+      : move === "in"
+        ? 1 + (near - 1) * part
+        : move === "out"
+          ? near - (near - 1) * part
+          : near;
+  const scale = Math.max(to.width / from.width, to.height / from.height) * zoom;
+  const width = from.width * scale,
+    height = from.height * scale;
+  let x = (to.width - width) / 2;
+  if (move === "left") x = (to.width - width) * part;
+  if (move === "right") x = (to.width - width) * (1 - part);
+  return { x, y: (to.height - height) / 2, width, height };
+}
+
+/** wrap breaks words into lines that fit, given how wide a text is. */
+export function wrap(
+  text: string,
+  most: number,
+  wide: (text: string) => number,
+) {
+  const out: string[] = [];
+  for (const word of text.split(/\s+/).filter(Boolean)) {
+    const last = out[out.length - 1];
+    if (last !== undefined && wide(last + " " + word) <= most)
+      out[out.length - 1] = last + " " + word;
+    else out.push(word);
+  }
+  return out;
+}
+
+/** sizeNames are the sizes of ads, as the library keeps them. */
+export const sizeNames: Record<string, string> = {
+  square: "Square 1:1",
+  feed: "Feed 4:5",
+  story: "Story 9:16",
+  wide: "Wide 1.91:1",
+  video: "Screen 16:9",
+};
+export const sizeName = (id: string) => sizeNames[id] ?? id;
+
+/** newId is a UUID; crypto.randomUUID exists only on secure pages. */
+export function newId() {
+  const b = crypto.getRandomValues(new Uint8Array(16));
+  b[6] = (b[6] & 0x0f) | 0x40;
+  b[8] = (b[8] & 0x3f) | 0x80;
+  const t = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  return [
+    t.slice(0, 8),
+    t.slice(8, 12),
+    t.slice(12, 16),
+    t.slice(16, 20),
+    t.slice(20),
+  ].join("-");
 }

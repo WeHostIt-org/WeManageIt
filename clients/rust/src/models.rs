@@ -7235,6 +7235,10 @@ pub struct AdvertisingAccessInputGrantsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AdvertisingAccount {
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "clientId")]
+    pub client_id: i64,
     #[serde(rename = "connectionId")]
     pub connection_id: ::std::string::String,
     #[serde(rename = "currency")]
@@ -7277,6 +7281,375 @@ pub struct AdvertisingAccount {
 pub struct AdvertisingAccountChoice {
     #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#use: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AdvertisingAdLink` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAdLink {
+    #[serde(rename = "assetId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingAds` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAds {
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<::std::vec::Vec<AdvertisingAdsRowsItem>>,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAdsRowsItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "campaign")]
+    pub campaign: ::std::string::String,
+    #[serde(rename = "campaignId")]
+    pub campaign_id: ::std::string::String,
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "firstAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub first_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "networkState")]
+    pub network_state: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "set")]
+    pub set: ::std::string::String,
+    #[serde(rename = "setId")]
+    pub set_id: ::std::string::String,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `AdvertisingAsset` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAsset {
+    #[serde(rename = "analysis")]
+    pub analysis: ::std::string::String,
+    #[serde(rename = "analysisError")]
+    pub analysis_error: ::std::string::String,
+    #[serde(rename = "analysisModel")]
+    pub analysis_model: ::std::string::String,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingAssetBlueprint>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "brandId")]
+    pub brand_id: ::std::string::String,
+    #[serde(rename = "bundle")]
+    pub bundle: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "details")]
+    pub details: AdvertisingAssetDetails,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "height")]
+    pub height: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "mime")]
+    pub mime: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "productId")]
+    pub product_id: ::std::string::String,
+    #[serde(rename = "profileId")]
+    pub profile_id: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "rights")]
+    pub rights: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "sizeName")]
+    pub size_name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "styleId")]
+    pub style_id: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "width")]
+    pub width: i64,
+    #[serde(rename = "winner")]
+    pub winner: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetBlueprint {
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "story")]
+    pub story: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AdvertisingAssetChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetChange {
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingAssetChangeBlueprint>,
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "category", skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "details", skip_serializing_if = "::std::option::Option::is_none")]
+    pub details: ::std::option::Option<AdvertisingAssetChangeDetails>,
+    #[serde(rename = "headline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "rights", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rights: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "winner", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetChangeBlueprint {
+    #[serde(rename = "layout", skip_serializing_if = "::std::option::Option::is_none")]
+    pub layout: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "story", skip_serializing_if = "::std::option::Option::is_none")]
+    pub story: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "style", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetChangeDetails {
+    #[serde(rename = "angle", skip_serializing_if = "::std::option::Option::is_none")]
+    pub angle: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "background", skip_serializing_if = "::std::option::Option::is_none")]
+    pub background: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "colors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub colors: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "composition", skip_serializing_if = "::std::option::Option::is_none")]
+    pub composition: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "gender", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gender: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lighting", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lighting: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "style", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "talent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub talent: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingAssetChoice` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetChoice {
+    #[serde(rename = "archived", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived: ::std::option::Option<bool>,
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetDetails {
+    #[serde(rename = "angle")]
+    pub angle: ::std::string::String,
+    #[serde(rename = "background")]
+    pub background: ::std::string::String,
+    #[serde(rename = "camera")]
+    pub camera: ::std::string::String,
+    #[serde(rename = "colors")]
+    pub colors: ::std::string::String,
+    #[serde(rename = "composition")]
+    pub composition: ::std::string::String,
+    #[serde(rename = "gender")]
+    pub gender: ::std::string::String,
+    #[serde(rename = "lighting")]
+    pub lighting: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "talent")]
+    pub talent: ::std::string::String,
+}
+
+/// `AdvertisingAssetEvent` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingAssetEvent {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "change", skip_serializing_if = "::std::option::Option::is_none")]
+    pub change: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "who")]
+    pub who: ::std::string::String,
+}
+
+/// `AdvertisingBlock` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingBlock {
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "what", skip_serializing_if = "::std::option::Option::is_none")]
+    pub what: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "why", skip_serializing_if = "::std::option::Option::is_none")]
+    pub why: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingBlueprint` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingBlueprint {
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "story")]
+    pub story: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AdvertisingBrakes` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingBrakes {
+    #[serde(rename = "queueBy")]
+    pub queue_by: ::std::string::String,
+    #[serde(rename = "queuePaused")]
+    pub queue_paused: bool,
+    #[serde(rename = "stopped")]
+    pub stopped: bool,
+    #[serde(rename = "stoppedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stopped_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stoppedBy")]
+    pub stopped_by: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `AdvertisingBrand` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingBrand {
+    #[serde(rename = "accent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accent: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "font", skip_serializing_if = "::std::option::Option::is_none")]
+    pub font: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "logo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub logo: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "main", skip_serializing_if = "::std::option::Option::is_none")]
+    pub main: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "never", skip_serializing_if = "::std::option::Option::is_none")]
+    pub never: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "second", skip_serializing_if = "::std::option::Option::is_none")]
+    pub second: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "smallPrint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub small_print: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "voice", skip_serializing_if = "::std::option::Option::is_none")]
+    pub voice: ::std::option::Option<::std::string::String>,
 }
 
 /// `AdvertisingCampaigns` in the OpenAPI contract.
@@ -7330,6 +7703,457 @@ pub struct AdvertisingCampaignsCampaignsItem {
     pub state: ::std::string::String,
 }
 
+/// `AdvertisingCatalog` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalog {
+    #[serde(rename = "ai")]
+    pub ai: bool,
+    #[serde(rename = "cameras", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cameras: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "makers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub makers: ::std::option::Option<::std::vec::Vec<AdvertisingCatalogMakersItem>>,
+    #[serde(rename = "moods", skip_serializing_if = "::std::option::Option::is_none")]
+    pub moods: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "prompts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompts: ::std::option::Option<::std::vec::Vec<AdvertisingCatalogPromptsItem>>,
+    #[serde(rename = "shapes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shapes: ::std::option::Option<::std::vec::Vec<AdvertisingCatalogShapesItem>>,
+    #[serde(rename = "styles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub styles: ::std::option::Option<::std::vec::Vec<AdvertisingCatalogStylesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalogMakersItem {
+    #[serde(rename = "locality")]
+    pub locality: ::std::string::String,
+    #[serde(rename = "models", skip_serializing_if = "::std::option::Option::is_none")]
+    pub models: ::std::option::Option<::std::vec::Vec<AdvertisingCatalogMakersItemModelsItem>>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "starts")]
+    pub starts: bool,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "usable")]
+    pub usable: bool,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalogMakersItemModelsItem {
+    #[serde(rename = "micros", skip_serializing_if = "::std::option::Option::is_none")]
+    pub micros: ::std::option::Option<i64>,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalogPromptsItem {
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "use")]
+    pub r#use: ::std::string::String,
+    #[serde(rename = "variables", skip_serializing_if = "::std::option::Option::is_none")]
+    pub variables: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalogShapesItem {
+    #[serde(rename = "high")]
+    pub high: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "ratio")]
+    pub ratio: ::std::string::String,
+    #[serde(rename = "wide")]
+    pub wide: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCatalogStylesItem {
+    #[serde(rename = "bestFor", skip_serializing_if = "::std::option::Option::is_none")]
+    pub best_for: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "caution")]
+    pub caution: ::std::string::String,
+    #[serde(rename = "composition")]
+    pub composition: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "lighting")]
+    pub lighting: ::std::string::String,
+    #[serde(rename = "look")]
+    pub look: ::std::string::String,
+    #[serde(rename = "mood")]
+    pub mood: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `AdvertisingChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingChange {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "after", skip_serializing_if = "::std::option::Option::is_none")]
+    pub after: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "amount", skip_serializing_if = "::std::option::Option::is_none")]
+    pub amount: ::std::option::Option<i64>,
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "confirm", skip_serializing_if = "::std::option::Option::is_none")]
+    pub confirm: ::std::option::Option<bool>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<AdvertisingChangeKeywordsItem>>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rule", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rule: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "was", skip_serializing_if = "::std::option::Option::is_none")]
+    pub was: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingChangeKeywordsItem {
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingChoice` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingChoice {
+    #[serde(rename = "about")]
+    pub about: ::std::string::String,
+    #[serde(rename = "code")]
+    pub code: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AdvertisingClient` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClient {
+    #[serde(rename = "id")]
+    pub id: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AdvertisingClientInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientInput {
+    #[serde(rename = "tenantId")]
+    pub tenant_id: i64,
+}
+
+/// `AdvertisingClientReports` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReports {
+    #[serde(rename = "accounts")]
+    pub accounts: ::std::vec::Vec<AdvertisingClientReportsAccountsItem>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "periods", skip_serializing_if = "::std::option::Option::is_none")]
+    pub periods: ::std::option::Option<::std::vec::Vec<AdvertisingClientReportsAccountsItemPeriodsItem>>,
+    #[serde(rename = "readAt")]
+    pub read_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItem {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<::std::vec::Vec<AdvertisingClientReportsAccountsItemPeriodsItemAdsItem>>,
+    #[serde(rename = "before")]
+    pub before: AdvertisingClientReportsAccountsItemPeriodsItemBefore,
+    #[serde(rename = "campaigns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub campaigns: ::std::option::Option<::std::vec::Vec<AdvertisingClientReportsAccountsItemPeriodsItemCampaignsItem>>,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "series", skip_serializing_if = "::std::option::Option::is_none")]
+    pub series: ::std::option::Option<::std::vec::Vec<AdvertisingClientReportsAccountsItemPeriodsItemSeriesItem>>,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: AdvertisingClientReportsAccountsItemPeriodsItemTotal,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItemAdsItem {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "picture")]
+    pub picture: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItemBefore {
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItemCampaignsItem {
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "picture")]
+    pub picture: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItemSeriesItem {
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingClientReportsAccountsItemPeriodsItemTotal {
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+}
+
+/// `AdvertisingComment` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingComment {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "by", skip_serializing_if = "::std::option::Option::is_none")]
+    pub by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "doneBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub done_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mine", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mine: ::std::option::Option<bool>,
+    #[serde(rename = "task", skip_serializing_if = "::std::option::Option::is_none")]
+    pub task: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "x", skip_serializing_if = "::std::option::Option::is_none")]
+    pub x: ::std::option::Option<f64>,
+    #[serde(rename = "y", skip_serializing_if = "::std::option::Option::is_none")]
+    pub y: ::std::option::Option<f64>,
+}
+
+/// `AdvertisingCommentChange` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCommentChange {
+    #[serde(rename = "done", skip_serializing_if = "::std::option::Option::is_none")]
+    pub done: ::std::option::Option<bool>,
+    #[serde(rename = "task", skip_serializing_if = "::std::option::Option::is_none")]
+    pub task: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingCompany` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCompany {
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "topic", skip_serializing_if = "::std::option::Option::is_none")]
+    pub topic: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingCompanyRow` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCompanyRow {
+    #[serde(rename = "ads")]
+    pub ads: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "longest")]
+    pub longest: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "running")]
+    pub running: i64,
+    #[serde(rename = "saved")]
+    pub saved: i64,
+    #[serde(rename = "topic")]
+    pub topic: ::std::string::String,
+}
+
+/// `AdvertisingConcept` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingConcept {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "picture")]
+    pub picture: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+}
+
 /// `AdvertisingConnections` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -7366,6 +8190,10 @@ pub struct AdvertisingConnectionsConnectionsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AdvertisingConnectionsConnectionsItemAccountsItem {
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "clientId")]
+    pub client_id: i64,
     #[serde(rename = "connectionId")]
     pub connection_id: ::std::string::String,
     #[serde(rename = "currency")]
@@ -7402,12 +8230,1486 @@ pub struct AdvertisingConnectionsConnectionsItemAccountsItem {
     pub zone: ::std::string::String,
 }
 
+/// `AdvertisingCopyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCopyInput {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "count", skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "offer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub offer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "profileId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "promptId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "styleId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "urgency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urgency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "winnerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingCopyList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCopyList {
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingCopyListCopiesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingCopyListCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+}
+
 /// `AdvertisingDisconnected` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AdvertisingDisconnected {
     #[serde(rename = "revoked")]
     pub revoked: bool,
+}
+
+/// `AdvertisingDraft` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraft {
+    #[serde(rename = "accountId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "bid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bid: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "bidAmount", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bid_amount: ::std::option::Option<i64>,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "budgetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "campaignId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub campaign_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "end", skip_serializing_if = "::std::option::Option::is_none")]
+    pub end: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "identity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub identity: ::std::option::Option<AdvertisingDraftIdentity>,
+    #[serde(rename = "instagram", skip_serializing_if = "::std::option::Option::is_none")]
+    pub instagram: ::std::option::Option<AdvertisingDraftInstagram>,
+    #[serde(rename = "jobId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub job_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "launch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub launch: ::std::option::Option<bool>,
+    #[serde(rename = "link", skip_serializing_if = "::std::option::Option::is_none")]
+    pub link: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "namePattern", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name_pattern: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "objective", skip_serializing_if = "::std::option::Option::is_none")]
+    pub objective: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page: ::std::option::Option<AdvertisingDraftPage>,
+    #[serde(rename = "pairs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pairs: ::std::option::Option<::std::vec::Vec<AdvertisingDraftPairsItem>>,
+    #[serde(rename = "pictures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pictures: ::std::option::Option<::std::vec::Vec<AdvertisingDraftPicturesItem>>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
+    pub search: ::std::option::Option<AdvertisingDraftSearch>,
+    #[serde(rename = "sets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sets: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItem>>,
+    #[serde(rename = "special", skip_serializing_if = "::std::option::Option::is_none")]
+    pub special: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "specialCountries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub special_countries: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "texts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub texts: ::std::option::Option<::std::vec::Vec<AdvertisingDraftTextsItem>>,
+    #[serde(rename = "tracking", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tracking: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftIdentity {
+    #[serde(rename = "center", skip_serializing_if = "::std::option::Option::is_none")]
+    pub center: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftInstagram {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftPage {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftPairsItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "picture", skip_serializing_if = "::std::option::Option::is_none")]
+    pub picture: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftPicturesItem {
+    #[serde(rename = "asset", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cover", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cover: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "why", skip_serializing_if = "::std::option::Option::is_none")]
+    pub why: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSearch {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSearchAdsItem>>,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSearchKeywordsItem>>,
+    #[serde(rename = "negatives", skip_serializing_if = "::std::option::Option::is_none")]
+    pub negatives: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSearchNegativesItem>>,
+    #[serde(rename = "partners", skip_serializing_if = "::std::option::Option::is_none")]
+    pub partners: ::std::option::Option<bool>,
+    #[serde(rename = "political", skip_serializing_if = "::std::option::Option::is_none")]
+    pub political: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSearchAdsItem {
+    #[serde(rename = "descriptions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub descriptions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "headlines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headlines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "path1", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path1: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path2", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path2: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSearchKeywordsItem {
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSearchNegativesItem {
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItem {
+    #[serde(rename = "ageFrom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub age_from: ::std::option::Option<i64>,
+    #[serde(rename = "ageTo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub age_to: ::std::option::Option<i64>,
+    #[serde(rename = "broaden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broaden: ::std::option::Option<bool>,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "credit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credit: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "devices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub devices: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "event", skip_serializing_if = "::std::option::Option::is_none")]
+    pub event: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "exclude", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemExcludeItem>>,
+    #[serde(rename = "externalId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub external_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "gender", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gender: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "goal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goal: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "include", skip_serializing_if = "::std::option::Option::is_none")]
+    pub include: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemIncludeItem>>,
+    #[serde(rename = "interests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interests: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemInterestsItem>>,
+    #[serde(rename = "languages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub languages: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemLanguagesItem>>,
+    #[serde(rename = "leaveOut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub leave_out: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemLeaveOutItem>>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pixel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pixel: ::std::option::Option<AdvertisingDraftSetsItemPixel>,
+    #[serde(rename = "placements", skip_serializing_if = "::std::option::Option::is_none")]
+    pub placements: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<AdvertisingDraftSetsItemPlacesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemExcludeItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemIncludeItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemInterestsItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemLanguagesItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemLeaveOutItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemPixel {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftSetsItemPlacesItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDraftTextsItem {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "source", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingDrawInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawInput {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingDrawInputCopiesItem>>,
+    #[serde(rename = "count", skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
+    pub model: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "offer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub offer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "profileId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "prompt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "promptId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "shapes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shapes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "styleId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "urgency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urgency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "usePictures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub use_pictures: ::std::option::Option<bool>,
+    #[serde(rename = "winnerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner_id: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawInputCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingDrawing` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawing {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "bundles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bundles: ::std::option::Option<::std::vec::Vec<AdvertisingDrawingBundlesItem>>,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingDrawingCopiesItem>>,
+    #[serde(rename = "failed")]
+    pub failed: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "input")]
+    pub input: AdvertisingDrawingInput,
+    #[serde(rename = "made")]
+    pub made: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingBundlesItem {
+    #[serde(rename = "assets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub assets: ::std::option::Option<::std::vec::Vec<AdvertisingDrawingBundlesItemAssetsItem>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingBundlesItemAssetsItem {
+    #[serde(rename = "analysis")]
+    pub analysis: ::std::string::String,
+    #[serde(rename = "analysisError")]
+    pub analysis_error: ::std::string::String,
+    #[serde(rename = "analysisModel")]
+    pub analysis_model: ::std::string::String,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingDrawingBundlesItemAssetsItemBlueprint>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "brandId")]
+    pub brand_id: ::std::string::String,
+    #[serde(rename = "bundle")]
+    pub bundle: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "details")]
+    pub details: AdvertisingDrawingBundlesItemAssetsItemDetails,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "height")]
+    pub height: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "mime")]
+    pub mime: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "productId")]
+    pub product_id: ::std::string::String,
+    #[serde(rename = "profileId")]
+    pub profile_id: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "rights")]
+    pub rights: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "sizeName")]
+    pub size_name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "styleId")]
+    pub style_id: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "width")]
+    pub width: i64,
+    #[serde(rename = "winner")]
+    pub winner: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingBundlesItemAssetsItemBlueprint {
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "story")]
+    pub story: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingBundlesItemAssetsItemDetails {
+    #[serde(rename = "angle")]
+    pub angle: ::std::string::String,
+    #[serde(rename = "background")]
+    pub background: ::std::string::String,
+    #[serde(rename = "camera")]
+    pub camera: ::std::string::String,
+    #[serde(rename = "colors")]
+    pub colors: ::std::string::String,
+    #[serde(rename = "composition")]
+    pub composition: ::std::string::String,
+    #[serde(rename = "gender")]
+    pub gender: ::std::string::String,
+    #[serde(rename = "lighting")]
+    pub lighting: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "talent")]
+    pub talent: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingInput {
+    #[serde(rename = "brandId")]
+    pub brand_id: ::std::string::String,
+    #[serde(rename = "camera")]
+    pub camera: ::std::string::String,
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingDrawingInputCopiesItem>>,
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "model")]
+    pub model: ::std::string::String,
+    #[serde(rename = "mood")]
+    pub mood: ::std::string::String,
+    #[serde(rename = "offer")]
+    pub offer: ::std::string::String,
+    #[serde(rename = "productId")]
+    pub product_id: ::std::string::String,
+    #[serde(rename = "profileId")]
+    pub profile_id: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "promptId")]
+    pub prompt_id: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "shapes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shapes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "styleId")]
+    pub style_id: ::std::string::String,
+    #[serde(rename = "urgency")]
+    pub urgency: ::std::string::String,
+    #[serde(rename = "usePictures")]
+    pub use_pictures: bool,
+    #[serde(rename = "winnerId")]
+    pub winner_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingDrawingInputCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+}
+
+/// `AdvertisingExperiment` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingExperiment {
+    #[serde(rename = "accountId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "level", skip_serializing_if = "::std::option::Option::is_none")]
+    pub level: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "metric", skip_serializing_if = "::std::option::Option::is_none")]
+    pub metric: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "needed", skip_serializing_if = "::std::option::Option::is_none")]
+    pub needed: ::std::option::Option<i64>,
+    #[serde(rename = "ownerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pause", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pause: ::std::option::Option<bool>,
+    #[serde(rename = "question", skip_serializing_if = "::std::option::Option::is_none")]
+    pub question: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "result", skip_serializing_if = "::std::option::Option::is_none")]
+    pub result: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "sides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sides: ::std::option::Option<::std::vec::Vec<AdvertisingExperimentSidesItem>>,
+    #[serde(rename = "startedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "winner", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner: ::std::option::Option<i64>,
+}
+
+/// `AdvertisingExperimentRow` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingExperimentRow {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "chance")]
+    pub chance: f64,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "daysLeft")]
+    pub days_left: i64,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "endsOn")]
+    pub ends_on: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "metric")]
+    pub metric: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "needed")]
+    pub needed: i64,
+    #[serde(rename = "now", skip_serializing_if = "::std::option::Option::is_none")]
+    pub now: ::std::option::Option<::std::vec::Vec<AdvertisingExperimentRowNowItem>>,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "pause")]
+    pub pause: bool,
+    #[serde(rename = "percent")]
+    pub percent: i64,
+    #[serde(rename = "question")]
+    pub question: ::std::string::String,
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "sides", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sides: ::std::option::Option<::std::vec::Vec<AdvertisingExperimentRowSidesItem>>,
+    #[serde(rename = "startedAt")]
+    pub started_at: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "winner")]
+    pub winner: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingExperimentRowNowItem {
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "high")]
+    pub high: ::serde_json::Value,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "low")]
+    pub low: ::serde_json::Value,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "value")]
+    pub value: ::serde_json::Value,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingExperimentRowSidesItem {
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingExperimentSidesItem {
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingFieldInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFieldInput {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "field", skip_serializing_if = "::std::option::Option::is_none")]
+    pub field: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "offer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub offer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "profileId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "promptId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "styleId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "urgency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urgency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "winnerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingFieldText` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFieldText {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+/// `AdvertisingFound` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFound {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AdvertisingFoundAd` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundAd {
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "company")]
+    pub company: ::std::string::String,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "endedOn")]
+    pub ended_on: ::std::string::String,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "library")]
+    pub library: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: bool,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "savedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub saved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "savedBy")]
+    pub saved_by: ::std::string::String,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "startedOn")]
+    pub started_on: ::std::string::String,
+    #[serde(rename = "topic")]
+    pub topic: ::std::string::String,
+}
+
+/// `AdvertisingFoundInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundInput {
+    #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "assetId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "body", skip_serializing_if = "::std::option::Option::is_none")]
+    pub body: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "company", skip_serializing_if = "::std::option::Option::is_none")]
+    pub company: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "link", skip_serializing_if = "::std::option::Option::is_none")]
+    pub link: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "saved", skip_serializing_if = "::std::option::Option::is_none")]
+    pub saved: ::std::option::Option<bool>,
+    #[serde(rename = "startedOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_on: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "topic", skip_serializing_if = "::std::option::Option::is_none")]
+    pub topic: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingFoundList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundList {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<::std::vec::Vec<AdvertisingFoundListAdsItem>>,
+    #[serde(rename = "blocked")]
+    pub blocked: i64,
+    #[serde(rename = "companies")]
+    pub companies: i64,
+    #[serde(rename = "new")]
+    pub new: i64,
+    #[serde(rename = "repeats")]
+    pub repeats: i64,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "usage")]
+    pub usage: AdvertisingFoundListUsage,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundListAdsItem {
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "company")]
+    pub company: ::std::string::String,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "endedOn")]
+    pub ended_on: ::std::string::String,
+    #[serde(rename = "firstAt")]
+    pub first_at: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastAt")]
+    pub last_at: ::std::string::String,
+    #[serde(rename = "library")]
+    pub library: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: bool,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "savedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub saved_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "savedBy")]
+    pub saved_by: ::std::string::String,
+    #[serde(rename = "seen")]
+    pub seen: i64,
+    #[serde(rename = "startedOn")]
+    pub started_on: ::std::string::String,
+    #[serde(rename = "topic")]
+    pub topic: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundListUsage {
+    #[serde(rename = "countries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub countries: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::vec::Vec<AdvertisingFoundListUsageDaysItem>>,
+    #[serde(rename = "left")]
+    pub left: i64,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "minutes")]
+    pub minutes: i64,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "runs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runs: ::std::option::Option<::std::vec::Vec<AdvertisingFoundListUsageRunsItem>>,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundListUsageDaysItem {
+    #[serde(rename = "calls")]
+    pub calls: i64,
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "kept")]
+    pub kept: i64,
+    #[serde(rename = "searches")]
+    pub searches: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingFoundListUsageRunsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked")]
+    pub blocked: i64,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "calls")]
+    pub calls: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: i64,
+    #[serde(rename = "repeats")]
+    pub repeats: i64,
+    #[serde(rename = "searchId")]
+    pub search_id: ::std::string::String,
+}
+
+/// `AdvertisingHookAddress` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingHookAddress {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+}
+
+/// `AdvertisingJob` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingJob {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "approvedBy")]
+    pub approved_by: ::std::string::String,
+    #[serde(rename = "attempts")]
+    pub attempts: i64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "done")]
+    pub done: i64,
+    #[serde(rename = "draftId")]
+    pub draft_id: ::std::string::String,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<AdvertisingJobStepsItem>>,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingJobStepsItem {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "once")]
+    pub once: bool,
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `AdvertisingLibrary` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLibrary {
+    #[serde(rename = "bundles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bundles: ::std::option::Option<::std::vec::Vec<AdvertisingLibraryBundlesItem>>,
+    #[serde(rename = "categories", skip_serializing_if = "::std::option::Option::is_none")]
+    pub categories: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "makers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub makers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "mostBytes")]
+    pub most_bytes: i64,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "usedBytes")]
+    pub used_bytes: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLibraryBundlesItem {
+    #[serde(rename = "assets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub assets: ::std::option::Option<::std::vec::Vec<AdvertisingLibraryBundlesItemAssetsItem>>,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLibraryBundlesItemAssetsItem {
+    #[serde(rename = "analysis")]
+    pub analysis: ::std::string::String,
+    #[serde(rename = "analysisError")]
+    pub analysis_error: ::std::string::String,
+    #[serde(rename = "analysisModel")]
+    pub analysis_model: ::std::string::String,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingLibraryBundlesItemAssetsItemBlueprint>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "brandId")]
+    pub brand_id: ::std::string::String,
+    #[serde(rename = "bundle")]
+    pub bundle: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "details")]
+    pub details: AdvertisingLibraryBundlesItemAssetsItemDetails,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "height")]
+    pub height: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "mime")]
+    pub mime: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "productId")]
+    pub product_id: ::std::string::String,
+    #[serde(rename = "profileId")]
+    pub profile_id: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "rights")]
+    pub rights: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "sizeName")]
+    pub size_name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "styleId")]
+    pub style_id: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "width")]
+    pub width: i64,
+    #[serde(rename = "winner")]
+    pub winner: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLibraryBundlesItemAssetsItemBlueprint {
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "story")]
+    pub story: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLibraryBundlesItemAssetsItemDetails {
+    #[serde(rename = "angle")]
+    pub angle: ::std::string::String,
+    #[serde(rename = "background")]
+    pub background: ::std::string::String,
+    #[serde(rename = "camera")]
+    pub camera: ::std::string::String,
+    #[serde(rename = "colors")]
+    pub colors: ::std::string::String,
+    #[serde(rename = "composition")]
+    pub composition: ::std::string::String,
+    #[serde(rename = "gender")]
+    pub gender: ::std::string::String,
+    #[serde(rename = "lighting")]
+    pub lighting: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "talent")]
+    pub talent: ::std::string::String,
+}
+
+/// `AdvertisingLimitList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLimitList {
+    #[serde(rename = "brakes")]
+    pub brakes: AdvertisingLimitListBrakes,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::vec::Vec<AdvertisingLimitListLimitsItem>>,
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "month")]
+    pub month: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLimitListBrakes {
+    #[serde(rename = "queueBy")]
+    pub queue_by: ::std::string::String,
+    #[serde(rename = "queuePaused")]
+    pub queue_paused: bool,
+    #[serde(rename = "stopped")]
+    pub stopped: bool,
+    #[serde(rename = "stoppedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stopped_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stoppedBy")]
+    pub stopped_by: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingLimitListLimitsItem {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "amount")]
+    pub amount: i64,
+    #[serde(rename = "course")]
+    pub course: i64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "passesOn")]
+    pub passes_on: ::std::string::String,
+    #[serde(rename = "promised")]
+    pub promised: i64,
+    #[serde(rename = "spent")]
+    pub spent: i64,
+}
+
+/// `AdvertisingMatching` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingMatching {
+    #[serde(rename = "sets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sets: ::std::option::Option<i64>,
+    #[serde(rename = "way", skip_serializing_if = "::std::option::Option::is_none")]
+    pub way: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingNetworkForm` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkForm {
+    #[serde(rename = "bids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bids: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormBidsItem>>,
+    #[serde(rename = "buttons", skip_serializing_if = "::std::option::Option::is_none")]
+    pub buttons: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormButtonsItem>>,
+    #[serde(rename = "credits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credits: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormCreditsItem>>,
+    #[serde(rename = "devices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub devices: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormDevicesItem>>,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "objectives", skip_serializing_if = "::std::option::Option::is_none")]
+    pub objectives: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormObjectivesItem>>,
+    #[serde(rename = "placements", skip_serializing_if = "::std::option::Option::is_none")]
+    pub placements: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormPlacementsItem>>,
+    #[serde(rename = "special", skip_serializing_if = "::std::option::Option::is_none")]
+    pub special: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormSpecialItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormBidsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormButtonsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormCreditsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormDevicesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormObjectivesItem {
+    #[serde(rename = "events", skip_serializing_if = "::std::option::Option::is_none")]
+    pub events: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormObjectivesItemEventsItem>>,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<AdvertisingNetworkFormObjectivesItemGoalsItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormObjectivesItemEventsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormObjectivesItemGoalsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormPlacementsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingNetworkFormSpecialItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
 }
 
 /// `AdvertisingNetworkInput` in the OpenAPI contract.
@@ -7482,6 +9784,10 @@ pub struct AdvertisingOverview {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AdvertisingOverviewAccountsItem {
+    #[serde(rename = "client")]
+    pub client: ::std::string::String,
+    #[serde(rename = "clientId")]
+    pub client_id: i64,
     #[serde(rename = "connectionId")]
     pub connection_id: ::std::string::String,
     #[serde(rename = "currency")]
@@ -7593,6 +9899,93 @@ pub struct AdvertisingOverviewSpendItemTotalsItem {
     pub spend: i64,
 }
 
+/// `AdvertisingPatterns` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPatterns {
+    #[serde(rename = "eligible")]
+    pub eligible: i64,
+    #[serde(rename = "groups")]
+    pub groups: i64,
+    #[serde(rename = "limits")]
+    pub limits: AdvertisingPatternsLimits,
+    #[serde(rename = "makers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub makers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "metric")]
+    pub metric: ::std::string::String,
+    #[serde(rename = "patterns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub patterns: ::std::option::Option<::std::vec::Vec<AdvertisingPatternsPatternsItem>>,
+    #[serde(rename = "repeated")]
+    pub repeated: i64,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "tested")]
+    pub tested: i64,
+    #[serde(rename = "unlinked")]
+    pub unlinked: i64,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+    #[serde(rename = "winners")]
+    pub winners: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPatternsLimits {
+    #[serde(rename = "ads")]
+    pub ads: i64,
+    #[serde(rename = "chance")]
+    pub chance: i64,
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "group")]
+    pub group: i64,
+    #[serde(rename = "groupResults")]
+    pub group_results: i64,
+    #[serde(rename = "settled")]
+    pub settled: i64,
+    #[serde(rename = "winners")]
+    pub winners: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPatternsPatternsItem {
+    #[serde(rename = "ads")]
+    pub ads: i64,
+    #[serde(rename = "assets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub assets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "better")]
+    pub better: bool,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "expected")]
+    pub expected: f64,
+    #[serde(rename = "others")]
+    pub others: ::serde_json::Value,
+    #[serde(rename = "p")]
+    pub p: f64,
+    #[serde(rename = "q")]
+    pub q: f64,
+    #[serde(rename = "strong")]
+    pub strong: bool,
+    #[serde(rename = "traits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub traits: ::std::option::Option<::std::vec::Vec<AdvertisingPatternsPatternsItemTraitsItem>>,
+    #[serde(rename = "value")]
+    pub value: ::serde_json::Value,
+    #[serde(rename = "wins")]
+    pub wins: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPatternsPatternsItemTraitsItem {
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
 /// `AdvertisingPerson` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -7605,12 +9998,2124 @@ pub struct AdvertisingPerson {
     pub name: ::std::string::String,
 }
 
+/// `AdvertisingPreflight` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPreflight {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<::std::vec::Vec<AdvertisingPreflightAdsItem>>,
+    #[serde(rename = "approval")]
+    pub approval: ::std::string::String,
+    #[serde(rename = "campaigns")]
+    pub campaigns: i64,
+    #[serde(rename = "checks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub checks: ::std::option::Option<::std::vec::Vec<AdvertisingPreflightChecksItem>>,
+    #[serde(rename = "daily")]
+    pub daily: i64,
+    #[serde(rename = "left", skip_serializing_if = "::std::option::Option::is_none")]
+    pub left: ::std::option::Option<i64>,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::vec::Vec<AdvertisingPreflightLimitsItem>>,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "sets")]
+    pub sets: i64,
+    #[serde(rename = "startsAt")]
+    pub starts_at: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPreflightAdsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "picture")]
+    pub picture: ::std::string::String,
+    #[serde(rename = "set")]
+    pub set: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPreflightChecksItem {
+    #[serde(rename = "part")]
+    pub part: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPreflightLimitsItem {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "amount")]
+    pub amount: i64,
+    #[serde(rename = "course")]
+    pub course: i64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "passesOn")]
+    pub passes_on: ::std::string::String,
+    #[serde(rename = "promised")]
+    pub promised: i64,
+    #[serde(rename = "spent")]
+    pub spent: i64,
+}
+
+/// `AdvertisingPreset` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPreset {
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "draft", skip_serializing_if = "::std::option::Option::is_none")]
+    pub draft: ::std::option::Option<AdvertisingPresetDraft>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "topic", skip_serializing_if = "::std::option::Option::is_none")]
+    pub topic: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraft {
+    #[serde(rename = "accountId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "bid", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bid: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "bidAmount", skip_serializing_if = "::std::option::Option::is_none")]
+    pub bid_amount: ::std::option::Option<i64>,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "budgetAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "campaignId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub campaign_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "end", skip_serializing_if = "::std::option::Option::is_none")]
+    pub end: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "identity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub identity: ::std::option::Option<AdvertisingPresetDraftIdentity>,
+    #[serde(rename = "instagram", skip_serializing_if = "::std::option::Option::is_none")]
+    pub instagram: ::std::option::Option<AdvertisingPresetDraftInstagram>,
+    #[serde(rename = "jobId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub job_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "launch", skip_serializing_if = "::std::option::Option::is_none")]
+    pub launch: ::std::option::Option<bool>,
+    #[serde(rename = "link", skip_serializing_if = "::std::option::Option::is_none")]
+    pub link: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "namePattern", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name_pattern: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "objective", skip_serializing_if = "::std::option::Option::is_none")]
+    pub objective: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page: ::std::option::Option<AdvertisingPresetDraftPage>,
+    #[serde(rename = "pairs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pairs: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftPairsItem>>,
+    #[serde(rename = "pictures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pictures: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftPicturesItem>>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
+    pub search: ::std::option::Option<AdvertisingPresetDraftSearch>,
+    #[serde(rename = "sets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sets: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItem>>,
+    #[serde(rename = "special", skip_serializing_if = "::std::option::Option::is_none")]
+    pub special: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "specialCountries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub special_countries: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "texts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub texts: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftTextsItem>>,
+    #[serde(rename = "tracking", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tracking: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftIdentity {
+    #[serde(rename = "center", skip_serializing_if = "::std::option::Option::is_none")]
+    pub center: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftInstagram {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftPage {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftPairsItem {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "picture", skip_serializing_if = "::std::option::Option::is_none")]
+    pub picture: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftPicturesItem {
+    #[serde(rename = "asset", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "cover", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cover: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "why", skip_serializing_if = "::std::option::Option::is_none")]
+    pub why: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSearch {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSearchAdsItem>>,
+    #[serde(rename = "keywords", skip_serializing_if = "::std::option::Option::is_none")]
+    pub keywords: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSearchKeywordsItem>>,
+    #[serde(rename = "negatives", skip_serializing_if = "::std::option::Option::is_none")]
+    pub negatives: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSearchNegativesItem>>,
+    #[serde(rename = "partners", skip_serializing_if = "::std::option::Option::is_none")]
+    pub partners: ::std::option::Option<bool>,
+    #[serde(rename = "political", skip_serializing_if = "::std::option::Option::is_none")]
+    pub political: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSearchAdsItem {
+    #[serde(rename = "descriptions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub descriptions: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "headlines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headlines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "path1", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path1: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "path2", skip_serializing_if = "::std::option::Option::is_none")]
+    pub path2: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSearchKeywordsItem {
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSearchNegativesItem {
+    #[serde(rename = "match", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#match: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItem {
+    #[serde(rename = "ageFrom", skip_serializing_if = "::std::option::Option::is_none")]
+    pub age_from: ::std::option::Option<i64>,
+    #[serde(rename = "ageTo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub age_to: ::std::option::Option<i64>,
+    #[serde(rename = "broaden", skip_serializing_if = "::std::option::Option::is_none")]
+    pub broaden: ::std::option::Option<bool>,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "credit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub credit: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "devices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub devices: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "event", skip_serializing_if = "::std::option::Option::is_none")]
+    pub event: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "exclude", skip_serializing_if = "::std::option::Option::is_none")]
+    pub exclude: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemExcludeItem>>,
+    #[serde(rename = "externalId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub external_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "gender", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gender: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "goal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goal: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "include", skip_serializing_if = "::std::option::Option::is_none")]
+    pub include: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemIncludeItem>>,
+    #[serde(rename = "interests", skip_serializing_if = "::std::option::Option::is_none")]
+    pub interests: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemInterestsItem>>,
+    #[serde(rename = "languages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub languages: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemLanguagesItem>>,
+    #[serde(rename = "leaveOut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub leave_out: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemLeaveOutItem>>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pixel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pixel: ::std::option::Option<AdvertisingPresetDraftSetsItemPixel>,
+    #[serde(rename = "placements", skip_serializing_if = "::std::option::Option::is_none")]
+    pub placements: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "places", skip_serializing_if = "::std::option::Option::is_none")]
+    pub places: ::std::option::Option<::std::vec::Vec<AdvertisingPresetDraftSetsItemPlacesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemExcludeItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemIncludeItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemInterestsItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemLanguagesItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemLeaveOutItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemPixel {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftSetsItemPlacesItem {
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "radius", skip_serializing_if = "::std::option::Option::is_none")]
+    pub radius: ::std::option::Option<i64>,
+    #[serde(rename = "unit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unit: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPresetDraftTextsItem {
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "headline", skip_serializing_if = "::std::option::Option::is_none")]
+    pub headline: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "source", skip_serializing_if = "::std::option::Option::is_none")]
+    pub source: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingProduct` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingProduct {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "link", skip_serializing_if = "::std::option::Option::is_none")]
+    pub link: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "pictures", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pictures: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingProfile` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingProfile {
+    #[serde(rename = "brands", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brands: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "goal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goal: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "problem", skip_serializing_if = "::std::option::Option::is_none")]
+    pub problem: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "who", skip_serializing_if = "::std::option::Option::is_none")]
+    pub who: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingPrompt` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPrompt {
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#use: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "variables", skip_serializing_if = "::std::option::Option::is_none")]
+    pub variables: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AdvertisingPublishInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingPublishInput {
+    #[serde(rename = "revision")]
+    pub revision: i64,
+}
+
+/// `AdvertisingQueue` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueue {
+    #[serde(rename = "brakes")]
+    pub brakes: AdvertisingQueueBrakes,
+    #[serde(rename = "counts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub counts: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, i64>>,
+    #[serde(rename = "jobs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub jobs: ::std::option::Option<::std::vec::Vec<AdvertisingQueueJobsItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "use", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#use: ::std::option::Option<::std::vec::Vec<AdvertisingQueueUseItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueueBrakes {
+    #[serde(rename = "queueBy")]
+    pub queue_by: ::std::string::String,
+    #[serde(rename = "queuePaused")]
+    pub queue_paused: bool,
+    #[serde(rename = "stopped")]
+    pub stopped: bool,
+    #[serde(rename = "stoppedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stopped_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stoppedBy")]
+    pub stopped_by: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueueJobsItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "approvalId")]
+    pub approval_id: ::std::string::String,
+    #[serde(rename = "approvedBy")]
+    pub approved_by: ::std::string::String,
+    #[serde(rename = "attempts")]
+    pub attempts: i64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "done")]
+    pub done: i64,
+    #[serde(rename = "draftId")]
+    pub draft_id: ::std::string::String,
+    #[serde(rename = "endedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ended_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "reason")]
+    pub reason: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "steps", skip_serializing_if = "::std::option::Option::is_none")]
+    pub steps: ::std::option::Option<::std::vec::Vec<AdvertisingQueueJobsItemStepsItem>>,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueueJobsItemStepsItem {
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "once")]
+    pub once: bool,
+    #[serde(rename = "result")]
+    pub result: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "target")]
+    pub target: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `AdvertisingQueueSwitch` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueueSwitch {
+    #[serde(rename = "paused")]
+    pub paused: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingQueueUseItem {
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "heldUntil", skip_serializing_if = "::std::option::Option::is_none")]
+    pub held_until: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "left")]
+    pub left: i64,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "reads")]
+    pub reads: i64,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+    #[serde(rename = "writes")]
+    pub writes: i64,
+}
+
+/// `AdvertisingRemixInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRemixInput {
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingRemixInputBlueprint>,
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "offer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub offer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "profileId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "promptId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "styleId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "urgency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urgency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "winnerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner_id: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRemixInputBlueprint {
+    #[serde(rename = "layout", skip_serializing_if = "::std::option::Option::is_none")]
+    pub layout: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "story", skip_serializing_if = "::std::option::Option::is_none")]
+    pub story: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "style", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `AdvertisingReport` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReport {
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<AdvertisingReportColumnsItem>>,
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<::std::vec::Vec<AdvertisingReportRowsItem>>,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "totals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub totals: ::std::option::Option<::std::vec::Vec<AdvertisingReportTotalsItem>>,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReportColumnsItem {
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReportRowsItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "campaign")]
+    pub campaign: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
+    pub values: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+    #[serde(rename = "wornOut")]
+    pub worn_out: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReportTotalsItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "values", skip_serializing_if = "::std::option::Option::is_none")]
+    pub values: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
+}
+
+/// `AdvertisingResearch` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingResearch {
+    #[serde(rename = "countries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub countries: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<::std::vec::Vec<AdvertisingResearchDaysItem>>,
+    #[serde(rename = "left")]
+    pub left: i64,
+    #[serde(rename = "limit")]
+    pub limit: i64,
+    #[serde(rename = "minutes")]
+    pub minutes: i64,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "runs", skip_serializing_if = "::std::option::Option::is_none")]
+    pub runs: ::std::option::Option<::std::vec::Vec<AdvertisingResearchRunsItem>>,
+    #[serde(rename = "used")]
+    pub used: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingResearchDaysItem {
+    #[serde(rename = "calls")]
+    pub calls: i64,
+    #[serde(rename = "day")]
+    pub day: ::std::string::String,
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "kept")]
+    pub kept: i64,
+    #[serde(rename = "searches")]
+    pub searches: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingResearchRunsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked")]
+    pub blocked: i64,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "calls")]
+    pub calls: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: i64,
+    #[serde(rename = "repeats")]
+    pub repeats: i64,
+    #[serde(rename = "searchId")]
+    pub search_id: ::std::string::String,
+}
+
+/// `AdvertisingResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingResult {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "ad")]
+    pub ad: ::std::string::String,
+    #[serde(rename = "adName")]
+    pub ad_name: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "sentAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sent_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "sourceId")]
+    pub source_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<i64>,
+}
+
+/// `AdvertisingReview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReview {
+    #[serde(rename = "at", skip_serializing_if = "::std::option::Option::is_none")]
+    pub at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "comments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub comments: ::std::option::Option<::std::vec::Vec<AdvertisingReviewCommentsItem>>,
+    #[serde(rename = "note")]
+    pub note: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReviewCommentsItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "doneBy")]
+    pub done_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mine")]
+    pub mine: bool,
+    #[serde(rename = "task")]
+    pub task: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "x", skip_serializing_if = "::std::option::Option::is_none")]
+    pub x: ::std::option::Option<f64>,
+    #[serde(rename = "y", skip_serializing_if = "::std::option::Option::is_none")]
+    pub y: ::std::option::Option<f64>,
+}
+
+/// `AdvertisingReviewInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingReviewInput {
+    #[serde(rename = "note", skip_serializing_if = "::std::option::Option::is_none")]
+    pub note: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `AdvertisingRule` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRule {
+    #[serde(rename = "accounts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accounts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "again", skip_serializing_if = "::std::option::Option::is_none")]
+    pub again: ::std::option::Option<bool>,
+    #[serde(rename = "conditions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conditions: ::std::option::Option<::std::vec::Vec<AdvertisingRuleConditionsItem>>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "currency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub currency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "level", skip_serializing_if = "::std::option::Option::is_none")]
+    pub level: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "most", skip_serializing_if = "::std::option::Option::is_none")]
+    pub most: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "percent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub percent: ::std::option::Option<i64>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "then", skip_serializing_if = "::std::option::Option::is_none")]
+    pub then: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
+    pub when: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "words", skip_serializing_if = "::std::option::Option::is_none")]
+    pub words: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleConditionsItem {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "is", skip_serializing_if = "::std::option::Option::is_none")]
+    pub is: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "metric", skip_serializing_if = "::std::option::Option::is_none")]
+    pub metric: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<f64>,
+}
+
+/// `AdvertisingRuleHit` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleHit {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingRuleHitCopiesItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "thingId")]
+    pub thing_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleHitCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+}
+
+/// `AdvertisingRuleList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleList {
+    #[serde(rename = "metrics", skip_serializing_if = "::std::option::Option::is_none")]
+    pub metrics: ::std::option::Option<::std::vec::Vec<AdvertisingRuleListMetricsItem>>,
+    #[serde(rename = "rules", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rules: ::std::option::Option<::std::vec::Vec<AdvertisingRuleListRulesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleListMetricsItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "low")]
+    pub low: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleListRulesItem {
+    #[serde(rename = "accounts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub accounts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "again")]
+    pub again: bool,
+    #[serde(rename = "conditions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub conditions: ::std::option::Option<::std::vec::Vec<AdvertisingRuleListRulesItemConditionsItem>>,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "hits")]
+    pub hits: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last: ::std::option::Option<AdvertisingRuleListRulesItemLast>,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "most")]
+    pub most: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "percent")]
+    pub percent: i64,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "then")]
+    pub then: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "when")]
+    pub when: ::std::string::String,
+    #[serde(rename = "words")]
+    pub words: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleListRulesItemConditionsItem {
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "is")]
+    pub is: ::std::string::String,
+    #[serde(rename = "metric")]
+    pub metric: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: f64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleListRulesItemLast {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "copies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub copies: ::std::option::Option<::std::vec::Vec<AdvertisingRuleListRulesItemLastCopiesItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "jobId")]
+    pub job_id: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: ::std::string::String,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "rule")]
+    pub rule: ::std::string::String,
+    #[serde(rename = "ruleId")]
+    pub rule_id: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "thingId")]
+    pub thing_id: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingRuleListRulesItemLastCopiesItem {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+}
+
+/// `AdvertisingScript` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingScript {
+    #[serde(rename = "banned", skip_serializing_if = "::std::option::Option::is_none")]
+    pub banned: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "scenes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scenes: ::std::option::Option<::std::vec::Vec<AdvertisingScriptScenesItem>>,
+}
+
+/// `AdvertisingScriptInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingScriptInput {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "camera", skip_serializing_if = "::std::option::Option::is_none")]
+    pub camera: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "message", skip_serializing_if = "::std::option::Option::is_none")]
+    pub message: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "offer", skip_serializing_if = "::std::option::Option::is_none")]
+    pub offer: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "productId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub product_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "profileId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub profile_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "promptId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "scenes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scenes: ::std::option::Option<i64>,
+    #[serde(rename = "seconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seconds: ::std::option::Option<i64>,
+    #[serde(rename = "styleId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "urgency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub urgency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "winnerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winner_id: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingScriptScenesItem {
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "move")]
+    pub r#move: ::std::string::String,
+    #[serde(rename = "say")]
+    pub say: ::std::string::String,
+    #[serde(rename = "seconds")]
+    pub seconds: f64,
+    #[serde(rename = "shows")]
+    pub shows: ::std::string::String,
+    #[serde(rename = "sound")]
+    pub sound: ::std::string::String,
+    #[serde(rename = "words")]
+    pub words: ::std::string::String,
+}
+
+/// `AdvertisingSearch` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSearch {
+    #[serde(rename = "country", skip_serializing_if = "::std::option::Option::is_none")]
+    pub country: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "most", skip_serializing_if = "::std::option::Option::is_none")]
+    pub most: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "repeat", skip_serializing_if = "::std::option::Option::is_none")]
+    pub repeat: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "running", skip_serializing_if = "::std::option::Option::is_none")]
+    pub running: ::std::option::Option<bool>,
+    #[serde(rename = "topic", skip_serializing_if = "::std::option::Option::is_none")]
+    pub topic: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "without", skip_serializing_if = "::std::option::Option::is_none")]
+    pub without: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "words", skip_serializing_if = "::std::option::Option::is_none")]
+    pub words: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingSearchRow` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSearchRow {
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "last", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last: ::std::option::Option<AdvertisingSearchRowLast>,
+    #[serde(rename = "most")]
+    pub most: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+    #[serde(rename = "repeat")]
+    pub repeat: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "running")]
+    pub running: bool,
+    #[serde(rename = "topic")]
+    pub topic: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "without", skip_serializing_if = "::std::option::Option::is_none")]
+    pub without: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "words")]
+    pub words: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSearchRowLast {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "blocked")]
+    pub blocked: i64,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "calls")]
+    pub calls: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "found")]
+    pub found: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "new")]
+    pub new: i64,
+    #[serde(rename = "repeats")]
+    pub repeats: i64,
+    #[serde(rename = "searchId")]
+    pub search_id: ::std::string::String,
+}
+
+/// `AdvertisingSets` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSets {
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<::std::vec::Vec<AdvertisingSetsRowsItem>>,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "total")]
+    pub total: i64,
+    #[serde(rename = "until")]
+    pub until: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSetsRowsItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "budget", skip_serializing_if = "::std::option::Option::is_none")]
+    pub budget: ::std::option::Option<i64>,
+    #[serde(rename = "budgetKind")]
+    pub budget_kind: ::std::string::String,
+    #[serde(rename = "campaign")]
+    pub campaign: ::std::string::String,
+    #[serde(rename = "campaignId")]
+    pub campaign_id: ::std::string::String,
+    #[serde(rename = "clicks")]
+    pub clicks: i64,
+    #[serde(rename = "costPerResult", skip_serializing_if = "::std::option::Option::is_none")]
+    pub cost_per_result: ::std::option::Option<i64>,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "goal")]
+    pub goal: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "impressions")]
+    pub impressions: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "results")]
+    pub results: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+}
+
+/// `AdvertisingSettings` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettings {
+    #[serde(rename = "accountTracking", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_tracking: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "approval", skip_serializing_if = "::std::option::Option::is_none")]
+    pub approval: ::std::option::Option<AdvertisingSettingsApproval>,
+    #[serde(rename = "checkPages", skip_serializing_if = "::std::option::Option::is_none")]
+    pub check_pages: ::std::option::Option<bool>,
+    #[serde(rename = "import", skip_serializing_if = "::std::option::Option::is_none")]
+    pub import: ::std::option::Option<AdvertisingSettingsImport>,
+    #[serde(rename = "limits", skip_serializing_if = "::std::option::Option::is_none")]
+    pub limits: ::std::option::Option<::std::vec::Vec<AdvertisingSettingsLimitsItem>>,
+    #[serde(rename = "pace", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pace: ::std::option::Option<AdvertisingSettingsPace>,
+    #[serde(rename = "patterns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub patterns: ::std::option::Option<AdvertisingSettingsPatterns>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "stopAtLimit", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stop_at_limit: ::std::option::Option<bool>,
+    #[serde(rename = "storageMb", skip_serializing_if = "::std::option::Option::is_none")]
+    pub storage_mb: ::std::option::Option<i64>,
+    #[serde(rename = "tracking", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tracking: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "wear", skip_serializing_if = "::std::option::Option::is_none")]
+    pub wear: ::std::option::Option<AdvertisingSettingsWear>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsApproval {
+    #[serde(rename = "raise", skip_serializing_if = "::std::option::Option::is_none")]
+    pub raise: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "raisePercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub raise_percent: ::std::option::Option<i64>,
+    #[serde(rename = "start", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "startAbove", skip_serializing_if = "::std::option::Option::is_none")]
+    pub start_above: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsImport {
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "fullDays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub full_days: ::std::option::Option<i64>,
+    #[serde(rename = "minutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub minutes: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsLimitsItem {
+    #[serde(rename = "accountId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "amount", skip_serializing_if = "::std::option::Option::is_none")]
+    pub amount: ::std::option::Option<i64>,
+    #[serde(rename = "currency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub currency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsPace {
+    #[serde(rename = "gapSeconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub gap_seconds: ::std::option::Option<i64>,
+    #[serde(rename = "pausePercent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pause_percent: ::std::option::Option<i64>,
+    #[serde(rename = "perDay", skip_serializing_if = "::std::option::Option::is_none")]
+    pub per_day: ::std::option::Option<i64>,
+    #[serde(rename = "perMinute", skip_serializing_if = "::std::option::Option::is_none")]
+    pub per_minute: ::std::option::Option<i64>,
+    #[serde(rename = "retries", skip_serializing_if = "::std::option::Option::is_none")]
+    pub retries: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsPatterns {
+    #[serde(rename = "ads", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ads: ::std::option::Option<i64>,
+    #[serde(rename = "chance", skip_serializing_if = "::std::option::Option::is_none")]
+    pub chance: ::std::option::Option<i64>,
+    #[serde(rename = "clicks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub clicks: ::std::option::Option<i64>,
+    #[serde(rename = "group", skip_serializing_if = "::std::option::Option::is_none")]
+    pub group: ::std::option::Option<i64>,
+    #[serde(rename = "groupResults", skip_serializing_if = "::std::option::Option::is_none")]
+    pub group_results: ::std::option::Option<i64>,
+    #[serde(rename = "settled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub settled: ::std::option::Option<i64>,
+    #[serde(rename = "winners", skip_serializing_if = "::std::option::Option::is_none")]
+    pub winners: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettingsWear {
+    #[serde(rename = "drop", skip_serializing_if = "::std::option::Option::is_none")]
+    pub drop: ::std::option::Option<i64>,
+    #[serde(rename = "frequency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub frequency: ::std::option::Option<f64>,
+}
+
+/// `AdvertisingSettlement` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSettlement {
+    #[serde(rename = "found", skip_serializing_if = "::std::option::Option::is_none")]
+    pub found: ::std::option::Option<::std::string::String>,
+}
+
 /// `AdvertisingSignIn` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AdvertisingSignIn {
     #[serde(rename = "url")]
     pub url: ::std::string::String,
+}
+
+/// `AdvertisingSource` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSource {
+    #[serde(rename = "consent", skip_serializing_if = "::std::option::Option::is_none")]
+    pub consent: ::std::option::Option<bool>,
+    #[serde(rename = "counts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub counts: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "currency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub currency: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "from", skip_serializing_if = "::std::option::Option::is_none")]
+    pub from: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "goal", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goal: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "site", skip_serializing_if = "::std::option::Option::is_none")]
+    pub site: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<AdvertisingSourceTargetsItem>>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "value", skip_serializing_if = "::std::option::Option::is_none")]
+    pub value: ::std::option::Option<i64>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSourceTargetsItem {
+    #[serde(rename = "accountId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub account_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "event", skip_serializing_if = "::std::option::Option::is_none")]
+    pub event: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingSources` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSources {
+    #[serde(rename = "manage")]
+    pub manage: bool,
+    #[serde(rename = "sites", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sites: ::std::option::Option<::std::vec::Vec<AdvertisingSourcesSitesItem>>,
+    #[serde(rename = "sources", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sources: ::std::option::Option<::std::vec::Vec<AdvertisingSourcesSourcesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSourcesSitesItem {
+    #[serde(rename = "clicks")]
+    pub clicks: bool,
+    #[serde(rename = "goals", skip_serializing_if = "::std::option::Option::is_none")]
+    pub goals: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSourcesSourcesItem {
+    #[serde(rename = "address")]
+    pub address: bool,
+    #[serde(rename = "consent")]
+    pub consent: bool,
+    #[serde(rename = "counts")]
+    pub counts: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "customers")]
+    pub customers: i64,
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "goal")]
+    pub goal: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "leads")]
+    pub leads: i64,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "purchases")]
+    pub purchases: i64,
+    #[serde(rename = "refused")]
+    pub refused: i64,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "sent")]
+    pub sent: i64,
+    #[serde(rename = "site")]
+    pub site: ::std::string::String,
+    #[serde(rename = "targets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub targets: ::std::option::Option<::std::vec::Vec<AdvertisingSourcesSourcesItemTargetsItem>>,
+    #[serde(rename = "traced")]
+    pub traced: i64,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSourcesSourcesItemTargetsItem {
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `AdvertisingSpeakInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSpeakInput {
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "text", skip_serializing_if = "::std::option::Option::is_none")]
+    pub text: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "voice", skip_serializing_if = "::std::option::Option::is_none")]
+    pub voice: ::std::option::Option<AdvertisingSpeakInputVoice>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSpeakInputVoice {
+    #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
+    pub model: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "style", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingSpeaker` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingSpeaker {
+    #[serde(rename = "locality")]
+    pub locality: ::std::string::String,
+    #[serde(rename = "models", skip_serializing_if = "::std::option::Option::is_none")]
+    pub models: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "usable")]
+    pub usable: bool,
+    #[serde(rename = "voices", skip_serializing_if = "::std::option::Option::is_none")]
+    pub voices: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `AdvertisingStopInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingStopInput {
+    #[serde(rename = "reason", skip_serializing_if = "::std::option::Option::is_none")]
+    pub reason: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stop")]
+    pub stop: bool,
+}
+
+/// `AdvertisingStopped` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingStopped {
+    #[serde(rename = "brakes")]
+    pub brakes: AdvertisingStoppedBrakes,
+    #[serde(rename = "campaigns")]
+    pub campaigns: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingStoppedBrakes {
+    #[serde(rename = "queueBy")]
+    pub queue_by: ::std::string::String,
+    #[serde(rename = "queuePaused")]
+    pub queue_paused: bool,
+    #[serde(rename = "stopped")]
+    pub stopped: bool,
+    #[serde(rename = "stoppedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stopped_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "stoppedBy")]
+    pub stopped_by: ::std::string::String,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `AdvertisingStyle` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingStyle {
+    #[serde(rename = "bestFor", skip_serializing_if = "::std::option::Option::is_none")]
+    pub best_for: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "category", skip_serializing_if = "::std::option::Option::is_none")]
+    pub category: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "caution", skip_serializing_if = "::std::option::Option::is_none")]
+    pub caution: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "composition", skip_serializing_if = "::std::option::Option::is_none")]
+    pub composition: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "description", skip_serializing_if = "::std::option::Option::is_none")]
+    pub description: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "layout", skip_serializing_if = "::std::option::Option::is_none")]
+    pub layout: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "lighting", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lighting: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "look", skip_serializing_if = "::std::option::Option::is_none")]
+    pub look: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "mood", skip_serializing_if = "::std::option::Option::is_none")]
+    pub mood: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "prompt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "why", skip_serializing_if = "::std::option::Option::is_none")]
+    pub why: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingStyleIdea` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingStyleIdea {
+    #[serde(rename = "assetId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "count", skip_serializing_if = "::std::option::Option::is_none")]
+    pub count: ::std::option::Option<i64>,
+    #[serde(rename = "idea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub idea: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingTopic` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingTopic {
+    #[serde(rename = "about", skip_serializing_if = "::std::option::Option::is_none")]
+    pub about: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingVideo` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingVideo {
+    #[serde(rename = "brandId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub brand_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "button", skip_serializing_if = "::std::option::Option::is_none")]
+    pub button: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "captions", skip_serializing_if = "::std::option::Option::is_none")]
+    pub captions: ::std::option::Option<bool>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "made", skip_serializing_if = "::std::option::Option::is_none")]
+    pub made: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "music", skip_serializing_if = "::std::option::Option::is_none")]
+    pub music: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "musicVolume", skip_serializing_if = "::std::option::Option::is_none")]
+    pub music_volume: ::std::option::Option<i64>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "scenes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub scenes: ::std::option::Option<::std::vec::Vec<AdvertisingVideoScenesItem>>,
+    #[serde(rename = "sizes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sizes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "voice", skip_serializing_if = "::std::option::Option::is_none")]
+    pub voice: ::std::option::Option<AdvertisingVideoVoice>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingVideoScenesItem {
+    #[serde(rename = "assetId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub asset_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "move", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#move: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "say", skip_serializing_if = "::std::option::Option::is_none")]
+    pub say: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "seconds", skip_serializing_if = "::std::option::Option::is_none")]
+    pub seconds: ::std::option::Option<f64>,
+    #[serde(rename = "shows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub shows: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sound", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sound: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "words", skip_serializing_if = "::std::option::Option::is_none")]
+    pub words: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingVideoVoice {
+    #[serde(rename = "model", skip_serializing_if = "::std::option::Option::is_none")]
+    pub model: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "provider", skip_serializing_if = "::std::option::Option::is_none")]
+    pub provider: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "style", skip_serializing_if = "::std::option::Option::is_none")]
+    pub style: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingView` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingView {
+    #[serde(rename = "about", skip_serializing_if = "::std::option::Option::is_none")]
+    pub about: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "by", skip_serializing_if = "::std::option::Option::is_none")]
+    pub by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub created_by: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "days", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days: ::std::option::Option<i64>,
+    #[serde(rename = "dir", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dir: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "event", skip_serializing_if = "::std::option::Option::is_none")]
+    pub event: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "id", skip_serializing_if = "::std::option::Option::is_none")]
+    pub id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name", skip_serializing_if = "::std::option::Option::is_none")]
+    pub name: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "network", skip_serializing_if = "::std::option::Option::is_none")]
+    pub network: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ready", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ready: ::std::option::Option<bool>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "schedule", skip_serializing_if = "::std::option::Option::is_none")]
+    pub schedule: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "sort", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sort: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "state", skip_serializing_if = "::std::option::Option::is_none")]
+    pub state: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "updatedBy", skip_serializing_if = "::std::option::Option::is_none")]
+    pub updated_by: ::std::option::Option<::std::string::String>,
+}
+
+/// `AdvertisingViewList` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingViewList {
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<AdvertisingViewListColumnsItem>>,
+    #[serde(rename = "schedule")]
+    pub schedule: bool,
+    #[serde(rename = "views", skip_serializing_if = "::std::option::Option::is_none")]
+    pub views: ::std::option::Option<::std::vec::Vec<AdvertisingViewListViewsItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingViewListColumnsItem {
+    #[serde(rename = "group")]
+    pub group: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingViewListViewsItem {
+    #[serde(rename = "about")]
+    pub about: ::std::string::String,
+    #[serde(rename = "by")]
+    pub by: ::std::string::String,
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "days")]
+    pub days: i64,
+    #[serde(rename = "dir")]
+    pub dir: ::std::string::String,
+    #[serde(rename = "event")]
+    pub event: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "ready")]
+    pub ready: bool,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "schedule")]
+    pub schedule: ::std::string::String,
+    #[serde(rename = "sort")]
+    pub sort: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+}
+
+/// `AdvertisingWorn` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingWorn {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "accountId")]
+    pub account_id: ::std::string::String,
+    #[serde(rename = "assetId")]
+    pub asset_id: ::std::string::String,
+    #[serde(rename = "before")]
+    pub before: f64,
+    #[serde(rename = "currency")]
+    pub currency: ::std::string::String,
+    #[serde(rename = "frequency", skip_serializing_if = "::std::option::Option::is_none")]
+    pub frequency: ::std::option::Option<f64>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "network")]
+    pub network: ::std::string::String,
+    #[serde(rename = "rate")]
+    pub rate: f64,
+    #[serde(rename = "spend")]
+    pub spend: i64,
+    #[serde(rename = "why")]
+    pub why: ::std::string::String,
+}
+
+/// `AdvertisingZipResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingZipResult {
+    #[serde(rename = "assets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub assets: ::std::option::Option<::std::vec::Vec<AdvertisingZipResultAssetsItem>>,
+    #[serde(rename = "skipped", skip_serializing_if = "::std::option::Option::is_none")]
+    pub skipped: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingZipResultAssetsItem {
+    #[serde(rename = "analysis")]
+    pub analysis: ::std::string::String,
+    #[serde(rename = "analysisError")]
+    pub analysis_error: ::std::string::String,
+    #[serde(rename = "analysisModel")]
+    pub analysis_model: ::std::string::String,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "blueprint", skip_serializing_if = "::std::option::Option::is_none")]
+    pub blueprint: ::std::option::Option<AdvertisingZipResultAssetsItemBlueprint>,
+    #[serde(rename = "body")]
+    pub body: ::std::string::String,
+    #[serde(rename = "brandId")]
+    pub brand_id: ::std::string::String,
+    #[serde(rename = "bundle")]
+    pub bundle: ::std::string::String,
+    #[serde(rename = "button")]
+    pub button: ::std::string::String,
+    #[serde(rename = "category")]
+    pub category: ::std::string::String,
+    #[serde(rename = "details")]
+    pub details: AdvertisingZipResultAssetsItemDetails,
+    #[serde(rename = "headline")]
+    pub headline: ::std::string::String,
+    #[serde(rename = "height")]
+    pub height: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "madeAt")]
+    pub made_at: ::std::string::String,
+    #[serde(rename = "madeBy")]
+    pub made_by: ::std::string::String,
+    #[serde(rename = "mayEdit")]
+    pub may_edit: bool,
+    #[serde(rename = "mime")]
+    pub mime: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "productId")]
+    pub product_id: ::std::string::String,
+    #[serde(rename = "profileId")]
+    pub profile_id: ::std::string::String,
+    #[serde(rename = "prompt")]
+    pub prompt: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "rights")]
+    pub rights: ::std::string::String,
+    #[serde(rename = "size")]
+    pub size: i64,
+    #[serde(rename = "sizeName")]
+    pub size_name: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "styleId")]
+    pub style_id: ::std::string::String,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ::std::string::String>>,
+    #[serde(rename = "width")]
+    pub width: i64,
+    #[serde(rename = "winner")]
+    pub winner: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingZipResultAssetsItemBlueprint {
+    #[serde(rename = "layout")]
+    pub layout: ::std::string::String,
+    #[serde(rename = "story")]
+    pub story: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "text")]
+    pub text: ::std::string::String,
+    #[serde(rename = "triggers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub triggers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AdvertisingZipResultAssetsItemDetails {
+    #[serde(rename = "angle")]
+    pub angle: ::std::string::String,
+    #[serde(rename = "background")]
+    pub background: ::std::string::String,
+    #[serde(rename = "camera")]
+    pub camera: ::std::string::String,
+    #[serde(rename = "colors")]
+    pub colors: ::std::string::String,
+    #[serde(rename = "composition")]
+    pub composition: ::std::string::String,
+    #[serde(rename = "gender")]
+    pub gender: ::std::string::String,
+    #[serde(rename = "lighting")]
+    pub lighting: ::std::string::String,
+    #[serde(rename = "style")]
+    pub style: ::std::string::String,
+    #[serde(rename = "talent")]
+    pub talent: ::std::string::String,
 }
 
 /// `Agent` in the OpenAPI contract.
@@ -9343,6 +13848,8 @@ pub struct AnalyticsShareInput {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AnalyticsSite {
+    #[serde(rename = "adClicks")]
+    pub ad_clicks: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
@@ -9422,6 +13929,8 @@ pub struct AnalyticsSiteGoalsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AnalyticsSiteInput {
+    #[serde(rename = "adClicks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ad_clicks: ::std::option::Option<bool>,
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
     pub domains: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
@@ -9500,6 +14009,8 @@ pub struct AnalyticsSiteList {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AnalyticsSiteListSitesItem {
+    #[serde(rename = "adClicks")]
+    pub ad_clicks: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]
@@ -9579,6 +14090,8 @@ pub struct AnalyticsSiteListSitesItemGoalsItem {
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
 pub struct AnalyticsSiteSecret {
+    #[serde(rename = "adClicks")]
+    pub ad_clicks: bool,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
     #[serde(rename = "domains", skip_serializing_if = "::std::option::Option::is_none")]

@@ -99,6 +99,7 @@ var Areas = []Area{
 	{Key: "telemetry", Label: "Logs and Metrics", Sections: []string{"tenant/logs"}, Servers: true},
 	{Key: "secrets", Label: "Secrets", Sections: []string{"tenant/secrets"}},
 	{Key: "analytics", Label: "Web Analytics", Sections: []string{"tenant/web-analytics"}},
+	{Key: "advertising", Label: "Advertising", Sections: []string{"tenant/advertising"}},
 	{Key: "errors", Label: "Errors", Change: "Resolve and Merge", Sections: []string{"tenant/errors"}},
 	{Key: "network", Label: "Network", Change: "Edit", Sections: []string{"tenant/network"}},
 	{Key: "docs", Label: "Docs", Change: "Create Spaces", Sections: []string{"tenant/docs"}},

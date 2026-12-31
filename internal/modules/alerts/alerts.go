@@ -281,6 +281,12 @@ const (
 	// AnalyticsReport is a site's weekly or monthly Web Analytics report,
 	// sent once.
 	AnalyticsReport = "analytics_report"
+	// Advertising is about ad accounts: a monthly limit nearly or wholly
+	// spent, an account that spent far more than it does, an ad its network
+	// refused, and publishing that ended, failed or needs a look.
+	Advertising = "advertising"
+	// AdvertisingReport is a report of the Advertising workspace, sent once.
+	AdvertisingReport = "advertising_report"
 	// ApplicationError is a new, returning or frequent error of an
 	// application whose errors are collected, sent once.
 	ApplicationError = "application_error"
@@ -311,7 +317,7 @@ const (
 )
 
 // Types lists the alert types rules can select.
-var Types = []string{ServerUsageCPU, ServerUsageMemory, ServerUsageDisk, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, ApplicationError, UpdateProposal}
+var Types = []string{ServerUsageCPU, ServerUsageMemory, ServerUsageDisk, ServerUnreachable, ContainerState, StackState, ImageUpdate, VulnerabilityReport, BackupRun, BackupMaintenance, Identity, TenantQuota, SwarmHealth, ProxmoxHealth, UptimeMonitor, UptimeCertificate, UptimePath, UptimeCore, InstanceHealth, Compliance, IncidentUnrouted, ObservabilityRule, ObservabilityDatasource, ObservabilityReport, AppReport, SecretBackend, Fail2ban, CrowdSecDecisionSpike, CrowdSecProtectedBanned, CrowdSecLAPIUnreachable, CrowdSecBouncerStale, CrowdSecMachineStale, CrowdSecHubUpdates, CrowdSecDown, FirewallExposure, FirewallDrift, ChangeFreeze, CostBudget, CloudProvisioning, AIUsage, RunBlocked, NotifySource, Database, SecurityDetection, SecurityCaseOverdue, SecuritySecretLeak, SecurityReport, FirewallThreatMatch, FirewallIDS, FirewallResponse, RecoveryRPOBreach, RecoveryUntested, ReadinessShortfall, ReadinessSlipped, RemoteBreakGlass, RecoveryDrillFailed, AIModelServerDown, AIModelGPUMemory, IacDrift, SecretExpiring, SecretStale, SecretUnused, SecretRotation, SecretBreakGlass, SecretCommitted, ProxmoxGuestStopped, ProxmoxBackup, ProxmoxUpdates, ProxmoxDisk, ProxmoxCertificate, ProxmoxTemplate, ProxmoxCapacity, ProxmoxSnapshots, ProxmoxDrift, NetworkPath, CrowdSecBackupFailed, CrowdSecHeldUpdates, NetworkPathPrivateExposed, NetworkPathPublicNotProxy, NetworkPathPublicNoRoute, NetworkPathDockerBypass, NetworkPathClassMismatch, NetworkPathNoOutbound, NetworkPathProxyTarget, NetworkPathMeshNoRules, NetworkPathMeshUnused, NetworkPathEgressMismatch, NetworkPathMeshRefused, NetworkQuality, DeliveryReport, AnalyticsReport, Advertising, AdvertisingReport, ApplicationError, UpdateProposal}
 
 // serverUsage was one type for CPU, memory and disk usage together.
 const serverUsage = "server_usage"

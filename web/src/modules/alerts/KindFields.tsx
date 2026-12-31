@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useCached } from "../../lib/pagecache";
 import type { ChatOverview } from "../chatops/model";
+import { Choice } from "../../components/Combobox";
 import { Field } from "../../components/ui";
 import { Facts } from "../../components/workspace";
 
@@ -61,63 +62,37 @@ export const kindGroups: [string, string][] = [
   ["other", "Other"],
 ];
 
-// KindSelect picks a destination kind, grouped, with a filter when the
-// list is long. The current kind always stays in the list.
+/** KindSelect picks a destination kind: listed by group, found by typing.
+ * The props Field adds (id, aria-*) go to the box. */
 export function KindSelect({
   kinds,
   value,
   onChange,
+  ...rest
 }: {
   kinds: Kind[];
   value: string;
   onChange: (kind: string) => void;
 }) {
-  const [filter, setFilter] = useState("");
-  const q = filter.trim().toLowerCase();
-  const shown = kinds.filter(
-    (k) =>
-      k.name === value ||
-      !q ||
-      k.label.toLowerCase().includes(q) ||
-      k.name.includes(q),
-  );
   const known = new Set(kindGroups.map(([g]) => g));
   return (
-    <>
-      {kinds.length > 12 && (
-        <input
-          type="search"
-          aria-label="Filter destinations"
-          placeholder="Filter destinations…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-      )}
-      <select
-        aria-label="Destination"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      >
-        {kindGroups.map(([group, label]) => {
-          const list = shown.filter(
+    <Choice
+      {...rest}
+      value={value}
+      onChange={onChange}
+      options={kindGroups.flatMap(([group, label]) =>
+        kinds
+          .filter(
             (k) =>
               k.group === group || (group === "other" && !known.has(k.group)),
-          );
-          return (
-            list.length > 0 && (
-              <optgroup key={group} label={label}>
-                {list.map((k) => (
-                  <option key={k.name} value={k.name}>
-                    {k.label}
-                    {k.plugin ? " · Plugin" : ""}
-                  </option>
-                ))}
-              </optgroup>
-            )
-          );
-        })}
-      </select>
-    </>
+          )
+          .map((k) => ({
+            value: k.name,
+            label: k.label,
+            detail: k.plugin ? `${label} · Plugin` : label,
+          })),
+      )}
+    />
   );
 }
 

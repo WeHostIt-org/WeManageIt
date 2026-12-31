@@ -56,6 +56,10 @@ type Account struct {
 	Level string `json:"level"`
 	// Grants counts the people and groups given access to it.
 	Grants int `json:"grants"`
+	// ClientID is the tenant that sees its numbers, 0 for none; only those
+	// who manage Advertising are told.
+	ClientID int64  `json:"clientId"`
+	Client   string `json:"client"`
 }
 
 // ConnectionList is every connection with its accounts.
@@ -68,7 +72,7 @@ type AccountChoice struct {
 	Use []string `json:"use"`
 }
 
-const accountColumns = `SELECT a.id::text,a.connection_id::text,a.network,a.external_id,a.name,a.currency,a.zone,a.status,a.status_note,a.used,a.listed,a.read_at,a.tried_at,a.next_at,a.message,
+const accountColumns = `SELECT a.id::text,a.connection_id::text,a.network,a.external_id,a.name,a.currency,a.zone,a.status,a.status_note,a.used,a.listed,a.read_at,a.tried_at,a.next_at,a.message,COALESCE(a.client_id,0),a.client,
  (SELECT count(*) FROM advertising_grants g WHERE g.account_id=a.id) FROM advertising_accounts a `
 
 func (m *Module) accountsWhere(ctx context.Context, where string, args ...any) ([]Account, error) {
@@ -79,7 +83,7 @@ func (m *Module) accountsWhere(ctx context.Context, where string, args ...any) (
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Account, error) {
 		var a Account
 		return a, row.Scan(&a.ID, &a.ConnectionID, &a.Network, &a.ExternalID, &a.Name, &a.Currency, &a.Zone, &a.Status, &a.StatusNote, &a.Used, &a.Listed,
-			&a.ReadAt, &a.TriedAt, &a.NextAt, &a.Message, &a.Grants)
+			&a.ReadAt, &a.TriedAt, &a.NextAt, &a.Message, &a.ClientID, &a.Client, &a.Grants)
 	})
 	if out == nil {
 		out = []Account{}
@@ -97,7 +101,7 @@ func (m *Module) readable(r *http.Request) ([]Account, error) {
 	for i := range list {
 		list[i].Level = levels[list[i].ID]
 		if list[i].Level != "admin" {
-			list[i].Grants = 0
+			list[i].Grants, list[i].ClientID, list[i].Client = 0, 0, ""
 		}
 	}
 	return list, err

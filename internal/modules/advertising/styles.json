@@ -1,0 +1,280 @@
+[
+ {
+  "id": "local-hero-split",
+  "name": "Local Hero Split",
+  "category": "Trust & Authority",
+  "description": "Horizontal 50/50 split showing location and practitioner",
+  "bestFor": [
+   "Medical",
+   "Legal",
+   "Financial",
+   "High-Ticket Services"
+  ],
+  "layout": "Horizontal 50/50 Split",
+  "why": "This is real, they are near me, and they are open",
+  "mood": "Professional and trustworthy",
+  "lighting": "Natural lighting with soft shadows",
+  "composition": "Split-screen balanced composition",
+  "look": "Clean corporate aesthetic",
+  "prompt": "Professional split-screen composition, top half: modern office building exterior with clear signage, bottom half: confident professional in action helping client, circular map pin overlay with location marker, clean corporate aesthetic, natural lighting, photorealistic, 4k quality, professional photography",
+  "caution": ""
+ },
+ {
+  "id": "pr-feature",
+  "name": "PR Feature (The As Seen In)",
+  "category": "Trust & Authority",
+  "description": "Single professional hero image with media credibility bar",
+  "bestFor": [
+   "SaaS",
+   "Supplements",
+   "Professional Services",
+   "Tech"
+  ],
+  "layout": "Single hero image with Media Bar overlay",
+  "why": "Transferred authority - if they wrote about it, it must be legit",
+  "mood": "Credible and authoritative",
+  "lighting": "Editorial studio lighting",
+  "composition": "Centered hero with media bar overlay",
+  "look": "Sophisticated and premium",
+  "prompt": "Professional hero shot of product or service in use, clean background, bottom third overlay with prestigious media logos (Forbes, TechCrunch, Wall Street Journal style), sophisticated lighting, editorial photography style, high-end commercial aesthetic, sharp focus, 4k quality",
+  "caution": "Show only publications that really wrote about you."
+ },
+ {
+  "id": "founders-promise",
+  "name": "Founder's Promise",
+  "category": "Trust & Authority",
+  "description": "Portrait with direct eye contact and personal touch",
+  "bestFor": [
+   "Startups",
+   "Personal Brands",
+   "Coaching",
+   "Consulting"
+  ],
+  "layout": "Portrait with direct eye contact",
+  "why": "Accountability - a face behind the brand reduces fear of being scammed",
+  "mood": "Authentic and trustworthy",
+  "lighting": "Warm natural lighting",
+  "composition": "Portrait centered with space for signature",
+  "look": "Approachable and professional",
+  "prompt": "Professional portrait of founder looking directly at camera with confident, trustworthy expression, clean neutral background, space for handwritten signature overlay, warm natural lighting, authentic and approachable mood, professional headshot style, sharp focus on eyes, 4k quality",
+  "caution": "Use a picture of the real founder."
+ },
+ {
+  "id": "comic-strip-agitator",
+  "name": "Comic Strip Agitator",
+  "category": "Problem / Solution",
+  "description": "Sequential narrative showing transformation journey",
+  "bestFor": [
+   "Supplements",
+   "Fitness",
+   "Productivity Tools",
+   "Self-Help"
+  ],
+  "layout": "4-Panel Grid (2x2) or 3-Panel Horizontal",
+  "why": "Narrative transport - user sees themselves in the \"Before\" panel",
+  "mood": "Energetic and transformative",
+  "lighting": "Bright and vibrant",
+  "composition": "Sequential panel layout",
+  "look": "Bold and graphic",
+  "prompt": "Comic book style sequential panels showing transformation story, panel 1: person struggling with problem (frustrated expression), panel 2: discovering solution (moment of realization), panel 3: happy result (triumphant pose), bold outlines, vibrant colors, speech bubbles, dynamic composition, graphic novel aesthetic",
+  "caution": ""
+ },
+ {
+  "id": "us-vs-them-chart",
+  "name": "Us vs. Them Chart",
+  "category": "Problem / Solution",
+  "description": "Comparison table framing the rational choice",
+  "bestFor": [
+   "SaaS",
+   "Supplements",
+   "Services",
+   "Subscriptions"
+  ],
+  "layout": "Split screen or table comparison",
+  "why": "Logic bias - frames purchase as the only rational choice",
+  "mood": "Logical and comparative",
+  "lighting": "Even flat lighting",
+  "composition": "Split comparison layout",
+  "look": "Clean infographic style",
+  "prompt": "Clean comparison chart design, left side: competitor with red X marks and dull gray tones listing problems, right side: our product with green checkmarks and vibrant colors listing benefits, professional infographic style, clear typography, modern minimal design, high contrast, 4k quality",
+  "caution": "Claims about others must be true and provable."
+ },
+ {
+  "id": "old-way-new-way",
+  "name": "Old Way vs. New Way",
+  "category": "Problem / Solution",
+  "description": "Diagonal split showing evolution and progress",
+  "bestFor": [
+   "Tech",
+   "Innovation",
+   "Disruptive Products",
+   "Modern Services"
+  ],
+  "layout": "Diagonal split",
+  "why": "Evolution - implies not switching makes you outdated",
+  "mood": "Progressive and innovative",
+  "lighting": "Contrasting lighting (dim vs bright)",
+  "composition": "Diagonal split composition",
+  "look": "Modern vs vintage contrast",
+  "prompt": "Diagonal split composition, left side: outdated method in black and white with vintage aesthetic looking inefficient, right side: modern solution in vibrant colors looking sleek and efficient, clear contrast between past and future, professional advertising photography, dynamic composition, 4k quality",
+  "caution": ""
+ },
+ {
+  "id": "iphone-note",
+  "name": "iPhone Note Screenshot",
+  "category": "Social Proof & Native",
+  "description": "Native-looking personal note that blends into feeds",
+  "bestFor": [
+   "E-commerce",
+   "Apps",
+   "Beauty",
+   "Lifestyle Products"
+  ],
+  "layout": "Exact replica of Apple Notes app",
+  "why": "Native camouflage - feels personal and unpolished, bypasses ad blindness",
+  "mood": "Casual and personal",
+  "lighting": "Screen glow lighting",
+  "composition": "Mobile interface centered",
+  "look": "iOS native interface",
+  "prompt": "Exact replica of iPhone Notes app interface, yellow background, Marker Felt font, handwritten-style checklist of product benefits, realistic iOS interface elements, authentic screenshot aesthetic, casual and personal feel, mobile-first composition",
+  "caution": "Networks refuse ads that pass for a system screen. Keep it plainly an ad."
+ },
+ {
+  "id": "testimonial-sandwich",
+  "name": "Testimonial Sandwich",
+  "category": "Social Proof & Native",
+  "description": "Product centered with social proof above and below",
+  "bestFor": [
+   "E-commerce",
+   "Supplements",
+   "Beauty",
+   "Consumer Goods"
+  ],
+  "layout": "Product image centered with overlays",
+  "why": "De-risking - users trust other users more than the brand",
+  "mood": "Trustworthy and validated",
+  "lighting": "Bright even lighting",
+  "composition": "Centered product with overlay elements",
+  "look": "Clean and organized",
+  "prompt": "Product centered on clean background, top overlay: gold 5-star rating with review count, bottom overlay: authentic customer testimonial quote with quotation marks, professional product photography, clean composition with space for text, bright even lighting, 4k quality",
+  "caution": "Use only real reviews and their real rating."
+ },
+ {
+  "id": "ugc-still",
+  "name": "UGC Still (User Generated Content)",
+  "category": "Social Proof & Native",
+  "description": "Authentic selfie-style content showing real usage",
+  "bestFor": [
+   "Beauty",
+   "Fitness",
+   "Fashion",
+   "Lifestyle"
+  ],
+  "layout": "Selfie-style photo (mirror or front-facing camera)",
+  "why": "Authenticity - high-polish feels like a lie, low-polish feels like truth",
+  "mood": "Authentic and relatable",
+  "lighting": "Natural smartphone lighting",
+  "composition": "Casual selfie composition",
+  "look": "Unpolished and genuine",
+  "prompt": "Authentic user-generated content style, casual selfie with person holding product naturally, slightly imperfect background (bedroom, bathroom, gym), natural lighting, smartphone camera aesthetic, relatable and genuine mood, unpolished but clear, real person using real product",
+  "caution": "Say so when the person was paid or made by AI."
+ },
+ {
+  "id": "exploded-view",
+  "name": "Exploded View (Ingredients)",
+  "category": "Demonstration & Logic",
+  "description": "Product breakdown showing ingredients inside",
+  "bestFor": [
+   "Supplements",
+   "Food & Beverage",
+   "Natural Products",
+   "Skincare"
+  ],
+  "layout": "Product centered with ingredient callouts",
+  "why": "Transparency - shows exactly what's inside, implies purity and potency",
+  "mood": "Educational and transparent",
+  "lighting": "Bright clean lighting",
+  "composition": "Centered with radial ingredient layout",
+  "look": "Scientific and clean",
+  "prompt": "Product bottle centered, clean white background, illustrated lines connecting to floating raw ingredients around it (fresh lemon, mushroom, ginger root, etc.), professional product photography, scientific diagram aesthetic, clean and educational, bright even lighting, ingredients look fresh and natural, 4k quality",
+  "caution": ""
+ },
+ {
+  "id": "texture-shot",
+  "name": "Texture Shot (Sensory)",
+  "category": "Demonstration & Logic",
+  "description": "Extreme macro triggering sensory desire",
+  "bestFor": [
+   "Food & Beverage",
+   "Skincare",
+   "Luxury Goods",
+   "Sensory Products"
+  ],
+  "layout": "Extreme macro close-up",
+  "why": "Sensory triggering - creates visceral desire to touch or taste",
+  "mood": "Luxurious and appetizing",
+  "lighting": "Dramatic macro lighting",
+  "composition": "Extreme close-up with shallow depth",
+  "look": "High-end product photography",
+  "prompt": "Extreme macro photography, ultra close-up of product texture, fizzing bubbles or creamy texture or condensation droplets, shallow depth of field, beautiful bokeh, sensory details in sharp focus, professional food/product photography, appetizing or luxurious feel, dramatic lighting, 4k quality, highly detailed",
+  "caution": ""
+ },
+ {
+  "id": "ugly-ad-doodle",
+  "name": "Ugly Ad (Doodle)",
+  "category": "Disruption",
+  "description": "Intentionally crude graphics that stand out",
+  "bestFor": [
+   "Saturated Markets",
+   "Contrarian Brands",
+   "Disruptive Products"
+  ],
+  "layout": "Stick figures or MS Paint style graphics",
+  "why": "Novelty - looks so bad it stands out in a feed of perfect photos",
+  "mood": "Playful and disruptive",
+  "lighting": "Flat illustration lighting",
+  "composition": "Simple sketch layout",
+  "look": "Intentionally crude and simple",
+  "prompt": "Intentionally crude hand-drawn style, stick figure illustrations explaining concept, MS Paint aesthetic, simple doodles and arrows, childlike drawings, bright primary colors, deliberately unpolished look, whiteboard sketch style, stands out through simplicity and imperfection",
+  "caution": ""
+ },
+ {
+  "id": "warning-label",
+  "name": "Warning Label",
+  "category": "Disruption",
+  "description": "Caution-style design triggering attention",
+  "bestFor": [
+   "Contrarian Messaging",
+   "Educational Products",
+   "High-Stakes Decisions"
+  ],
+  "layout": "Bright yellow/red background with caution tape",
+  "why": "Curiosity gap - brain is wired to pay attention to warnings",
+  "mood": "Urgent and attention-grabbing",
+  "lighting": "High contrast lighting",
+  "composition": "Centered warning layout",
+  "look": "Industrial safety signage",
+  "prompt": "Industrial warning label aesthetic, bright yellow or red background, black and yellow caution stripe borders, bold warning text style, attention-grabbing design, safety sign inspired, high contrast, urgent visual language, clean typography, professional signage style",
+  "caution": ""
+ },
+ {
+  "id": "notification-fakeout",
+  "name": "Notification Fakeout",
+  "category": "Disruption",
+  "description": "Realistic notification that grabs attention",
+  "bestFor": [
+   "Apps",
+   "Services",
+   "Time-Sensitive Offers",
+   "Engagement"
+  ],
+  "layout": "Blurred background with notification bubble",
+  "why": "Reflex - conditioned to check notifications immediately",
+  "mood": "Urgent and attention-grabbing",
+  "lighting": "Soft mobile screen glow",
+  "composition": "Notification bubble in foreground",
+  "look": "Mobile UI realistic",
+  "prompt": "Blurred background scene, realistic smartphone notification bubble in foreground, iOS or Android notification style, \"New Message\" or \"Calendar Reminder\" text, authentic mobile UI design, subtle drop shadow, clean interface, triggers immediate attention, photorealistic mobile notification aesthetic",
+  "caution": "Meta and Google refuse ads that pass for a notification or a system message. Use it as a drawn scene, never as a trick."
+ }
+]

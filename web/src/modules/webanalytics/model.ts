@@ -9,6 +9,7 @@ export type SiteSettings = {
   timezone: string;
   keepMonths: number;
   respectSignals: boolean;
+  adClicks: boolean;
   keepQuery: string[];
   goals: Goal[];
   funnels: Funnel[];
@@ -88,6 +89,7 @@ export const newSite: SiteSettings = {
   timezone: "UTC",
   keepMonths: 24,
   respectSignals: true,
+  adClicks: false,
   keepQuery: [],
   goals: [],
   funnels: [],
@@ -103,6 +105,7 @@ export const settingsOf = (s: Site): SiteSettings => ({
   timezone: s.timezone,
   keepMonths: s.keepMonths,
   respectSignals: s.respectSignals,
+  adClicks: s.adClicks,
   keepQuery: s.keepQuery,
   goals: s.goals,
   funnels: s.funnels,

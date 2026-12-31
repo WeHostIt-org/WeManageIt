@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -200,5 +201,66 @@ func TestGenerateImages(t *testing.T) {
 	// An address in the answer is never fetched.
 	if _, _, err := make("ai_openai_compatible", "links", ImageRequest{Prompt: "x"}); err == nil || !strings.Contains(err.Error(), "address instead") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+func TestGenerateSpeech(t *testing.T) {
+	kind := "audio/L16;rate=24000"
+	m := newMock(t, func(w http.ResponseWriter, body map[string]any) {
+		if body["contents"] != nil {
+			fmt.Fprint(w, `{"candidates":[{"content":{"parts":[{"inlineData":{"mimeType":"`+kind+`","data":"AAECAw=="}}]}}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":90}}`)
+			return
+		}
+		fmt.Fprint(w, "ID3sound")
+	})
+	speak := func(name, voice string) (Image, Usage, error) {
+		return GenerateSpeech(context.Background(), provider(t, name), m.srv.URL, "m", egress("X", "k"), SpeechRequest{Text: "Hello", Voice: voice, Style: "warm"})
+	}
+	x, usage, err := speak("ai_gemini", "Kore")
+	if err != nil || x.MIME != "audio/wav" || len(x.Data) != 48 || string(x.Data[:4]) != "RIFF" || usage.Output != 90 {
+		t.Fatalf("%v %v %v", x, usage, err)
+	}
+	b, _ := json.Marshal(m.bodies[0])
+	if !strings.Contains(string(b), `"voice":"Kore"`) || !strings.Contains(string(b), `"style":"warm"`) {
+		t.Fatalf("%s", b)
+	}
+	if x, _, err = speak("ai_openai_compatible", "a"); err != nil || x.MIME != "audio/mpeg" {
+		t.Fatalf("%v %v", x, err)
+	}
+	if kind = "text/plain"; true {
+		if _, _, err = speak("ai_gemini", "Kore"); err == nil {
+			t.Error("bytes that are no sound were taken")
+		}
+	}
+	for _, name := range []string{"ai_openai", "ai_anthropic"} {
+		if _, _, err = speak(name, "a"); err == nil {
+			t.Errorf("%s speaks", name)
+		}
+	}
+	if _, _, err = speak("ai_gemini", ""); err == nil {
+		t.Error("no voice")
+	}
+}
+
+func TestPicturesThatStartFromOthers(t *testing.T) {
+	const png = "iVBORw0KGgoAAAAN"
+	kinds := []string{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		kinds = append(kinds, r.URL.Path+" "+strings.Split(r.Header.Get("Content-Type"), ";")[0])
+		if strings.HasSuffix(r.URL.Path, "/images/edits") {
+			if err := r.ParseMultipartForm(1 << 20); err != nil || r.FormValue("prompt") != "on a table" || len(r.MultipartForm.File) != 1 {
+				t.Errorf("%v %+v", err, r.MultipartForm)
+			}
+		}
+		fmt.Fprint(w, `{"data":[{"b64_json":"`+png+`"}]}`)
+	}))
+	defer srv.Close()
+	req := ImageRequest{Prompt: "on a table", Pictures: []Image{{Data: []byte("a"), MIME: "image/png"}}}
+	got, _, err := GenerateImages(context.Background(), provider(t, "ai_openai"), srv.URL, "m", egress("X", "k"), req)
+	if err != nil || len(got) != 1 || len(kinds) != 1 || !strings.HasSuffix(kinds[0], "/images/edits multipart/form-data") {
+		t.Fatalf("%v %v %v", got, err, kinds)
+	}
+	if _, _, err = GenerateImages(context.Background(), provider(t, "ai_xai"), srv.URL, "m", egress("X", "k"), req); err == nil {
+		t.Error("xAI starts from pictures")
 	}
 }

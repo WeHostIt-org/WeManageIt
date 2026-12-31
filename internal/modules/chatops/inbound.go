@@ -2,7 +2,9 @@ package chatops
 
 import (
 	"context"
+	"crypto/hmac"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -233,6 +235,9 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		}
 		return
 	}
+	if e.Outdated {
+		m.renew(ctx, c)
+	}
 	cmd := parse(e)
 	s := &session{m: m, c: c, e: e}
 	var allowed bool
@@ -300,26 +305,39 @@ func (s *session) finish(ctx context.Context, cmd parsed, msg Message, err error
 	s.m.reply(ctx, s.c, s.e, msg)
 }
 
+// renew registers a connection's commands again, after a command came in the
+// form of an earlier version. The platform shows people the new ones within
+// a few minutes; until then the old form works.
+func (m *Module) renew(ctx context.Context, c Connection) {
+	if !m.allow(ctx, "renew:"+c.ID, 1) {
+		return
+	}
+	if _, err := providers[c.Provider].Register(ctx, m, c, m.base(ctx)+c.Endpoint); err != nil {
+		slog.WarnContext(ctx, "ChatOps: renewing the commands failed", "connection", c.ID, "provider", c.Provider, "error", err)
+	}
+}
+
 // doLink ties the chat account that sent a code to the person who made it.
 func (s *session) doLink(ctx context.Context, cmd parsed) {
 	m, c, e := s.m, s.c, s.e
-	refused := func(why string) {
+	refused := func(why, line string) {
 		m.recordUnlinked(ctx, c, e, "link", why)
-		m.reply(ctx, c, e, Message{Title: "Not Linked", Lines: []string{"The code is wrong or has expired. Make a new one in WeManageIt, under ChatOps."}})
+		m.reply(ctx, c, e, Message{Title: "Not Linked", Lines: []string{line}})
 	}
 	if !m.allow(ctx, "link:"+digest(c.ID, e.UserID), linkTriesMinute) {
-		refused("too many tries")
+		refused("too many tries", "Too many tries. Wait a minute, then send the code again.")
 		return
 	}
-	if len(cmd.args) != 1 {
-		refused("no code")
+	code := strings.Join(cmd.args, " ")
+	if len(tidyCode(code)) != codeLength {
+		refused("no whole code", "That is not a whole code. A code has four groups of four letters and digits. Copy it from WeManageIt, under ChatOps, and send link with the code.")
 		return
 	}
 	var user string
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		// The code is used up by the first account that sends it.
 		if err := tx.QueryRow(ctx, `DELETE FROM chatops_codes WHERE tenant_id=$1 AND connection_id::text=$2 AND digest=$3 AND expires_at>$4 RETURNING user_id::text`,
-			tenantOf(ctx), c.ID, codeDigest(c.ID, cmd.args[0]), m.now()).Scan(&user); err != nil {
+			tenantOf(ctx), c.ID, codeDigest(c.ID, code), m.now()).Scan(&user); err != nil {
 			return err
 		}
 		// Linking again starts afresh: what the old link was waiting to do
@@ -332,17 +350,44 @@ func (s *session) doLink(ctx context.Context, cmd parsed) {
 		return err
 	})
 	if err != nil {
-		refused("wrong or expired code")
+		if !errors.Is(err, pgx.ErrNoRows) {
+			slog.ErrorContext(ctx, "ChatOps: linking a chat account failed", "connection", c.ID, "error", err)
+			refused("internal error", "WeManageIt could not link the account. Try again shortly.")
+			return
+		}
+		if other := m.codeFor(ctx, code); other != "" {
+			refused("code for another connection", "This code is for the connection "+other+". Make one for "+c.Name+" in WeManageIt, under ChatOps.")
+			return
+		}
+		refused("wrong or expired code", "The code is wrong or has expired. Make a new one in WeManageIt, under ChatOps: only the newest one works, once, for 10 minutes.")
 		return
 	}
 	u, ok := m.ActiveUser(ctx, user)
 	if !ok {
 		_, _ = m.DB.Exec(ctx, `DELETE FROM chatops_links WHERE tenant_id=$1 AND connection_id::text=$2 AND chat_user=$3`, tenantOf(ctx), c.ID, e.UserID)
-		refused("the account is not active")
+		refused("the account is not active", "The WeManageIt account that made the code is not active.")
 		return
 	}
 	m.record(ctx, c, e, u, "link", "done", "")
 	m.reply(ctx, c, e, Message{Title: "Linked", Lines: []string{"This chat account now acts as " + u.Username + ", with that account's rights. Send help to see what you can do, or unlink to stop."}})
+}
+
+// codeFor names the tenant's connection a working code was made for, when it
+// was sent to another one; "" when there is none. Whoever holds the code was
+// shown that name with it.
+func (m *Module) codeFor(ctx context.Context, code string) string {
+	rows, err := m.DB.Query(ctx, `SELECT c.id::text,c.name,k.digest FROM chatops_codes k JOIN chatops_connections c ON c.id=k.connection_id AND c.tenant_id=k.tenant_id WHERE k.tenant_id=$1 AND k.expires_at>$2`, tenantOf(ctx), m.now())
+	if err != nil {
+		return ""
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, name, digest string
+		if rows.Scan(&id, &name, &digest) == nil && hmac.Equal([]byte(digest), []byte(codeDigest(id, code))) {
+			return name
+		}
+	}
+	return ""
 }
 
 func (s *session) whoami(ctx context.Context, linked, allowed bool) {

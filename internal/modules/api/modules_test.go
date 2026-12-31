@@ -39,6 +39,9 @@ func registeringPackages(t *testing.T) map[string]map[string]bool {
 			if !ok || len(call.Args) < 1 {
 				return true
 			}
+			for _, p := range shelved(call) {
+				out[p] = map[string]bool{pkg: true}
+			}
 			fn, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok || (fn.Sel.Name != "HandleFunc" && fn.Sel.Name != "Handle") {
 				return true
@@ -199,4 +202,20 @@ func TestEditionContracts(t *testing.T) {
 	if _, ok := SpecificationFor(status)["paths"].(schema)["/api/uptime/monitors"]; !ok {
 		t.Error("the status edition's contract lacks uptime monitors")
 	}
+}
+
+// shelved is what Advertising's shelf[T] registers under one path.
+func shelved(call *ast.CallExpr) []string {
+	x, ok := call.Fun.(*ast.IndexExpr)
+	if !ok || len(call.Args) < 3 {
+		return nil
+	}
+	name, ok := x.X.(*ast.Ident)
+	lit, ok2 := call.Args[2].(*ast.BasicLit)
+	if !ok || !ok2 || name.Name != "shelf" {
+		return nil
+	}
+	path, _ := strconv.Unquote(lit.Value)
+	path = "/api/advertising/" + path
+	return []string{"GET " + path, "POST " + path, "PUT " + path + "/{id}", "DELETE " + path + "/{id}"}
 }

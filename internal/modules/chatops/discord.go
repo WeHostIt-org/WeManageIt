@@ -55,14 +55,93 @@ var _ = provider(&Provider{
 		return m.call(ctx, c, "PATCH", m.address(c, discordAPI)+"/channels/"+url.PathEscape(channel)+"/messages/"+url.PathEscape(message), discordAuth(c), discordMessage(msg), nil)
 	},
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
-		cmd := []map[string]any{{"name": "wmi", "type": 1, "description": "Ask WeManageIt. Try: help",
-			"options": []map[string]any{{"name": "command", "type": 3, "required": true, "description": "help, status, alerts, oncall and more"}}}}
+		cmd := []map[string]any{{"name": "wmi", "type": 1, "description": "Ask WeManageIt", "options": discordCommands(&session{m: m, c: c})}}
 		if err := m.call(ctx, c, "PUT", m.address(c, discordAPI)+"/applications/"+c.Settings["applicationId"]+"/commands", discordAuth(c), cmd, nil); err != nil {
 			return "", err
 		}
 		return "The /wmi command is registered. Now set the application's Interactions Endpoint URL to " + endpoint + ".", nil
 	},
 })
+
+// discordInput is one input of a subcommand, in the order the command reads
+// them; the ones that may be left out come last.
+type discordInput struct {
+	name, help string
+	optional   bool
+	choices    []string
+}
+
+var discordInputs = map[string][]discordInput{
+	"link":    {{name: "code", help: "The code from Link Chat Account in WeManageIt"}},
+	"status":  {{name: "name", help: "A server or monitor; leave out for all", optional: true}},
+	"chart":   {{name: "server", help: "The server's name"}, {name: "metric", help: "What to show", choices: []string{"cpu", "memory", "disk", "load"}}, {name: "time", help: "How far back, such as 6h or 7d", optional: true}},
+	"ack":     {{name: "alert", help: "The alert's number"}},
+	"silence": {{name: "alert", help: "The alert's number"}, {name: "time", help: "For how long, such as 1h", optional: true}},
+	"resolve": {{name: "alert", help: "The alert's number"}},
+	"page":    {{name: "who", help: "An escalation policy or on-call schedule"}, {name: "message", help: "What is wrong"}},
+	"restart": {{name: "container", help: "The server and container, as server/container"}},
+	"run":     {{name: "name", help: "The Action or Procedure"}, {name: "values", help: "Its inputs, as name=value name=value", optional: true}},
+	"approve": {{name: "approval", help: "The approval's ID, from /wmi approvals"}},
+	"deny":    {{name: "approval", help: "The approval's ID, from /wmi approvals"}, {name: "reason", help: "Why", optional: true}},
+	"issue":   {{name: "project", help: "The project's key, such as OPS"}, {name: "summary", help: "What the issue is about"}},
+}
+
+// discordCommands are /wmi's subcommands: the ones the connection has, so
+// Discord lists each with its inputs.
+func discordCommands(s *session) []map[string]any {
+	out := []map[string]any{}
+	add := func(name, help string) {
+		inputs := []map[string]any{}
+		for _, x := range discordInputs[name] {
+			in := map[string]any{"name": x.name, "type": 3, "required": !x.optional, "description": x.help}
+			if x.choices != nil {
+				choices := []map[string]string{}
+				for _, c := range x.choices {
+					choices = append(choices, map[string]string{"name": c, "value": c})
+				}
+				in["choices"] = choices
+			}
+			inputs = append(inputs, in)
+		}
+		out = append(out, map[string]any{"name": name, "type": 1, "description": clip(help, 100), "options": inputs})
+	}
+	add("help", "The commands this channel allows")
+	for _, x := range specs {
+		if s.offered(x) {
+			add(x.name, x.help)
+		}
+	}
+	add("link", "Link this chat account to your WeManageIt account")
+	add("unlink", "Stop this chat account from acting as you")
+	add("whoami", "Who you act as, and this channel's ID")
+	return out
+}
+
+type discordOption struct {
+	Name    string          `json:"name"`
+	Type    int             `json:"type"`
+	Value   any             `json:"value"`
+	Options []discordOption `json:"options"`
+}
+
+// discordWords is a subcommand as the words of a typed command.
+func discordWords(o discordOption) []string {
+	words := []string{o.Name}
+	for _, x := range discordInputs[o.Name] {
+		for _, in := range o.Options {
+			v, ok := in.Value.(string)
+			if v = strings.TrimSpace(clip(v, 2000)); !ok || in.Name != x.name || v == "" {
+				continue
+			}
+			if o.Name == "run" && x.name == "values" {
+				words = append(words, split(v)...)
+				continue
+			}
+			words = append(words, v)
+		}
+	}
+	return words
+}
 
 func discordAuth(c Connection) map[string]string {
 	return map[string]string{"Authorization": "Bot " + c.secrets["botToken"]}
@@ -112,11 +191,8 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 			ID string `json:"id"`
 		} `json:"message"`
 		Data struct {
-			CustomID string `json:"custom_id"`
-			Options  []struct {
-				Name  string `json:"name"`
-				Value any    `json:"value"`
-			} `json:"options"`
+			CustomID string          `json:"custom_id"`
+			Options  []discordOption `json:"options"`
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &in); err != nil {
@@ -136,11 +212,14 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 	switch in.Type {
 	case 2:
 		for _, o := range in.Data.Options {
-			if s, ok := o.Value.(string); ok && o.Name == "command" {
-				e.Text = strings.TrimSpace(s)
+			if o.Type == 1 {
+				e.Words = discordWords(o)
+			} else if s, ok := o.Value.(string); ok && o.Name == "command" {
+				// How /wmi was registered up to 1.50.
+				e.Text, e.Outdated = strings.TrimSpace(s), true
 			}
 		}
-		if e.Text == "" {
+		if e.Text == "" && len(e.Words) == 0 {
 			e.Text = "help"
 		}
 	case 3:

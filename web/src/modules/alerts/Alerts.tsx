@@ -759,23 +759,21 @@ function AlerterEditor({
             />
           </Field>
           <Field label="Destination">
-            <div>
-              <KindSelect
-                kinds={selectable}
-                value={a.kind}
-                onChange={(kind) =>
-                  setA({
-                    ...a,
-                    kind,
-                    destination: {
-                      ...d,
-                      fields:
-                        kind === alerter.kind ? alerter.destination.fields : {},
-                    },
-                  })
-                }
-              />
-            </div>
+            <KindSelect
+              kinds={selectable}
+              value={a.kind}
+              onChange={(kind) =>
+                setA({
+                  ...a,
+                  kind,
+                  destination: {
+                    ...d,
+                    fields:
+                      kind === alerter.kind ? alerter.destination.fields : {},
+                  },
+                })
+              }
+            />
           </Field>
         </div>
         {registered && (

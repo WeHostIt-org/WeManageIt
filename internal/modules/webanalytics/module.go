@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS web_analytics_visits(id uuid PRIMARY KEY,site_id uuid
  started_at timestamptz NOT NULL,last_at timestamptz NOT NULL,views integer NOT NULL DEFAULT 0,events integer NOT NULL DEFAULT 0,entry text NOT NULL DEFAULT '',exit text NOT NULL DEFAULT '',
  referrer text NOT NULL DEFAULT '',source text NOT NULL DEFAULT '',medium text NOT NULL DEFAULT '',campaign text NOT NULL DEFAULT '',
  country text NOT NULL DEFAULT '',device text NOT NULL DEFAULT '',browser text NOT NULL DEFAULT '',os text NOT NULL DEFAULT '');
+ALTER TABLE web_analytics_visits ADD COLUMN IF NOT EXISTS click_kind text NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS click_id text NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS ad text NOT NULL DEFAULT '', ADD COLUMN IF NOT EXISTS clicked_at timestamptz;
 CREATE INDEX IF NOT EXISTS web_analytics_visits_started ON web_analytics_visits(site_id,started_at);
 CREATE INDEX IF NOT EXISTS web_analytics_visits_last ON web_analytics_visits(site_id,last_at);
 CREATE INDEX IF NOT EXISTS web_analytics_visits_visitor ON web_analytics_visits(site_id,visitor,last_at);
@@ -87,6 +88,9 @@ type Module struct {
 	ServerVisible func(r *http.Request, id string) bool
 	// Notify sends a site's report to the Alerters.
 	Notify func(ctx context.Context, key, title, message string) error
+	// AdGoal hears that a visit that began with an ad reached a goal, once
+	// for each goal of a visit, for sites that keep ad clicks.
+	AdGoal func(ctx context.Context, g AdGoal) error
 
 	// Limits are the platform's own (limits.go), and ImportLimit how many
 	// imported rows a tenant's plan allows; nil leaves it to Limits.

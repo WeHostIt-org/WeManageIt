@@ -32,6 +32,9 @@ Cloud Changes ([Cloud](CLOUD.md)), File Integrity Scans ([File Integrity](FILE-I
 [Assessments](ASSESSMENTS.md) have a kill switch as well. Kill All leaves them alone; the page shows them, stops them
 and turns them back on. The switches on those features' own pages are the same ones.
 
+**Advertising** is there too, as [Pause All Ads](ADVERTISING.md#limits-approvals-and-pause-all-ads), and Kill All leaves it alone: it pauses
+every running campaign at Meta, Google Ads and TikTok, and turning it back on starts none of them again.
+
 ## Say what happened
 
 The reason comes afterwards, on the page or in the log, where a stop shows **Reason Needed** until someone gives one.

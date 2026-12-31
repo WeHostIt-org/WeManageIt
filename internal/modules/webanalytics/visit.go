@@ -76,7 +76,16 @@ func scrubSegment(s string) string {
 type page struct {
 	host, path                        string
 	utmSource, utmMedium, utmCampaign string
+	// clickKind and clickID are what the ad's network put on the link, and
+	// ad is the ad's ID there.
+	clickKind, clickID, ad string
 }
+
+// clickKinds are the click IDs of Meta, Google and TikTok.
+var clickKinds = []string{"fbclid", "gclid", "gbraid", "wbraid", "ttclid"}
+
+var clickText = regexp.MustCompile(`^[A-Za-z0-9_.\-]{10,500}$`)
+var adText = regexp.MustCompile(`^[0-9]{5,30}$`)
 
 // parsePage reads a page's address: the path, without its fragment, and of
 // its query only the parameters the site allows. Campaign parameters are
@@ -110,6 +119,15 @@ func parsePage(raw string, keep []string) (page, bool) {
 	p.path = clip(p.path, 500)
 	tag := func(k string) string { return emailText.ReplaceAllString(clip(q.Get(k), 100), ":email") }
 	p.utmSource, p.utmMedium, p.utmCampaign = tag("utm_source"), tag("utm_medium"), tag("utm_campaign")
+	for _, k := range clickKinds {
+		if v := q.Get(k); clickText.MatchString(v) {
+			p.clickKind, p.clickID = k, v
+			break
+		}
+	}
+	if v := q.Get("ad_id"); adText.MatchString(v) {
+		p.ad = v
+	}
 	return p, true
 }
 

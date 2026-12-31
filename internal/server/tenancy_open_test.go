@@ -240,6 +240,34 @@ func TestTenancyOpenModules(t *testing.T) {
 	// Push devices belong to the tenant they were turned on in: one person
 	// has other devices in each, and nobody reaches another's.
 	cover("GET /api/me/push", "POST /api/me/push/devices", "PATCH /api/me/push/devices/{id}", "DELETE /api/me/push/devices/{id}", "POST /api/me/push/devices/{id}/test")
+
+	// The ads that ran for a tenant, and their pictures, are its own.
+	for _, x := range []struct {
+		tenant int64
+		name   string
+	}{{alpha.Tenant.ID, "Alpha Ads"}, {bravo.Tenant.ID, "Bravo Ads"}} {
+		if _, err := f.app.Audit.DB.Exec(tenant.AsPlatform(f.ctx), `WITH r AS (INSERT INTO advertising_client_reports(account_id,data,at,tenant_id) VALUES(gen_random_uuid(),jsonb_build_object('account',$2::text),now(),$1) RETURNING account_id)
+ INSERT INTO advertising_client_pictures(id,account_id,mime,data,tenant_id) SELECT gen_random_uuid(),account_id,'image/png','\x89504e47',$1 FROM r`, x.tenant, x.name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, x := range []struct {
+		who         *http.Client
+		own, theirs string
+		id, not     int64
+	}{{ann, "Alpha Ads", "Bravo Ads", alpha.Tenant.ID, bravo.Tenant.ID}, {ben, "Bravo Ads", "Alpha Ads", bravo.Tenant.ID, alpha.Tenant.ID}} {
+		if got := string(f.expect(x.who, "GET", "/api/advertising/client", nil, nil, 200, "")); !strings.Contains(got, x.own) || strings.Contains(got, x.theirs) {
+			t.Errorf("a tenant's ads: %s", got)
+		}
+		for id, status := range map[int64]int{x.id: 200, x.not: 404} {
+			var picture string
+			if err := f.app.Audit.DB.QueryRow(tenant.AsPlatform(f.ctx), `SELECT id::text FROM advertising_client_pictures WHERE tenant_id=$1`, id).Scan(&picture); err != nil {
+				t.Fatal(err)
+			}
+			f.expect(x.who, "GET", "/api/advertising/client/pictures/"+picture, nil, nil, status, "")
+		}
+	}
+	cover("GET /api/advertising/client", "GET /api/advertising/client/pictures/{id}")
 	// The administrator allows the test's private push service.
 	var paging map[string]any
 	f.decode(f.expect(f.admin, "GET", "/api/incidents/settings", nil, nil, 200, ""), &paging)

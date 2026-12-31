@@ -282,6 +282,29 @@ try {
   await page.goto(`${base}/#work-project/${key}/board?issue=${key}-1`);
   await expect(panel).toBeVisible();
 
+  // How far the child issues are stands clear of the button above it.
+  const parent = await request(`/work/issues/${key}-1`);
+  const childType = (await request(`/work/projects/${key}`)).issueTypes;
+  const kid = types.find((t) => t.level < 0) ?? childType?.[0];
+  await request("/work/issues", "POST", {
+    projectId: key,
+    typeId: kid.id,
+    summary: "Measure images",
+    parentId: parent.id,
+  });
+  await page.reload();
+  const done = panel.getByRole("progressbar", { name: "Child issues done" });
+  await expect(done).toBeVisible();
+  const above = await panel
+    .getByRole("button", { name: "Add Child Issue" })
+    .boundingBox();
+  const track = await done.boundingBox();
+  assert.ok(
+    track.y - (above.y + above.height) >= 10,
+    `the bar stands ${track.y - above.y - above.height}px under the button`,
+  );
+  if (shots) await page.screenshot({ path: path.join(shots, "children.png") });
+
   // Its own page is one link away.
   await panel.getByRole("link", { name: /own page/ }).click();
   await expect(

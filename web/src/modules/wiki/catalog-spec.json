@@ -962,12 +962,24 @@
     },
     {
       "title": "Advertising",
-      "description": "See what campaigns at Meta, Google Ads and TikTok spend and bring in.",
+      "description": "Make, publish and measure ads at Meta, Google Ads and TikTok.",
       "entries": [
         {
           "file": "ADVERTISING.md",
           "label": "Advertising",
-          "pages": ["Advertising overview", "Advertising connections"]
+          "pages": [
+            "Advertising overview",
+            "Advertising campaigns",
+            "Advertising create",
+            "Advertising library",
+            "Advertising research",
+            "Advertising brands",
+            "Advertising queue",
+            "Advertising reports",
+            "Advertising insights",
+            "Advertising rules",
+            "Advertising connections"
+          ]
         }
       ]
     },

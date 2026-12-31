@@ -75,7 +75,7 @@ export const areaLines: Record<WorkspaceArea, string> = {
   "Web views": "Other tools, embedded in one place",
   "File sharing": "Shared folders and transfer links",
   Work: "Projects, boards, sprints and requests",
-  Advertising: "Campaigns and spend at every ad network",
+  Advertising: "Ads, campaigns and spend at every network",
   Docs: "Your team's pages, runbooks and how-tos",
   "Artificial intelligence": "Assistants, providers and the AI policy",
   Integrations: "Plugins, add-ons and the Marketplace",

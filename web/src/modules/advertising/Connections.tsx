@@ -29,6 +29,7 @@ import {
   isSignInAddress,
   levels,
   networkNames,
+  pageHash,
   pickPerson,
   signInState,
   type Access,
@@ -43,6 +44,7 @@ import {
   type Overview,
   type Person,
 } from "./model";
+import { ClientOf, Results } from "./Results";
 import "./advertising.css";
 
 const maxAge = 30_000;
@@ -52,7 +54,8 @@ type Dialog =
   | { kind: "connect" }
   | { kind: "app"; app: NetworkApp }
   | { kind: "accounts"; id: string }
-  | { kind: "access"; account: Account };
+  | { kind: "access"; account: Account }
+  | { kind: "client"; account: Account };
 
 // leave sends the browser to a network's own sign-in.
 async function leave(network: NetworkId) {
@@ -105,7 +108,7 @@ export default function AdvertisingConnections() {
         helpDoc="advertising"
         eyebrow="ADVERTISING"
         title="Connections"
-        description="The ad accounts WeManageIt reads, and who may use each. It reads campaigns and spend, and changes nothing at a network."
+        description="Ad networks, who may use each account, and where results come from."
         action={
           o?.manage && (
             <button
@@ -133,6 +136,7 @@ export default function AdvertisingConnections() {
             ) : (
               <Accounts accounts={o.accounts} {...props} />
             )}
+            <Results />
             <WhoMay />
           </div>
         )}
@@ -154,6 +158,9 @@ export default function AdvertisingConnections() {
       )}
       {dialog?.kind === "access" && (
         <WhoUses account={dialog.account} onClose={close} />
+      )}
+      {dialog?.kind === "client" && (
+        <ClientOf account={dialog.account} onClose={close} />
       )}
     </>
   );
@@ -264,6 +271,7 @@ function Accounts({
                         ? grantsText(a.grants)
                         : "You, as " +
                           levels.find((l) => l.id === a.level)?.name}
+                      {a.client && <small>Client: {a.client}</small>}
                     </td>
                     <td>
                       {a.level === "admin" && (
@@ -289,6 +297,29 @@ function Accounts({
                                   `Reading ${a.name} now.`,
                                 ),
                             },
+                            {
+                              label: "Read All Again",
+                              disabled: !!c && c.state !== "connected",
+                              reason: "Sign in to the network first",
+                              onSelect: () =>
+                                run(
+                                  () =>
+                                    api(
+                                      `/advertising/accounts/${a.id}/sync?full=1`,
+                                      "POST",
+                                    ),
+                                  `Reading all of ${a.name} again. This takes a while.`,
+                                ),
+                            },
+                            ...(connections
+                              ? [
+                                  {
+                                    label: "Show to a Client",
+                                    onSelect: () =>
+                                      open({ kind: "client", account: a }),
+                                  },
+                                ]
+                              : []),
                           ]}
                         />
                       )}
@@ -459,9 +490,9 @@ function WhoMay() {
       </TableWrap>
       <div className="ad-more">
         <p className="muted small">
-          Each level includes the ones above it. Making ads, budgets and
-          publishing are not here yet, so for now creators, buyers and
-          publishers see what viewers see.
+          Each level includes the ones above it. Spending limits and approvals
+          apply to everyone, under{" "}
+          <a href={pageHash("rules")}>Rules and Budgets</a>.
         </p>
       </div>
     </Panel>

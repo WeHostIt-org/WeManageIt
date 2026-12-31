@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -34,7 +35,20 @@ type HelperCall struct {
 	// private network) so it can leave out what only local models may see.
 	Prompt    func(local bool) string
 	MaxTokens int
+	// Files are pictures (or, with a provider that reads them, short
+	// videos) the answer is about; they are sent as they are.
+	Files []HelperFile
 }
+
+// HelperFile is a picture or video a helper looks at.
+type HelperFile struct {
+	MIME string
+	Data []byte
+}
+
+// helperFileTokens is what a picture counts for before the call; the
+// provider's own count is what is recorded.
+const helperFileTokens = 1600
 
 // HelperResult is a helper's answer.
 type HelperResult struct {
@@ -215,10 +229,17 @@ func (m *Module) Help(ctx context.Context, c HelperCall) (HelperResult, error) {
 	}
 	defer release()
 	msgs := []llm.Message{llm.Text("user", text)}
-	est := estimateTokens(msgs, nil) + int64(maxTokens)
+	for _, f := range c.Files {
+		if !strings.HasPrefix(f.MIME, "image/") && prov.API != "gemini" {
+			return HelperResult{}, refuse("no provider", "%s reads pictures, not videos; choose Gemini for videos", prov.Title)
+		}
+		msgs[0].Content = append(msgs[0].Content, llm.Part{Type: llm.PartImage, MediaType: f.MIME, Data: base64.StdEncoding.EncodeToString(f.Data)})
+	}
+	input := estimateTokens(msgs, nil) + helperFileTokens*int64(len(c.Files))
+	est := input + int64(maxTokens)
 	var estMicros int64
 	if priced {
-		estMicros = price.Cost(llm.Usage{Input: estimateTokens(msgs, nil), Output: int64(maxTokens)})
+		estMicros = price.Cost(llm.Usage{Input: input, Output: int64(maxTokens)})
 	}
 	releaseShared, err := m.chargeShared(ctx, c.User.ID, priced, est, estMicros)
 	if err != nil {

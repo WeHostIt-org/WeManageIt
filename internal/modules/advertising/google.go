@@ -22,7 +22,7 @@ type google struct {
 func (n *google) signInURL(a app, redirect, state, challenge string) string {
 	// Google sends a refresh token only when it asks for consent again.
 	return n.at.signIn + "?" + url.Values{"client_id": {a.id}, "redirect_uri": {redirect}, "state": {state}, "response_type": {"code"},
-		"scope": {"openid email https://www.googleapis.com/auth/adwords"}, "access_type": {"offline"}, "prompt": {"consent"},
+		"scope": {"openid email https://www.googleapis.com/auth/adwords https://www.googleapis.com/auth/datamanager"}, "access_type": {"offline"}, "prompt": {"consent"},
 		"code_challenge": {challenge}, "code_challenge_method": {"S256"}}.Encode()
 }
 
@@ -152,7 +152,15 @@ func (n *google) refused(status int, raw []byte, secrets ...string) error {
 	return e
 }
 
+type googleText struct {
+	Text string `json:"text"`
+}
+
 type googleRow struct {
+	Conversion struct {
+		ID   text   `json:"id"`
+		Name string `json:"name"`
+	} `json:"conversionAction"`
 	Customer struct {
 		ID       text   `json:"id"`
 		Name     string `json:"descriptiveName"`
@@ -176,10 +184,41 @@ type googleRow struct {
 		Channel string `json:"advertisingChannelType"`
 	} `json:"campaign"`
 	Budget struct {
-		Amount text   `json:"amountMicros"`
-		Total  text   `json:"totalAmountMicros"`
-		Period string `json:"period"`
+		Amount   text   `json:"amountMicros"`
+		Total    text   `json:"totalAmountMicros"`
+		Period   string `json:"period"`
+		Shared   bool   `json:"explicitlyShared"`
+		Resource string `json:"resourceName"`
 	} `json:"campaignBudget"`
+	Group struct {
+		ID       text   `json:"id"`
+		Name     string `json:"name"`
+		Status   string `json:"status"`
+		Type     string `json:"type"`
+		Resource string `json:"resourceName"`
+	} `json:"adGroup"`
+	Ad struct {
+		Status   string `json:"status"`
+		Resource string `json:"resourceName"`
+		Policy   struct {
+			Approval string `json:"approvalStatus"`
+			Review   string `json:"reviewStatus"`
+		} `json:"policySummary"`
+		Ad struct {
+			ID     text     `json:"id"`
+			Name   string   `json:"name"`
+			Type   string   `json:"type"`
+			URLs   []string `json:"finalUrls"`
+			Search struct {
+				Headlines    []googleText `json:"headlines"`
+				Descriptions []googleText `json:"descriptions"`
+			} `json:"responsiveSearchAd"`
+		} `json:"ad"`
+	} `json:"adGroupAd"`
+	Language struct {
+		ID   text   `json:"id"`
+		Name string `json:"name"`
+	} `json:"languageConstant"`
 	Segments struct {
 		Date string `json:"date"`
 	} `json:"segments"`
@@ -188,6 +227,7 @@ type googleRow struct {
 		Impressions text `json:"impressions"`
 		Clicks      text `json:"clicks"`
 		Conversions text `json:"conversions"`
+		Value       text `json:"conversionsValue"`
 	} `json:"metrics"`
 }
 
