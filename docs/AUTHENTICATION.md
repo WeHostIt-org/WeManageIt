@@ -338,7 +338,7 @@ Setting the new password signs out **every session** of the account and cancels 
 
 ## API keys
 
-Programs that act for many people, such as a chat bot, connect with one click as [connected apps](CONNECTED-APPS.md) instead of with keys.
+Programs that act for many people, such as a chat bot, connect with one click as [connected apps](CONNECTED-APPS.md) instead of with keys. A connected app can also [sign people in to another program](CONNECTED-APPS.md#sign-people-in-to-another-app) with their account here.
 
 Automation that should not belong to a person uses a [service account](PERMISSIONS.md#service-accounts), its keys with rotation, or a [trusted token issuer](PERMISSIONS.md#trusted-token-issuers) such as GitHub Actions and GitLab CI.
 

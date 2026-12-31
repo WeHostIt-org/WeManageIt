@@ -243,6 +243,63 @@ try {
     .getByRole("button", { name: "Delete App" })
     .click();
   await expect(page.getByText("No apps are registered.")).toBeVisible();
+  // An app that only signs people in: asked once, then straight through.
+  await call("PUT", "/api/authentication/settings", {
+    ...(await call("GET", "/api/authentication/settings")),
+    // An address of numbers cannot be the public one.
+    publicURL: base.replace("127.0.0.1", "localhost"),
+  });
+  await page.getByRole("button", { name: "New Connected App" }).click();
+  await form
+    .getByLabel(/^What it is for/)
+    .selectOption("Sign people in to the app");
+  await form.getByLabel(fieldLabel("Name")).fill("Streams");
+  await form.getByLabel(/^Return address/).fill(back);
+  await form.getByLabel("Names of their groups").uncheck();
+  await shoot(page, "register-sign-in");
+  await form.getByRole("button", { name: "Register App" }).click();
+  const streams = await saved.getByLabel("App ID").inputValue();
+  const issuer = await saved.getByLabel(/^Issuer/).inputValue();
+  const streamsSecret = await saved.getByLabel("App secret").inputValue();
+  await saved.getByRole("button", { name: "I Saved the Secret" }).click();
+  await expect(page.getByRole("row", { name: /Streams/ })).toContainText(
+    "Signs people in",
+  );
+  const found = await call(
+    "GET",
+    new URL(issuer).pathname + "/.well-known/openid-configuration",
+  );
+  assert.equal(found.issuer, issuer);
+  const tokenAddress = base + new URL(found.token_endpoint).pathname;
+  const signIn = () =>
+    ask({ client_id: streams, scope: "openid profile", nonce: "n-1" });
+  await page.goto(signIn());
+  await expect(
+    page.getByRole("heading", { name: "Sign In to Streams?" }),
+  ).toBeVisible();
+  await expect(page.getByText("Your email address")).toBeVisible();
+  await expect(page.getByText("The names of your groups")).toHaveCount(0);
+  await shoot(page, "approve-sign-in");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.waitForURL(/callback\?/);
+  await page.goto(signIn());
+  await page.waitForURL(/callback\?/);
+  const signedIn = await page.request.post(tokenAddress, {
+    form: {
+      grant_type: "authorization_code",
+      code: new URL(page.url()).searchParams.get("code"),
+      redirect_uri: back,
+      code_verifier: verifier,
+      client_id: streams,
+      client_secret: streamsSecret,
+    },
+  });
+  const claims = JSON.parse(
+    Buffer.from((await signedIn.json()).id_token.split(".")[1], "base64url"),
+  );
+  assert.equal(claims.preferred_username, "apps-admin");
+  assert.equal(claims.nonce, "n-1");
+  assert.equal("groups" in claims, false);
   assert.deepEqual(errors, []);
   console.log("Connected apps browser test passed");
 } catch (e) {

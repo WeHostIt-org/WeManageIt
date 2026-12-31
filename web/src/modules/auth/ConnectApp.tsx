@@ -12,6 +12,7 @@ import {
   rememberAppRequest,
   requestFrom,
   scopeWords,
+  signInWords,
   type AppReview,
 } from "./appRequest";
 
@@ -22,7 +23,11 @@ export default function ConnectApp() {
   const request = requestFrom(location.search);
   useEffect(() => {
     api<AppReview>("/me/connected-apps/review", "POST", request)
-      .then(setReview)
+      .then((r) => {
+        // Allowed before: go on without asking again.
+        if (r.known) return answer(true);
+        setReview(r);
+      })
       .catch((e) => {
         if ((e as { status?: number }).status === 401) setSignIn(true);
         else setError(message(e));
@@ -55,6 +60,46 @@ export default function ConnectApp() {
         </section>
       ) : !review ? (
         !error && <LoadingPlaceholder label="Loading…" />
+      ) : review.signIn ? (
+        <section className="panel">
+          <h1>Sign In to {review.name}?</h1>
+          {review.description && <p>{review.description}</p>}
+          <p>
+            You are signed in as <strong>{review.username}</strong>.{" "}
+            {review.name} will be told:
+          </p>
+          <ul>
+            {review.scopes.map(
+              (s) => signInWords[s] && <li key={s}>{signInWords[s]}</li>,
+            )}
+          </ul>
+          <p>
+            It can&apos;t see or do anything else here. Your browser goes back
+            to <strong>{review.returnTo}</strong>. Only go on if you started
+            from there.
+          </p>
+          <p className="muted">
+            You are asked once. Disconnect it any time under Sign-In and
+            Security in your settings.
+          </p>
+          <div className="form-actions">
+            <Button
+              type="button"
+              busyLabel="Canceling…"
+              onClick={() => answer(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              className="primary"
+              busyLabel="Signing in…"
+              onClick={() => answer(true)}
+            >
+              Sign In
+            </Button>
+          </div>
+        </section>
       ) : (
         <section className="panel">
           <h1>Allow {review.name} to Act as You?</h1>

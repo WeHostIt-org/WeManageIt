@@ -28243,6 +28243,9 @@
                 "type": "null"
               }
             ]
+          },
+          "signIn": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -57189,6 +57192,9 @@
           "secretChangedAt": {
             "format": "date-time",
             "type": "string"
+          },
+          "signIn": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -57220,6 +57226,9 @@
                 "type": "null"
               }
             ]
+          },
+          "signIn": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -57248,6 +57257,9 @@
             "type": "string"
           },
           "codeChallengeMethod": {
+            "type": "string"
+          },
+          "nonce": {
             "type": "string"
           },
           "redirectUri": {
@@ -57282,6 +57294,9 @@
           "idleDays": {
             "type": "integer"
           },
+          "known": {
+            "type": "boolean"
+          },
           "name": {
             "type": "string"
           },
@@ -57301,6 +57316,9 @@
               }
             ]
           },
+          "signIn": {
+            "type": "boolean"
+          },
           "username": {
             "type": "string"
           }
@@ -57314,6 +57332,9 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "issuer": {
             "type": "string"
           },
           "secret": {
@@ -512111,7 +512132,7 @@
         "x-access": "session-admin"
       },
       "post": {
-        "description": "Recent sign-in required. redirectUri is one exact https address (http only for localhost) without a query or fragment; scopes are 1–50 exact group:verb scopes, without wildcards or explicit-only scopes. The secret is shown once.",
+        "description": "Recent sign-in required. redirectUri is one exact https address (http only for localhost) without a query or fragment; scopes are 1–50 exact group:verb scopes, without wildcards or explicit-only scopes. The secret is shown once. With signIn the app only signs people in, as a client of OpenID Connect with the issuer \u003cpublic address\u003e/oauth/apps; scopes are then openid and profile, which are always added, and email and groups.",
         "operationId": "post_api_iam_connected_apps",
         "parameters": [
           {
@@ -512388,7 +512409,7 @@
         "x-access": "session-admin"
       },
       "put": {
-        "description": "Recent sign-in required. Removing a scope takes it from every login at once; adding one reaches a person only when they connect again. Turning the app off stops its logins until it is turned on again.",
+        "description": "Recent sign-in required. Removing a scope takes it from every login at once; adding one reaches a person only when they connect again. Turning the app off stops its logins until it is turned on again. signIn cannot be changed.",
         "operationId": "put_api_iam_connected_apps_id_",
         "parameters": [
           {
@@ -549442,7 +549463,7 @@
     },
     "/api/me/connected-apps/approve": {
       "post": {
-        "description": "From a browser session with a recent sign-in. Returns where to send the browser, with a code that works once within two minutes. The login acts with the viewer role within the approved scopes. A person keeps at most 20 logins with one app; the oldest ends first.",
+        "description": "From a browser session with a recent sign-in. Returns where to send the browser, with a code that works once within two minutes. The login acts with the viewer role within the approved scopes. A person keeps at most 20 logins with one app; the oldest ends first. For an app registered with signIn any browser session will do, and the code gives an OpenID Connect ID token instead of access.",
         "operationId": "post_api_me_connected_apps_approve",
         "parameters": [
           {
@@ -549722,7 +549743,7 @@
     },
     "/api/me/connected-apps/review": {
       "post": {
-        "description": "What the approval page (/oauth/apps/authorize) shows. Checks the request the app sent: a registered, enabled app, its exact return address, response type code, an S256 code challenge, a state of 1–500 characters and scopes the app is registered for (none asks for all of them).",
+        "description": "What the approval page (/oauth/apps/authorize) shows. Checks the request the app sent: a registered, enabled app, its exact return address, response type code, an S256 code challenge, a state of 1–500 characters and scopes the app is registered for (none asks for all of them). An app registered with signIn has to ask for the scope openid, and is told what the administrator chose; known is true when the person allowed that before.",
         "operationId": "post_api_me_connected_apps_review",
         "parameters": [
           {

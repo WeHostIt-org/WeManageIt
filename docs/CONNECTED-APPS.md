@@ -2,6 +2,8 @@
 
 A connected app is an outside program that people let act as them in WeManageIt with one click, such as a chat bot that creates and updates tasks in [Work](WORK.md). An administrator registers the app once. After that, each person approves it for themselves in the browser. Nobody copies a key, and the app never sees a password.
 
+A connected app can also only [sign people in](#sign-people-in-to-another-app) to a program of its own, with their WeManageIt account.
+
 Use a connected app when a program acts for many people. For your own scripts, use an [API key](AUTHENTICATION.md#api-keys). For automation that belongs to nobody, use a [service account](PERMISSIONS.md#service-accounts). AI clients connect through [MCP](MCP.md), which has its own approvals.
 
 ## Register an app
@@ -10,6 +12,7 @@ Administrators register apps on **Security & Access → Identity & Access → Co
 
 | Field | What it is |
 | --- | --- |
+| **What it is for** | **Act as people in WeManageIt**, or [**Sign people in to the app**](#sign-people-in-to-another-app). It cannot be changed later. |
 | **Name** and **Description** | What people see when the app asks to connect. |
 | **Return address** | The one address the browser goes back to after the answer. It must be `https` (or `http` on `localhost`, for development) without a query or fragment, and the app must send exactly the same one. |
 | **Access** | The most the app may ask for, as [scopes](#what-an-app-may-do) such as `work:read` and `work:write`. |
@@ -52,6 +55,31 @@ An app also cannot make anything that would go on working after it is disconnect
 If the [factor policy](AUTHENTICATION.md#factor-policy-and-step-up) requires a second factor of viewers, the person must have used one when they approved the app. Connections made before such a policy stop working until the person connects again.
 
 Connected apps act on the platform only. They are not available inside [tenants](TENANTS.md).
+
+## Sign people in to another app
+
+WeManageIt can be the sign-in of your other apps: anything that takes **OpenID Connect**, such as WeStreamIt, Grafana or a wiki. People use the account, the second factor and the sign-in policy they have here.
+
+1. Set WeManageIt's public address under **Settings**, **Authentication**. It is a name, not an IP address. Apps know WeManageIt by it, so changing it later breaks their sign-in until they get the new one.
+2. Register the app with **What it is for** set to **Sign people in to the app**. The return address is the one the app shows as its redirect or callback address.
+3. Choose what it is told besides the name and username: the **Email address** and the **Names of their groups**.
+4. Enter the **Issuer** (`https://wemanageit.example.org/oauth/apps`), the App ID and the App secret in the app.
+
+A person is asked once for each app, and goes straight through after that. Disconnecting it under **Connected Apps** in their settings asks again. It does not sign them out of the app: that is up to the app.
+
+**Who gets in.** Every active person of the platform can sign in. Which of them may do something is up to the app, for example by their groups. Guests, Share Users, service accounts and people inside tenants cannot sign in to apps. An app that takes groups should give nothing to people who have none.
+
+**What the app never gets.** It has no access to the API, whatever it asks for. What it is told is what you chose, also when the app asks for less or more.
+
+| Claim | What it is |
+| --- | --- |
+| `sub` | The account's ID. It stays the same when someone is renamed: apps should know people by it. |
+| `name`, `preferred_username` | The name to show, and the username |
+| `email`, `email_verified` | The address. `email_verified` is `false` when only the person themselves entered it. **An app must not match accounts by such an address.** |
+| `groups` | The names of the groups they are in, without Everyone. Renaming a group changes what apps see. |
+| `auth_time` | When they signed in to WeManageIt |
+
+For developers: the configuration is at `<issuer>/.well-known/openid-configuration`. It is the authorization code flow, always with PKCE (`S256`) and a `state`. ID tokens are signed with RS256 and are valid for five minutes, like the access token, which only opens `userinfo`. There are no refresh tokens, and `prompt` and `max_age` are not supported. The sign-ins are in the [audit trail](AUDIT.md) as `auth.connected-app.sign-in`.
 
 ## For app developers
 
