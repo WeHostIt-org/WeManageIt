@@ -30,6 +30,7 @@ export const tenantGroups: TenantGroup[] = [
     ["metrics", "Metrics"],
     ["logs", "Logs"],
     ["web-analytics", "Web Analytics"],
+    ["advertising", "Advertising"],
     ["errors", "Errors"],
     ["oncall", "On-Call"],
     ["status-page", "Status Page"],

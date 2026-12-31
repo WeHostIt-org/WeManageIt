@@ -42,6 +42,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/cipipelines"
 	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
@@ -2719,7 +2720,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	componentModule.API = chatModule.API
 	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
-	wireChatOps(db, chatModule, alertModule, incidentModule, has)
+	wireChatOps(db, chatModule, alertModule, incidentModule, runbookModule, has)
 	chatModule.Register(route("chatops", private))
 	chatModule.RegisterPublic(route("chatops", public))
 	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
@@ -4155,6 +4156,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryMetrics.Register(route("deliverymetrics", private))
 	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
 	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
+	// CI Pipelines: the pipelines of the connected Git accounts' projects
+	// (docs/CI-PIPELINES.md).
+	ciPipelines, err := cipipelines.New(migrationCtx, db, gitModule)
+	if err != nil {
+		return nil, err
+	}
+	ciPipelines.HasRight = a.HasRight
+	ciPipelines.Register(route("cipipelines", private))
 	// Web Analytics: visits of websites, without cookies or identities
 	// (docs/WEB-ANALYTICS.md).
 	webAnalytics, err := webanalytics.New(migrationCtx, db, vault)
@@ -4180,7 +4189,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	webAnalytics.Register(route("webanalytics", private))
 	webAnalytics.RegisterPublic(route("webanalytics", public))
 	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
-	// Advertising: ad accounts at Meta, Google and TikTok, read only
+	// Advertising: ad accounts at Meta, Google and TikTok
 	// (docs/ADVERTISING.md).
 	advertisingModule, err := advertising.New(migrationCtx, db, vault)
 	if err != nil {
@@ -4188,6 +4197,25 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	advertisingModule.HoldsRight, advertisingModule.UserHoldsRight, advertisingModule.ActiveUser = a.HoldsRight, a.UserHoldsRight, a.ActiveUser
 	advertisingModule.PublicURL = actionModule.PublicURL
+	advertisingModule.Approve, advertisingModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(advertising.ApprovalKind, approvals.Kind{Permit: advertisingModule.PermitApproval, Resolved: advertisingModule.ApprovalResolved, Hidden: advertisingModule.HideApproval})
+	advertisingModule.Notify, advertisingModule.Clients, advertisingModule.ClientOf = alertModule.Notify, adClients(db), adClient(db)
+	if has("ai") {
+		advertisingModule.AI = aiModule
+	}
+	if has("uptime") {
+		advertisingModule.Monitor = monitorOf(db)
+	}
+	if has("webanalytics") && has("advertising") {
+		advertisingModule.SiteGoals = adSites(webAnalytics)
+		webAnalytics.AdGoal = func(ctx context.Context, g webanalytics.AdGoal) error {
+			return advertisingModule.GoalReached(ctx, g.Site, g.Visit, g.Goal, g.ClickKind, g.ClickID, g.Ad, g.ClickedAt, g.At)
+		}
+	}
+	if has("advertising") {
+		killModule.Switches = append(killModule.Switches, adSwitch(advertisingModule))
+		advertisingModule.SwitchRecorded = adSwitchRecorded(killModule)
+	}
 	advertisingModule.Register(route("advertising", private))
 	advertisingModule.RegisterPublic(route("advertising", public))
 	lead("advertising", func(ctx context.Context) error { advertisingModule.Start(ctx); return nil })

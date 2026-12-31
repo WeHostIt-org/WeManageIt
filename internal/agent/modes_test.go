@@ -230,13 +230,21 @@ func TestAsyncAgentSlowPoll(t *testing.T) {
 		t.Fatalf("waiting for the agent: %v", err)
 	}
 	defer e.Close()
+	// Asleep again by now, as on a busy machine, it is answered from the
+	// snapshot; asking again wakes it.
 	before := len(engine.Seen())
-	if _, err = e.Call(jobCtx, "GET", "/containers/json?all=true", nil); err != nil {
-		t.Fatalf("live list: %v", err)
-	}
-	if len(engine.Seen()) == before {
-		t.Fatal("the list did not reach the engine")
-	}
+	eventually(t, "the list to reach the engine", func() bool {
+		if _, err = e.Call(jobCtx, "GET", "/containers/json?all=true", nil); err != nil {
+			t.Fatalf("live list: %v", err)
+		}
+		// The agent's own reads for a check-in name no API version.
+		for _, seen := range engine.Seen()[before:] {
+			if strings.Contains(seen, "/v1.") {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // pollWatch sits between the agent and Core. With hold set it holds the

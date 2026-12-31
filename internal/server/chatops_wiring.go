@@ -2,19 +2,77 @@ package server
 
 import (
 	"context"
+	"strings"
+	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/incidents"
+	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/platform/tenant"
 )
 
 // wireChatOps connects chat platforms (docs/CHATOPS.md) to the incidents
 // that alerts belong to, and to the Channels that post alerts.
-func wireChatOps(db *pgxpool.Pool, m *chatops.Module, alertModule *alerts.Module, incidentModule *incidents.Module, has func(string) bool) {
+func wireChatOps(db *pgxpool.Pool, m *chatops.Module, alertModule *alerts.Module, incidentModule *incidents.Module, runbookModule *runbooks.Module, has func(string) bool) {
 	alertModule.ChatPost = m.PostAlert
+	// A command of the control panel may be for one group's members only.
+	m.InGroup = func(ctx context.Context, user, group string) bool {
+		var in bool
+		_ = db.QueryRow(tenant.AsPlatform(ctx), `SELECT EXISTS(SELECT 1 FROM iam_groups g WHERE g.id::text=$2 AND (g.everyone OR EXISTS(SELECT 1 FROM iam_group_members x WHERE x.group_id=g.id AND x.user_id::text=$1)))`, user, group).Scan(&in)
+		return in
+	}
+	// How an execution ended is told to whoever started it from chat, who
+	// was given its ID then; its output is not.
+	m.RunStates = func(ctx context.Context, ids []string) (map[string]chatops.RunState, error) {
+		rows, err := db.Query(tenant.AsPlatform(ctx), `SELECT id::text,state,label,COALESCE(extract(epoch FROM finished_at-started_at),0)::float8 FROM jobs WHERE id::text=ANY($1)`, ids)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		out := map[string]chatops.RunState{}
+		for rows.Next() {
+			var id string
+			var x chatops.RunState
+			var seconds float64
+			if err := rows.Scan(&id, &x.State, &x.Label, &seconds); err != nil {
+				return nil, err
+			}
+			x.Took = time.Duration(seconds * float64(time.Second))
+			out[id] = x
+		}
+		return out, rows.Err()
+	}
+	// The charts of alerts come from Monitoring's own samples, which are
+	// there without Observe.
+	m.Usage = func(ctx context.Context, server, metric string, back time.Duration) ([]float64, error) {
+		column := map[string]string{"cpu": "cpu", "memory": "memory_used::float8*100/NULLIF(memory_total,0)", "disk": "disk_used::float8*100/NULLIF(disk_total,0)"}[metric]
+		if column == "" {
+			return nil, nil
+		}
+		rows, err := db.Query(tenant.AsPlatform(ctx), `SELECT avg(`+column+`)::float8 v FROM host_metrics WHERE environment_id::text=$1 AND at>=now()-make_interval(secs=>$2) GROUP BY date_bin(make_interval(secs=>$3),at,TIMESTAMPTZ '2000-01-01') HAVING avg(`+column+`) IS NOT NULL ORDER BY min(at)`,
+			server, back.Seconds(), max(back.Seconds()/180, 60))
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, pgx.RowTo[float64])
+	}
+	if runbookModule != nil && has("runbooks") {
+		m.RunbookFor = func(ctx context.Context, a alerts.Alert) string {
+			about := runbooks.IncidentRef{AlertTypes: []string{a.Type}}
+			if a.EnvironmentID != "" {
+				about.EnvironmentIDs = []string{a.EnvironmentID}
+			}
+			if a.ResourceKind == "stack" && a.ResourceID != "" {
+				about.Resources = [][2]string{{"stack", a.ResourceID}}
+			}
+			_, hash := runbookModule.IncidentLink(tenant.With(tenant.AsPlatform(ctx), tenant.Platform), about)
+			return strings.TrimPrefix(hash, "#runbook/")
+		}
+	}
 	if !has("incidents") {
 		return
 	}

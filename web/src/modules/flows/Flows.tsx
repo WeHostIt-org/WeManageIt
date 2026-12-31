@@ -16,6 +16,7 @@ import {
   Download,
   FlaskConical,
   Layers,
+  MessageSquarePlus,
   Play,
   Plus,
   Save,
@@ -35,6 +36,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { InTenant } from "../../lib/in-tenant";
+import { makeHash } from "../chatops/panel";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
 import type { RuntimeOption } from "../actions/RuntimeFields";
@@ -986,6 +988,14 @@ export default function Flows({
           },
         });
     }
+    if (editing.id && !inTenant)
+      add({
+        id: "chat-command",
+        label: "Make a Chat Command",
+        keywords: "chatops discord slack telegram bot",
+        icon: <MessageSquarePlus size={15} />,
+        run: () => (location.hash = makeHash("flow", editing.id!)),
+      });
     if (editing.id)
       add({
         id: "export",
@@ -2543,6 +2553,16 @@ export default function Flows({
                     </button>
                   ))}
                 </>
+              )}
+              {editing.id && !inTenant && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    (location.hash = makeHash("flow", editing.id!))
+                  }
+                >
+                  <MessageSquarePlus size={16} /> Make a Chat Command
+                </button>
               )}
               {canWrite && (
                 <>

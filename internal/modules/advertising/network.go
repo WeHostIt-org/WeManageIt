@@ -31,13 +31,14 @@ const (
 // colours.
 var networkOrder = []string{Meta, Google, TikTok}
 
-type endpoints struct{ signIn, token, api, revoke string }
+// results takes what came of Google's ads; the others take it at api.
+type endpoints struct{ signIn, token, api, revoke, results string }
 
 var defaultEndpoints = map[string]endpoints{
 	Meta: {signIn: "https://www.facebook.com/v26.0/dialog/oauth", token: "https://graph.facebook.com/v26.0/oauth/access_token",
 		api: "https://graph.facebook.com/v26.0"},
 	Google: {signIn: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token",
-		api: "https://googleads.googleapis.com/v26", revoke: "https://oauth2.googleapis.com/revoke"},
+		api: "https://googleads.googleapis.com/v26", revoke: "https://oauth2.googleapis.com/revoke", results: "https://datamanager.googleapis.com/v1/events:ingest"},
 	TikTok: {signIn: "https://business-api.tiktok.com/portal/auth", token: "https://business-api.tiktok.com/open_api/v1.3/oauth2/access_token/",
 		api: "https://business-api.tiktok.com/open_api/v1.3"},
 }
@@ -67,6 +68,13 @@ type foundCampaign struct {
 	budget                                               *int64
 }
 
+// grade is how a network ranks an ad, and how often each person saw it in
+// the last 7 days.
+type grade struct {
+	quality, engagement, conversion string
+	frequency                       *float64
+}
+
 // foundDay is what a campaign cost and did on one day of its account.
 type foundDay struct {
 	campaign, name, day        string
@@ -74,7 +82,7 @@ type foundDay struct {
 	results                    float64
 }
 
-// network is one ad network's API, read only.
+// network is one ad network's API.
 type network interface {
 	// signInURL is where a person allows the app to read their accounts.
 	signInURL(a app, redirect, state, challenge string) string
@@ -87,6 +95,28 @@ type network interface {
 	accounts(ctx context.Context, a app, t token) ([]foundAccount, error)
 	campaigns(ctx context.Context, a app, t token, x foundAccount) ([]foundCampaign, error)
 	days(ctx context.Context, a app, t token, x foundAccount, since, until time.Time) ([]foundDay, error)
+	// ads are an account's ad sets and ads, adDays what each ad did, and
+	// rankings how the network grades them.
+	ads(ctx context.Context, s session, x foundAccount) ([]foundSet, []foundAd, error)
+	adDays(ctx context.Context, s session, x foundAccount, since, until time.Time) ([]foundAdDay, error)
+	rankings(ctx context.Context, s session, x foundAccount) (map[string]grade, error)
+	// choices are what a campaign is made from: pages, pixels, audiences,
+	// places.
+	choices(ctx context.Context, s session, x foundAccount, kind, q, page string) ([]Choice, error)
+	// ready adds what the network itself would refuse, and steps are what
+	// publishing takes, in order. take does one of them, and look finds
+	// what it may have made when the network did not answer.
+	ready(p *Preflight, a Account, d *Draft, assets map[string]Asset)
+	steps(d *Draft, ads []PlannedAd) []Step
+	take(ctx context.Context, w *work) (string, error)
+	look(ctx context.Context, w *work) ([]Found, error)
+	// current is something as the network has it now; turn starts or pauses
+	// it, and setBudget changes the budget it has.
+	current(ctx context.Context, s session, x foundAccount, level, id string) (live, error)
+	turn(ctx context.Context, s session, x foundAccount, level, id string, on bool) error
+	setBudget(ctx context.Context, s session, x foundAccount, level, id string, amount int64) error
+	// report sends a result of your own back, for the ad that led to it.
+	report(ctx context.Context, s session, x foundAccount, t Target, r Result) error
 	// revoke takes the app's access away at the network.
 	revoke(ctx context.Context, a app, t token, p person) error
 }
@@ -154,9 +184,14 @@ var guardedClient = &http.Client{
 func (c *caller) send(req *http.Request, label string, secrets ...string) (int, http.Header, []byte, error) {
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", "WeManageIt")
+	if err := c.allow(req.Context(), label, isWrite(req)); err != nil {
+		return 0, nil, nil, err
+	}
 	client := c.m.Client
 	if client == nil {
-		client = guardedClient
+		if client = guardedClient; req.ContentLength > 1<<20 {
+			client = bigClient
+		}
 	}
 	res, err := client.Do(req)
 	if err != nil {
@@ -168,6 +203,7 @@ func (c *caller) send(req *http.Request, label string, secrets ...string) (int, 
 		return 0, nil, nil, fmt.Errorf("could not reach %s: %s", networkLabels[label], scrub(err.Error(), secrets...))
 	}
 	defer res.Body.Close()
+	c.noted(req.Context(), label, res.StatusCode, res.Header)
 	raw, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
 	if err != nil {
 		return res.StatusCode, res.Header, nil, fmt.Errorf("%s stopped answering", networkLabels[label])

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
@@ -30,6 +31,10 @@ type request struct {
 	// Procedure it starts: both are checked again when it is confirmed.
 	Command  string `json:"command"`
 	Runnable string `json:"runnable,omitempty"`
+	// Own is the ID of the administrators' command it came from, and Book
+	// the Runbook an alert's button starts.
+	Own  string `json:"own,omitempty"`
+	Book string `json:"book,omitempty"`
 
 	Method string         `json:"method"`
 	Path   string         `json:"path"`
@@ -48,6 +53,10 @@ func (s *session) wait(ctx context.Context, command, summary, confirmIn string, 
 	m := s.m
 	r.Command = command
 	if s.c.appOnly() {
+		// Nothing there proves who a second person is.
+		if confirmIn == "second" {
+			return Message{}, refuse(403, "This needs a second person, which "+providers[s.c.Provider].Label+" cannot prove. Use the app.")
+		}
 		confirmIn = "app"
 	}
 	plain, err := json.Marshal(r)
@@ -74,8 +83,20 @@ func (s *session) wait(ctx context.Context, command, summary, confirmIn string, 
 		msg.Buttons = []Button{cancel}
 		return msg, nil
 	}
-	msg.Lines = append(msg.Lines, "Confirm within 10 minutes.")
 	msg.Buttons = []Button{{Label: "Confirm", Value: "yes:" + id, Command: "confirm " + id[:8], Danger: true}, cancel}
+	if confirmIn == "second" {
+		// The channel is asked, because the person who asked may not answer.
+		msg.Lines = append(msg.Lines, "Asked by "+s.u.Username+". Another person has to confirm it within 10 minutes.")
+		msg = s.cfg.dress("confirm", msg, s.words(msg, command))
+		if _, err := m.post(ctx, s.c, s.e.ChannelID, "", msg); err != nil {
+			slog.WarnContext(ctx, "ChatOps: a second person could not be asked", "connection", s.c.ID, "error", err)
+			m.failed(ctx, id, s.u.ID)
+			return Message{}, refuse(502, "The channel could not be asked for a second person. The bot may not post here.")
+		}
+		s.public = false
+		return Message{Title: waitingTitle, Lines: []string{summary + ".", "Another person in this channel has to confirm it within 10 minutes."}, Buttons: []Button{cancel}}, nil
+	}
+	msg.Lines = append(msg.Lines, "Confirm within 10 minutes.")
 	return msg, nil
 }
 
@@ -135,28 +156,46 @@ func (s *session) recheck(ctx context.Context, r request) error {
 	if !ok {
 		return refuse(403, "Your account may not act")
 	}
+	if s.cfg, err = s.m.config(ctx); err != nil {
+		return err
+	}
 	s.c, s.u = c, u
 	var listed bool
 	if s.ch, listed = c.channel(s.e.ChannelID); !listed {
 		return refuse(403, "The channel is no longer on the connection's list.")
 	}
-	return s.may(r.Command, r.Runnable)
+	return s.may(ctx, r)
 }
 
-// may says whether the channel allows a command now, and with runnable that
-// Action or Procedure.
-func (s *session) may(command, runnable string) error {
-	x, ok := specOf(command)
+// may says whether the channel and the command's rules allow a request now,
+// and with a runnable that Action or Procedure.
+func (s *session) may(ctx context.Context, r request) error {
+	rule, _, name, known := s.ruleOf(r)
+	switch {
+	case r.Own != "" && !known:
+		return refuse(409, "The command changed while it waited. Send it again.")
+	case r.Own != "":
+		return s.narrowed(ctx, name, rule, true)
+	case r.Book != "":
+		if !slices.Contains(s.ch.Commands, "alert-actions") || !s.offersRunbook(ctx, r.Book, r.Alert) {
+			return refuse(403, "This channel does not allow that Runbook.")
+		}
+		return nil
+	}
+	x, ok := specOf(r.Command)
 	if !ok || !s.offered(x) {
 		return refuse(404, "That command is not available here.")
 	}
 	if !slices.Contains(s.ch.Commands, x.group) {
 		return refuse(403, "This channel does not allow "+x.name+".")
 	}
-	if x.name == "run" && !slices.Contains(s.ch.Runnable, runnable) {
+	if x.name == "run" && !slices.Contains(s.ch.Runnable, r.Runnable) {
 		return refuse(403, "This channel does not allow that Action or Procedure.")
 	}
-	return nil
+	if x.name == "incident" && !slices.Contains(s.ch.Commands, "incidents") {
+		return refuse(403, "This channel does not allow changing incidents.")
+	}
+	return s.narrowed(ctx, x.name, rule, false)
 }
 
 // do makes a confirmed call as the person, as they are now.
@@ -164,6 +203,11 @@ func (s *session) do(ctx context.Context, r request) (Message, error) {
 	if err := s.recheck(ctx, r); err != nil {
 		return Message{}, err
 	}
+	rule, key, name, _ := s.ruleOf(r)
+	if err := s.m.claim(ctx, key, name, rule.Wait); err != nil {
+		return Message{}, err
+	}
+	s.public = s.cfg.visible(rule)
 	if r.Path == "" {
 		if err := s.acknowledges(); err != nil {
 			return Message{}, err
@@ -192,6 +236,10 @@ func (s *session) do(ctx context.Context, r request) (Message, error) {
 		page := r.Page
 		if out.ID != "" {
 			page += "?run=" + out.ID
+			if r.Page == "Executions" && s.m.RunStates != nil {
+				msg.follow = &followed{Run: out.ID, Page: r.Page, Command: name}
+				msg.Lines = append(msg.Lines, "You are told here when it ends.")
+			}
 		}
 		msg.Links = s.appLink(ctx, "Open "+r.Page, page)
 	}
@@ -202,6 +250,9 @@ func (s *session) do(ctx context.Context, r request) (Message, error) {
 func (s *session) answerRequest(ctx context.Context, cmd parsed) (Message, error) {
 	if len(cmd.args) != 1 {
 		return Message{}, refuse(400, "Give the ID, such as "+cmd.name+" 1a2b3c4d.")
+	}
+	if msg, ok, err := s.second(ctx, cmd.args[0], cmd.name == "confirm"); ok {
+		return msg, err
 	}
 	if cmd.name == "cancel" {
 		_, summary, err := s.m.take(ctx, cmd.args[0], s.u.ID, s.link, "", "cancelled")
@@ -274,10 +325,14 @@ func (m *Module) answerInApp(w http.ResponseWriter, r *http.Request, confirm boo
 		platform.Error(w, 404, "Nothing is waiting under that ID")
 		return
 	}
-	var connection, channel, chatUser, command string
-	if err := m.DB.QueryRow(ctx, `SELECT q.connection_id::text,q.channel,l.chat_user,q.command FROM chatops_requests q JOIN chatops_links l ON l.id=q.link_id
- WHERE q.tenant_id=$1 AND q.id::text=$2 AND q.user_id::text=$3 AND q.state='waiting' AND q.expires_at>$4`, tenantOf(ctx), id, user.ID, m.now()).Scan(&connection, &channel, &chatUser, &command); err != nil {
+	var connection, channel, chatUser, command, where string
+	if err := m.DB.QueryRow(ctx, `SELECT q.connection_id::text,q.channel,l.chat_user,q.command,q.confirm_in FROM chatops_requests q JOIN chatops_links l ON l.id=q.link_id
+ WHERE q.tenant_id=$1 AND q.id::text=$2 AND q.user_id::text=$3 AND q.state='waiting' AND q.expires_at>$4`, tenantOf(ctx), id, user.ID, m.now()).Scan(&connection, &channel, &chatUser, &command, &where); err != nil {
 		platform.Error(w, 404, "Nothing is waiting under that ID. It may have expired or been answered.")
+		return
+	}
+	if confirm && where == "second" {
+		platform.Error(w, 403, "Another person has to confirm this, in the channel it was asked in")
 		return
 	}
 	c, err := m.connection(ctx, connection)
@@ -325,8 +380,8 @@ func (m *Module) answerInApp(w http.ResponseWriter, r *http.Request, confirm boo
 	m.record(after, c, e, u, command+map[bool]string{true: " confirmed in the app", false: " cancelled in the app"}[confirm], "done", summary)
 	if confirm {
 		m.begin(func(ctx context.Context) {
-			if _, err := m.post(ctx, c, channel, "", Message{Title: "Done", Lines: append(msg.Lines, "Confirmed by "+u.Username+".")}); err != nil {
-				return
+			if id, err := m.post(ctx, c, channel, "", Message{Title: "Done", Lines: append(slices.Clone(msg.Lines), "Confirmed by "+u.Username+"."), Links: msg.Links}); err == nil && id != "" {
+				m.follow(ctx, c, e, u, id, msg.follow)
 			}
 		}, after)
 	}

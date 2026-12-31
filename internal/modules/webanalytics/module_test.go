@@ -742,3 +742,29 @@ func TestSecretParameters(t *testing.T) {
 		t.Fatal(js)
 	}
 }
+
+func TestAdGoals(t *testing.T) {
+	b := newBench(t)
+	got := []AdGoal{}
+	b.m.AdGoal = func(_ context.Context, g AdGoal) error { got = append(got, g); return nil }
+	link := "https://www.example.com/?gclid=Cj0KCQabcdefgh&ad_id=9000001"
+	for i, keep := range []bool{false, true} {
+		s := b.site(tenant.Platform, func(in *SiteInput) {
+			in.Domains, in.AdClicks = []string{"example.com"}, keep
+			in.Goals = []Goal{{"Signed up", "event", "signup"}}
+		})
+		if s.AdClicks != keep {
+			t.Fatal("not kept")
+		}
+		address := []string{"203.0.113.7", "203.0.113.8"}[i]
+		const agent = "Mozilla/5.0 (X11; Linux x86_64) Chrome/140.0"
+		b.hit(Hit{Site: s.Key, Kind: KindView, URL: link}, address, agent)
+		b.hit(Hit{Site: s.Key, Kind: KindEvent, URL: "https://www.example.com/join", Name: "signup"}, address, agent)
+		if n := b.count(`SELECT count(*) FROM web_analytics_visits WHERE site_id=$1 AND click_id<>''`, s.ID); n != i {
+			t.Fatalf("%d visits keep a click", n)
+		}
+	}
+	if len(got) != 1 || got[0].ClickID != "Cj0KCQabcdefgh" || got[0].Ad != "9000001" || got[0].Goal != "Signed up" {
+		t.Fatalf("%+v", got)
+	}
+}

@@ -54,6 +54,7 @@ require (
 	github.com/zclconf/go-cty v1.13.0
 	go.mongodb.org/mongo-driver/v2 v2.9.2
 	golang.org/x/crypto v0.60.0
+	golang.org/x/image v0.48.0
 	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.37.0
 	golang.org/x/sys v0.50.0

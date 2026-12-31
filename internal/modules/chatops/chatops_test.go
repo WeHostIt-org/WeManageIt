@@ -34,18 +34,28 @@ type chat struct {
 type sent struct {
 	method, path, auth string
 	body               map[string]any
+	list               []any
+	kind               string
+	raw                []byte
 }
 
 func (c *chat) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
-	x := sent{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
-	_ = json.Unmarshal(b, &x.body)
+	x := sent{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization"), kind: r.Header.Get("Content-Type"), raw: b}
+	if json.Unmarshal(b, &x.body) != nil {
+		_ = json.Unmarshal(b, &x.list)
+	}
 	c.mu.Lock()
 	c.sent = append(c.sent, x)
 	n := len(c.sent)
 	c.mu.Unlock()
 	id := strconv.Itoa(1000 + n)
-	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n}})
+	base := ""
+	if c.srv != nil {
+		base = c.srv.URL
+	}
+	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n},
+		"upload_url": base + "/upload", "file_id": "F0CHART", "file_infos": []map[string]string{{"id": "mmfile"}}, "content_uri": "mxc://example.com/chart"})
 }
 
 func (c *chat) take() []sent {
@@ -313,6 +323,15 @@ func (r *rig) request(c Connection, x message) *http.Request {
 	case "discord":
 		in := map[string]any{"id": x.id, "application_id": "123456789012", "type": 2, "token": "interaction-token", "channel_id": x.channel, "member": map[string]any{"user": map[string]any{"id": x.user, "username": "Ann Example"}},
 			"data": map[string]any{"name": "wmi", "options": []map[string]any{{"name": "command", "value": x.text}}}}
+		if raw, ok := strings.CutPrefix(x.text, "\x00/"); ok {
+			name, rest, _ := strings.Cut(raw, " ")
+			options := []map[string]any{}
+			for _, w := range split(rest) {
+				k, v, _ := strings.Cut(w, "=")
+				options = append(options, map[string]any{"name": k, "type": 3, "value": v})
+			}
+			in["data"] = map[string]any{"name": name, "options": options}
+		}
 		if x.value != "" {
 			in["type"], in["data"], in["message"] = 3, map[string]any{"custom_id": x.value}, map[string]any{"id": "55"}
 		}
@@ -323,6 +342,11 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		return q
 	case "slack":
 		f := url.Values{"team_id": {"T0EXAMPLE"}, "user_id": {x.user}, "user_name": {"ann"}, "channel_id": {x.channel}, "text": {x.text}, "trigger_id": {x.id}}
+		if raw, ok := strings.CutPrefix(x.text, "\x00"); ok {
+			name, rest, _ := strings.Cut(raw, " ")
+			f.Set("command", name)
+			f.Set("text", rest)
+		}
 		if x.value != "" {
 			f = url.Values{"payload": {string(js(map[string]any{"type": "block_actions", "team": map[string]string{"id": "T0EXAMPLE"}, "user": map[string]string{"id": x.user}, "channel": map[string]string{"id": x.channel}, "trigger_id": x.id, "actions": []map[string]string{{"value": x.value}}}))}}
 		}
@@ -337,6 +361,10 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		user, _ := strconv.ParseInt(x.user, 10, 64)
 		room, _ := strconv.ParseInt(x.channel, 10, 64)
 		msg := map[string]any{"message_id": 9, "date": x.at.Unix(), "from": map[string]any{"id": user, "username": "ann"}, "chat": map[string]any{"id": room}, "text": "/wmi@examplebot " + x.text}
+		// A text that starts with a zero byte is sent as it is.
+		if raw, ok := strings.CutPrefix(x.text, "\x00"); ok {
+			msg["text"] = raw
+		}
 		in := map[string]any{"update_id": id, "message": msg}
 		if x.value != "" {
 			in = map[string]any{"update_id": id, "callback_query": map[string]any{"id": "cb", "from": msg["from"], "data": x.value, "message": msg}}
@@ -614,7 +642,119 @@ func TestLinking(t *testing.T) {
 		r.say(c, "link AAAA-AAAA-AAAA-AAAB")
 	}
 	_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
-	has(t, r.say(c, "link "+code.Code), "Not Linked")
+	has(t, r.say(c, "link "+code.Code), "Too many tries")
+	r.now = r.now.Add(time.Minute)
+	has(t, r.say(c, "link "+code.Code), "now acts as ann")
+
+	// What people and chat apps do to a code does not matter, and a refusal
+	// says what is wrong.
+	fresh := func() string {
+		r.now = r.now.Add(time.Minute)
+		_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
+		return code.Code
+	}
+	for _, typed := range []string{"/wmi link %s", "link <%s>", "link `%s`", "link code:%s", "link code: %s"} {
+		has(t, r.say(c, fmt.Sprintf(typed, fresh())), "now acts as ann")
+	}
+	has(t, r.say(c, "link "+strings.ToLower(strings.ReplaceAll(fresh(), "-", " "))), "now acts as ann")
+	has(t, r.say(c, "link "+strings.ReplaceAll(fresh(), "-", "\u2011")), "now acts as ann")
+	has(t, r.say(c, "link"), "not a whole code")
+	has(t, r.say(c, "link "+fresh()[:14]), "not a whole code")
+	other := r.connect(admin, r.input("telegram"))
+	r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: other.ID}, 201)
+	_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: other.ID}, 201), &code)
+	has(t, r.say(c, "link "+code.Code), "for the connection telegram", "Make one for slack")
+}
+
+// TestDiscordSubcommands: Discord lists each command with its inputs, reads
+// them in any order, and is told of them when it still has the old form.
+func TestDiscordSubcommands(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("discord"))
+	registered := func() []any {
+		t.Helper()
+		for _, x := range r.chat.take() {
+			if x.method == "PUT" && strings.HasSuffix(x.path, "/commands") {
+				return x.list[0].(map[string]any)["options"].([]any)
+			}
+		}
+		return nil
+	}
+	r.web(admin, "", "POST", "/api/chatops/connections/"+c.ID+"/register", nil, 200)
+	subs := registered()
+	top := len(subs)
+	if top > 25 {
+		t.Fatalf("%d subcommands", top)
+	}
+	var all []any
+	for _, x := range subs {
+		if sub := x.(map[string]any); sub["type"] == 2.0 {
+			all = append(all, sub["options"].([]any)...)
+			continue
+		}
+		all = append(all, x)
+	}
+	if len(all) != len(specs)+4 {
+		t.Fatalf("%d commands", len(all))
+	}
+	for _, x := range all {
+		sub := x.(map[string]any)
+		if sub["type"] != 1.0 || sub["description"] == "" {
+			t.Fatalf("not a subcommand: %v", sub)
+		}
+		optional := false
+		for _, o := range sub["options"].([]any) {
+			required := o.(map[string]any)["required"].(bool)
+			if required && optional {
+				t.Fatalf("Discord wants required inputs first: %v", sub)
+			}
+			optional = !required
+		}
+	}
+	send := func(name string, in ...string) string {
+		t.Helper()
+		options := []map[string]any{}
+		for i := 0; i < len(in); i += 2 {
+			options = append(options, map[string]any{"name": in[i], "type": 3, "value": in[i+1]})
+		}
+		r.seq++
+		body, _ := json.Marshal(map[string]any{"id": strconv.Itoa(800000 + r.seq), "application_id": "123456789012", "type": 2, "token": "interaction-token", "channel_id": room,
+			"member": map[string]any{"user": map[string]any{"id": "U0ANN", "username": "ann"}}, "data": map[string]any{"name": "wmi", "options": []map[string]any{{"name": name, "type": 1, "options": options}}}})
+		ts := strconv.FormatInt(r.now.Unix(), 10)
+		q := httptest.NewRequest("POST", "/hooks/chatops/"+c.ID, bytes.NewReader(body))
+		q.Header.Set("X-Signature-Timestamp", ts)
+		q.Header.Set("X-Signature-Ed25519", hex.EncodeToString(ed25519.Sign(r.key, append([]byte(ts), body...))))
+		r.chat.take()
+		r.deliver(q, 200)
+		return r.heard()
+	}
+	var code Code
+	_ = json.Unmarshal(r.web(admin, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
+	if code.Command != "/wmi link code:"+code.Code {
+		t.Fatal("the command to paste:", code.Command)
+	}
+	has(t, send("link", "code", code.Code), "now acts as root")
+	has(t, send("help"), "WeManageIt Commands")
+	r.core.reply["GET /api/environments"] = []map[string]any{{"id": platform.ID(), "name": "web 1"}}
+	has(t, send("status"), "Servers: 1")
+	has(t, send("status", "name", "web 1"), "web 1")
+	r.core.reply["GET /api/work/projects"] = []map[string]any{{"id": platform.ID(), "key": "OPS", "name": "Operations"}}
+	// The inputs' order is the command's, not the request's.
+	has(t, send("chart", "metric", "nonsense", "server", "web 1"), "Use chart")
+	if p := parse(Event{Words: discordWords(discordOption{Name: "run", Options: []discordOption{{Name: "values", Value: `a=1 b="two words"`}, {Name: "name", Value: "Nightly Job"}}})}); len(p.args) != 1 || p.args[0] != "Nightly Job" || p.values["b"] != "two words" {
+		t.Fatalf("%+v", p)
+	}
+	// The old form still works, and has the new one registered.
+	r.chat.take()
+	r.deliver(r.request(c, message{text: "whoami"}), 200)
+	if subs := registered(); len(subs) != top {
+		t.Fatalf("an old command registered %d subcommands", len(subs))
+	}
+	r.deliver(r.request(c, message{text: "whoami"}), 200)
+	if registered() != nil {
+		t.Fatal("registered twice in a minute")
+	}
 }
 
 func TestChannelsAndLimits(t *testing.T) {
@@ -968,7 +1108,7 @@ func TestCommands(t *testing.T) {
 	r.core.reply["GET /api/escalation-policies"] = []map[string]any{{"id": policy, "name": "Shop"}}
 	r.core.reply["GET /api/oncall/schedules"] = []map[string]any{{"id": platform.ID(), "name": "Shop"}, {"id": schedule, "name": "Night Shift"}}
 	r.core.reply["POST /api/oncall/page"] = map[string]any{"incident": map[string]any{"id": platform.ID(), "number": 7}}
-	has(t, r.say(c, "page Shop"), "Use page")
+	has(t, r.say(c, "page Shop"), `"callback_id":"wmi:page"`)
 	has(t, r.say(c, "page nobody The shop is down"), "No escalation policy or schedule")
 	has(t, r.say(c, "page shop The shop is down"), "Page Shop: The shop is down", "Confirm in WeManageIt")
 	if len(r.core.made("POST /api/oncall/page")) != 0 {
@@ -1024,7 +1164,7 @@ func TestText(t *testing.T) {
 			t.Errorf("%q stays live: %q", bad, s)
 		}
 	}
-	s := slackMessage(Message{Title: "<!here>", Lines: []string{"<!channel> <https://example.com|x>"}})
+	s := slackMessage(Message{Title: "<!here>", Lines: []string{"<!channel> <https://example.com|x>"}}, nil)
 	if b := fmt.Sprint(s); strings.Contains(b, "<!") || strings.Contains(b, "<http") || s["parse"] != "none" {
 		t.Fatal(b)
 	}

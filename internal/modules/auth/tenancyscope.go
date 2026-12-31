@@ -55,11 +55,13 @@ var rightScopes = map[string]Scope{
 	"observability.write":    TenantSafe,
 	"netmesh.manage":         PlatformOnly, // probes between the platform's servers
 	"deliverymetrics.manage": PlatformOnly, // measures the platform's stacks and incidents
+	"cipipelines.read":       PlatformOnly, // the platform's Git accounts
+	"cipipelines.manage":     PlatformOnly, // the platform's Git accounts
 	"errors.read":            TenantSafe,   // the tenant's own projects
 	"errors.manage":          TenantSafe,   // the tenant's own projects, without the platform's Alerters
 	"webanalytics.read":      TenantSafe,   // the tenant's own sites
 	"webanalytics.manage":    TenantSafe,   // the tenant's own sites, without the platform's access logs and Alerters
-	"advertising.read":       PlatformOnly, // closed inside tenants until each brings its own ad network apps
+	"advertising.read":       PlatformOnly, // the platform's own ad accounts; a tenant's members read their client page through their role
 	"advertising.manage":     PlatformOnly,
 	"slo.read":               PlatformOnly, // SLOs measure the platform's telemetry, monitors, Flows and backups
 	"slo.manage":             PlatformOnly,

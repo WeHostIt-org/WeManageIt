@@ -15,15 +15,10 @@ import (
 )
 
 const (
-	// every is how often an account is read.
-	every = time.Hour
 	// firstDays is how far back the first reading goes, and the reading
 	// once a day after it: networks count a result on the day of its
 	// click, so past days still change.
 	firstDays = 90
-	fullDays  = 30
-	// recentDays is what the readings between them cover.
-	recentDays = 3
 	// windowDays is the most days asked for at once: TikTok allows no more
 	// by day, and Meta refuses reports that are too large.
 	windowDays = 30
@@ -59,7 +54,13 @@ func (m *Module) step(ctx context.Context) error {
 		}()
 	}
 	wg.Wait()
-	_, errs[len(networkOrder)] = m.DB.Exec(ctx, `DELETE FROM advertising_days WHERE day<$1::date`, m.now().AddDate(0, 0, -keepDays).Format(time.DateOnly))
+	old := day(m.now().AddDate(0, 0, -keepDays))
+	for _, q := range []string{`DELETE FROM advertising_days WHERE day<$1::date`, `DELETE FROM advertising_ad_days WHERE day<$1::date`, `DELETE FROM advertising_marks WHERE at<$1::date`, `DELETE FROM advertising_use WHERE day<$1::date`, `DELETE FROM advertising_results WHERE at<$1::date`} {
+		if _, err := m.DB.Exec(ctx, q, old); err != nil {
+			errs[len(networkOrder)] = err
+		}
+	}
+	errs = append(errs, m.watch(ctx))
 	return errors.Join(errs...)
 }
 
@@ -135,6 +136,10 @@ func (m *Module) read(ctx context.Context, d due) error {
 	if err != nil {
 		return err
 	}
+	cfg, err := m.settings(ctx)
+	if err != nil {
+		return err
+	}
 	now := m.now()
 	loc, err := time.LoadLocation(d.found.zone)
 	if err != nil {
@@ -143,12 +148,12 @@ func (m *Module) read(ctx context.Context, d due) error {
 	// Days are the account's own.
 	y, mo, day := now.In(loc).Date()
 	until := time.Date(y, mo, day, 0, 0, 0, 0, time.UTC)
-	back, full := recentDays, false
+	back, full := cfg.Import.Days, false
 	switch {
 	case d.fullAt == nil:
 		back, full = firstDays, true
 	case now.Sub(*d.fullAt) >= 24*time.Hour:
-		back, full = fullDays, true
+		back, full = cfg.Import.FullDays, true
 	}
 	since := until.AddDate(0, 0, 1-back)
 	days := []foundDay{}
@@ -163,14 +168,18 @@ func (m *Module) read(ctx context.Context, d due) error {
 		}
 		days = append(days, part...)
 	}
-	return m.keepReading(ctx, d, campaigns, days, since, until, now, full)
+	// The ads come first: only a whole reading moves the account's clock.
+	if err = m.readAds(ctx, s, d, since, until, now); err != nil {
+		return err
+	}
+	return m.keepReading(ctx, d, campaigns, days, since, until, now, full, time.Duration(cfg.Import.Minutes)*time.Minute)
 }
 
 type dayKey struct{ campaign, day string }
 
 // keepReading replaces what is known of the days that were read, all of it
 // or none.
-func (m *Module) keepReading(ctx context.Context, d due, campaigns []foundCampaign, days []foundDay, since, until, now time.Time, full bool) error {
+func (m *Module) keepReading(ctx context.Context, d due, campaigns []foundCampaign, days []foundDay, since, until, now time.Time, full bool, every time.Duration) error {
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		return err
@@ -231,13 +240,18 @@ func (m *Module) keepReading(ctx context.Context, d due, campaigns []foundCampai
 
 // syncAccount asks for an account to be read now.
 func (m *Module) syncAccount(w http.ResponseWriter, r *http.Request) {
-	id, ok := m.atLeast(w, r, "viewer")
+	// full reads its whole history again, as on the first day.
+	level, full := "viewer", r.URL.Query().Get("full") == "1"
+	if full {
+		level = "admin"
+	}
+	id, ok := m.atLeast(w, r, level)
 	if !ok {
 		return
 	}
 	now := m.now()
-	tag, err := m.DB.Exec(r.Context(), `UPDATE advertising_accounts a SET next_at=$2 FROM advertising_connections c WHERE a.id=$1 AND c.id=a.connection_id AND a.used
- AND c.state='connected' AND (a.tried_at IS NULL OR a.tried_at<$3)`, id, now, now.Add(-again))
+	tag, err := m.DB.Exec(r.Context(), `UPDATE advertising_accounts a SET next_at=$2,full_at=CASE WHEN $4 THEN NULL ELSE a.full_at END FROM advertising_connections c WHERE a.id=$1 AND c.id=a.connection_id AND a.used
+ AND c.state='connected' AND (a.tried_at IS NULL OR a.tried_at<$3)`, id, now, now.Add(-again), full)
 	if err != nil {
 		platform.Error(w, 500, "Could not ask for the account to be read")
 		return
@@ -246,7 +260,7 @@ func (m *Module) syncAccount(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "This account was read less than a minute ago, is not used, or needs someone to sign in again")
 		return
 	}
-	m.audited(r, "advertising.account.sync", id, nil, nil)
+	m.audited(r, "advertising.account.sync", id, nil, map[string]any{"full": full})
 	m.hurry()
 	platform.JSON(w, 202, map[string]bool{"ok": true})
 }

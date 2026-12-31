@@ -324,6 +324,18 @@ var opened = []Opened{
 		},
 	},
 	{
+		// Advertising: the accounts the platform shows the tenant, as
+		// copies of what ran and what it cost, written for it by the
+		// platform. Everything else about ads stays closed
+		// (docs/ADVERTISING.md).
+		Key: "advertising", Section: "tenant/advertising", Confined: true,
+		Tables: []string{"advertising_client_reports", "advertising_client_pictures"},
+		Routes: []Route{
+			{"GET /api/advertising/client", "viewer"},
+			{"GET /api/advertising/client/pictures/{id}", "viewer"},
+		},
+	},
+	{
 		// Errors: the tenant's own projects. What applications send arrives
 		// outside the tenant, by the project's key, and is written as the
 		// project's tenant (docs/ERROR-TRACKING.md).
@@ -359,7 +371,7 @@ var opened = []Opened{
 		// handlers check); commands from chat call the tenant's own routes
 		// as the person who sent them.
 		Key: "chatops", Section: "tenant/chatops", Confined: true,
-		Tables: []string{"chatops_activity", "chatops_channels", "chatops_codes", "chatops_connections", "chatops_links", "chatops_posts", "chatops_rate", "chatops_requests", "chatops_seen"},
+		Tables: []string{"chatops_activity", "chatops_channels", "chatops_codes", "chatops_config", "chatops_config_versions", "chatops_connections", "chatops_links", "chatops_posts", "chatops_rate", "chatops_requests", "chatops_runs", "chatops_seen"},
 		Routes: []Route{
 			{"GET /api/chatops", "viewer"},
 			{"GET /api/chatops/activity", "admin"},

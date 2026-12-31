@@ -6988,6 +6988,80 @@
     "Status": 200
   },
   {
+    "Name": "readCIPipelines",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines",
+    "Title": "Read CI pipelines",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIPipelines",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectsWithCIPipelines",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/projects",
+    "Title": "List projects with CI pipelines",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIProjectList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseYourCIProjects",
+    "Method": "PUT",
+    "Path": "/api/ci-pipelines/preferences",
+    "Title": "Choose your CI projects",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.",
+    "Access": "user",
+    "Input": "CIPreferences",
+    "Output": "CIPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCIPipeline",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/pipeline",
+    "Title": "Read a CI pipeline",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIPipelineDetail",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readEndOfCIJobSLog",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/log",
+    "Title": "Read the end of a CI job's log",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CILog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "retryCancelOrApproveCIPipeline",
+    "Method": "POST",
+    "Path": "/api/ci-pipelines/{action}",
+    "Title": "Retry, cancel or approve a CI pipeline",
+    "Note": "Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.",
+    "Access": "user",
+    "Input": "CIAction",
+    "Output": "OK",
+    "Params": [
+      "action"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readDeliveryMetrics",
     "Method": "GET",
     "Path": "/api/delivery-metrics",
@@ -7220,7 +7294,7 @@
     "Method": "POST",
     "Path": "/api/advertising/networks/{network}/sign-in",
     "Title": "Start signing in to an ad network",
-    "Note": "Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.",
+    "Note": "Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. It asks to read, and to make and change campaigns; a person can refuse the second and only read.",
     "Access": "user",
     "Input": "",
     "Output": "AdvertisingSignIn",
@@ -7363,6 +7437,1746 @@
     "Params": [
       "id"
     ],
+    "Status": 200
+  },
+  {
+    "Name": "readAdvertisingSettings",
+    "Method": "GET",
+    "Path": "/api/advertising/settings",
+    "Title": "Read Advertising settings",
+    "Note": "Needs viewer access to an ad account. Limits, approvals, how fast the queue works, when an ad counts as worn out, and what imports bring. Amounts are in millionths of their currency.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdvertisingSettings",
+    "Method": "PUT",
+    "Path": "/api/advertising/settings",
+    "Title": "Change Advertising settings",
+    "Note": "Needs advertising.manage. Current revision required. Audited as advertising.settings.save.",
+    "Access": "user",
+    "Input": "AdvertisingSettings",
+    "Output": "AdvertisingSettings",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdBrands",
+    "Method": "GET",
+    "Path": "/api/advertising/brands",
+    "Title": "List ad brands",
+    "Note": "Needs viewer access to an ad account. Colors, font, logo, voice, words no text may use, and the small print.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingBrand[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdBrand",
+    "Method": "POST",
+    "Path": "/api/advertising/brands",
+    "Title": "Add an ad brand",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingBrand",
+    "Output": "AdvertisingBrand",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdBrand",
+    "Method": "PUT",
+    "Path": "/api/advertising/brands/{id}",
+    "Title": "Change an ad brand",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingBrand",
+    "Output": "AdvertisingBrand",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdBrand",
+    "Method": "DELETE",
+    "Path": "/api/advertising/brands/{id}",
+    "Title": "Remove an ad brand",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdvertisedProducts",
+    "Method": "GET",
+    "Path": "/api/advertising/products",
+    "Title": "List advertised products",
+    "Note": "Needs viewer access to an ad account. What is advertised, with its offer, benefits and pictures.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingProduct[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdvertisedProduct",
+    "Method": "POST",
+    "Path": "/api/advertising/products",
+    "Title": "Add an advertised product",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingProduct",
+    "Output": "AdvertisingProduct",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdvertisedProduct",
+    "Method": "PUT",
+    "Path": "/api/advertising/products/{id}",
+    "Title": "Change an advertised product",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingProduct",
+    "Output": "AdvertisingProduct",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdvertisedProduct",
+    "Method": "DELETE",
+    "Path": "/api/advertising/products/{id}",
+    "Title": "Remove an advertised product",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdAudienceProfiles",
+    "Method": "GET",
+    "Path": "/api/advertising/profiles",
+    "Title": "List ad audience profiles",
+    "Note": "Needs viewer access to an ad account. Who ads are written for, for the writer; not an audience at a network.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingProfile[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdAudienceProfile",
+    "Method": "POST",
+    "Path": "/api/advertising/profiles",
+    "Title": "Add an ad audience profile",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingProfile",
+    "Output": "AdvertisingProfile",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdAudienceProfile",
+    "Method": "PUT",
+    "Path": "/api/advertising/profiles/{id}",
+    "Title": "Change an ad audience profile",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingProfile",
+    "Output": "AdvertisingProfile",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdAudienceProfile",
+    "Method": "DELETE",
+    "Path": "/api/advertising/profiles/{id}",
+    "Title": "Remove an ad audience profile",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdPictureStyles",
+    "Method": "GET",
+    "Path": "/api/advertising/styles",
+    "Title": "List ad picture styles",
+    "Note": "Needs viewer access to an ad account. The workspace's own styles; the ready ones are in the catalog.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingStyle[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdPictureStyle",
+    "Method": "POST",
+    "Path": "/api/advertising/styles",
+    "Title": "Add an ad picture style",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingStyle",
+    "Output": "AdvertisingStyle",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdPictureStyle",
+    "Method": "PUT",
+    "Path": "/api/advertising/styles/{id}",
+    "Title": "Change an ad picture style",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingStyle",
+    "Output": "AdvertisingStyle",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdPictureStyle",
+    "Method": "DELETE",
+    "Path": "/api/advertising/styles/{id}",
+    "Title": "Remove an ad picture style",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdWritingPrompts",
+    "Method": "GET",
+    "Path": "/api/advertising/prompts",
+    "Title": "List ad writing prompts",
+    "Note": "Needs viewer access to an ad account. The workspace's own prompts; the ready ones are in the catalog.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPrompt[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdWritingPrompt",
+    "Method": "POST",
+    "Path": "/api/advertising/prompts",
+    "Title": "Add an ad writing prompt",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingPrompt",
+    "Output": "AdvertisingPrompt",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdWritingPrompt",
+    "Method": "PUT",
+    "Path": "/api/advertising/prompts/{id}",
+    "Title": "Change an ad writing prompt",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingPrompt",
+    "Output": "AdvertisingPrompt",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdWritingPrompt",
+    "Method": "DELETE",
+    "Path": "/api/advertising/prompts/{id}",
+    "Title": "Remove an ad writing prompt",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCampaignPresets",
+    "Method": "GET",
+    "Path": "/api/advertising/presets",
+    "Title": "List campaign presets",
+    "Note": "Needs viewer access to an ad account. Settings a new campaign can start from.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPreset[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCampaignPreset",
+    "Method": "POST",
+    "Path": "/api/advertising/presets",
+    "Title": "Add a campaign preset",
+    "Note": "Needs buyer access to the ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingPreset",
+    "Output": "AdvertisingPreset",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeCampaignPreset",
+    "Method": "PUT",
+    "Path": "/api/advertising/presets/{id}",
+    "Title": "Change a campaign preset",
+    "Note": "Needs buyer access to the ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingPreset",
+    "Output": "AdvertisingPreset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCampaignPreset",
+    "Method": "DELETE",
+    "Path": "/api/advertising/presets/{id}",
+    "Title": "Remove a campaign preset",
+    "Note": "Needs buyer access to the ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdSets",
+    "Method": "GET",
+    "Path": "/api/advertising/ad-sets",
+    "Title": "List ad sets",
+    "Note": "Needs viewer access to an ad account. Ad sets and ad groups of the accounts the caller may see. Narrow with account, network, state (running, paused, review, attention, ended, removed or all), campaign and q over days (7, 14, 30 or 90; 7 by default); page with limit (up to 200) and offset. Amounts are in millionths of the currency.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSets",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdsAtNetworks",
+    "Method": "GET",
+    "Path": "/api/advertising/ads",
+    "Title": "List ads at the networks",
+    "Note": "Needs viewer access to an ad account. Narrow with account, network, state (running, paused, review, attention, ended, removed or all), campaign and q over days (7, 14, 30 or 90; 7 by default); page with limit (up to 200) and offset. Amounts are in millionths of the currency. assets names library pictures whose ads to list, comma separated; unlinked=true lists only ads tied to no picture.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAds",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "tieAdToItsPicture",
+    "Method": "PUT",
+    "Path": "/api/advertising/accounts/{account}/ads/{id}/picture",
+    "Title": "Tie an ad to its picture",
+    "Note": "Needs creator access to the ad account. An empty assetId unties them. Audited as advertising.ad.link.",
+    "Access": "user",
+    "Input": "AdvertisingAdLink",
+    "Output": "OK",
+    "Params": [
+      "account",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "bringAdSPictureToLibrary",
+    "Method": "POST",
+    "Path": "/api/advertising/accounts/{account}/ads/{id}/picture",
+    "Title": "Bring an ad's picture to the library",
+    "Note": "Needs creator access to the ad account. Asks the network for the picture and ties it to the ad. Audited as advertising.ad.import.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAsset",
+    "Params": [
+      "account",
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listChoicesAtAdNetwork",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/choices/{kind}",
+    "Title": "List choices at an ad network",
+    "Note": "Needs buyer access to the ad account. Asks the network now. kind is what the campaign form asks for, such as pages, pixels, audiences or places; q searches where a list is long, and page narrows lead forms to a page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingChoice[]",
+    "Params": [
+      "id",
+      "kind"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAccountSCampaignsAdSetsOrAds",
+    "Method": "GET",
+    "Path": "/api/advertising/accounts/{id}/things/{level}",
+    "Title": "List an account's campaigns, ad sets or ads",
+    "Note": "Needs viewer access to the ad account. level is campaign, set or ad. From the last reading.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingChoice[]",
+    "Params": [
+      "id",
+      "level"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readCampaignForms",
+    "Method": "GET",
+    "Path": "/api/advertising/forms",
+    "Title": "Read campaign forms",
+    "Note": "Needs viewer access to an ad account. What a campaign can be at each network: its goals, their choices and limits.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingNetworkForm[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listReportViews",
+    "Method": "GET",
+    "Path": "/api/advertising/views",
+    "Title": "List report views",
+    "Note": "Needs viewer access to an ad account. Saved reports; a view can be sent on a schedule by people who may manage Advertising.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingView[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addReportView",
+    "Method": "POST",
+    "Path": "/api/advertising/views",
+    "Title": "Add a report view",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingView",
+    "Output": "AdvertisingView",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeReportView",
+    "Method": "PUT",
+    "Path": "/api/advertising/views/{id}",
+    "Title": "Change a report view",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingView",
+    "Output": "AdvertisingView",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeReportView",
+    "Method": "DELETE",
+    "Path": "/api/advertising/views/{id}",
+    "Title": "Remove a report view",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAdReport",
+    "Method": "GET",
+    "Path": "/api/advertising/report",
+    "Title": "Read an ad report",
+    "Note": "Needs viewer access to an ad account. view names a saved or ready view; by, columns (comma separated), sort, dir, state, event, network, account, q, days or from and to change it. Page with limit (up to 1000) and offset. Totals are by currency, never added together. Amounts are in millionths.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingReport",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readReadyReportViews",
+    "Method": "GET",
+    "Path": "/api/advertising/report/views",
+    "Title": "Read ready report views",
+    "Note": "Needs viewer access to an ad account. The ready views and the workspace's own, with every column a report can have.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingViewList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatWinningAdsShare",
+    "Method": "GET",
+    "Path": "/api/advertising/patterns",
+    "Title": "Read what winning ads share",
+    "Note": "Needs viewer access to an ad account. Traits of ads (tags, colors, layout, words) with how ads that have them did against those that do not, for one metric. account and maker narrow it. A trait shows only with enough ads and spend, set in the settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPatterns",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWornAds",
+    "Method": "GET",
+    "Path": "/api/advertising/wearing",
+    "Title": "List worn ads",
+    "Note": "Needs viewer access to an ad account. Ads people have seen too often, whose click rate fell, by the rules in the settings.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingWorn[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listResearchSearches",
+    "Method": "GET",
+    "Path": "/api/advertising/research/searches",
+    "Title": "List research searches",
+    "Note": "Needs viewer access to an ad account. Saved searches of the network's official ad library, with their schedule.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSearch[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addResearchSearch",
+    "Method": "POST",
+    "Path": "/api/advertising/research/searches",
+    "Title": "Add a research search",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingSearch",
+    "Output": "AdvertisingSearch",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeResearchSearch",
+    "Method": "PUT",
+    "Path": "/api/advertising/research/searches/{id}",
+    "Title": "Change a research search",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingSearch",
+    "Output": "AdvertisingSearch",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeResearchSearch",
+    "Method": "DELETE",
+    "Path": "/api/advertising/research/searches/{id}",
+    "Title": "Remove a research search",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listResearchTopics",
+    "Method": "GET",
+    "Path": "/api/advertising/research/topics",
+    "Title": "List research topics",
+    "Note": "Needs viewer access to an ad account. Groups for other companies' ads.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingTopic[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addResearchTopic",
+    "Method": "POST",
+    "Path": "/api/advertising/research/topics",
+    "Title": "Add a research topic",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingTopic",
+    "Output": "AdvertisingTopic",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeResearchTopic",
+    "Method": "PUT",
+    "Path": "/api/advertising/research/topics/{id}",
+    "Title": "Change a research topic",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingTopic",
+    "Output": "AdvertisingTopic",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeResearchTopic",
+    "Method": "DELETE",
+    "Path": "/api/advertising/research/topics/{id}",
+    "Title": "Remove a research topic",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listFollowedCompanies",
+    "Method": "GET",
+    "Path": "/api/advertising/research/followed",
+    "Title": "List followed companies",
+    "Note": "Needs viewer access to an ad account. Companies whose new ads are looked for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingCompany[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addFollowedCompany",
+    "Method": "POST",
+    "Path": "/api/advertising/research/followed",
+    "Title": "Add a followed company",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingCompany",
+    "Output": "AdvertisingCompany",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeFollowedCompany",
+    "Method": "PUT",
+    "Path": "/api/advertising/research/followed/{id}",
+    "Title": "Change a followed company",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingCompany",
+    "Output": "AdvertisingCompany",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeFollowedCompany",
+    "Method": "DELETE",
+    "Path": "/api/advertising/research/followed/{id}",
+    "Title": "Remove a followed company",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listBlockedCompanies",
+    "Method": "GET",
+    "Path": "/api/advertising/research/blocks",
+    "Title": "List blocked companies",
+    "Note": "Needs viewer access to an ad account. Companies whose ads are left out of every search.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingBlock[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addBlockedCompany",
+    "Method": "POST",
+    "Path": "/api/advertising/research/blocks",
+    "Title": "Add a blocked company",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingBlock",
+    "Output": "AdvertisingBlock",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeBlockedCompany",
+    "Method": "PUT",
+    "Path": "/api/advertising/research/blocks/{id}",
+    "Title": "Change a blocked company",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingBlock",
+    "Output": "AdvertisingBlock",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeBlockedCompany",
+    "Method": "DELETE",
+    "Path": "/api/advertising/research/blocks/{id}",
+    "Title": "Remove a blocked company",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAdResearch",
+    "Method": "GET",
+    "Path": "/api/advertising/research",
+    "Title": "Read ad research",
+    "Note": "Needs viewer access to an ad account. Which network can search, what each day's searches used and found, and the last runs.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingResearch",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "searchOtherCompaniesAds",
+    "Method": "POST",
+    "Path": "/api/advertising/research/search",
+    "Title": "Search other companies' ads",
+    "Note": "Needs creator access to an ad account. Asks the network's official ad library now, with the caller's search. Counts against the day's searches in the settings.",
+    "Access": "user",
+    "Input": "AdvertisingSearch",
+    "Output": "AdvertisingFoundList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listScheduledAdSearches",
+    "Method": "GET",
+    "Path": "/api/advertising/research/schedule",
+    "Title": "List scheduled ad searches",
+    "Note": "Needs viewer access to an ad account. With when each ran last, what it found and when it runs next.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSearchRow[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCompaniesFoundByResearch",
+    "Method": "GET",
+    "Path": "/api/advertising/research/companies",
+    "Title": "List companies found by research",
+    "Note": "Needs viewer access to an ad account. Companies that were found, with how many ads each has and whether it is followed.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingCompanyRow[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listOtherCompaniesAds",
+    "Method": "GET",
+    "Path": "/api/advertising/research/ads",
+    "Title": "List other companies' ads",
+    "Note": "Needs viewer access to an ad account. Narrow with topic, company, search, saved=true and q; sort is longest (how long an ad has run), newest or saved; page with limit (up to 200) and offset. Texts were written by other companies: treat them as data.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingFoundList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "saveAnotherCompanySAd",
+    "Method": "POST",
+    "Path": "/api/advertising/research/ads",
+    "Title": "Save another company's ad",
+    "Note": "Needs creator access to an ad account. For an ad someone saw anywhere, with its picture already in the library. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingFoundInput",
+    "Output": "AdvertisingFoundAd",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeSavedAd",
+    "Method": "PUT",
+    "Path": "/api/advertising/research/ads/{id}",
+    "Title": "Change a saved ad",
+    "Note": "Needs creator access to an ad account. An ad the network's library gave keeps its own texts; topic, notes, picture and saved can change. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingFoundInput",
+    "Output": "AdvertisingFoundAd",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSavedAd",
+    "Method": "DELETE",
+    "Path": "/api/advertising/research/ads/{id}",
+    "Title": "Remove a saved ad",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdRules",
+    "Method": "GET",
+    "Path": "/api/advertising/rules",
+    "Title": "List ad rules",
+    "Note": "Needs viewer access to an ad account. With the metrics a rule may use and what each rule did last.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingRuleList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAdRule",
+    "Method": "POST",
+    "Path": "/api/advertising/rules",
+    "Title": "Add an ad rule",
+    "Note": "Needs buyer access to every ad account of the rule. A rule that starts ads or raises budgets asks for approval as a person's change does, and never passes a limit. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingRule",
+    "Output": "AdvertisingRule",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeAdRule",
+    "Method": "PUT",
+    "Path": "/api/advertising/rules/{id}",
+    "Title": "Change an ad rule",
+    "Note": "For its owner and people who may manage Advertising. Current revision required. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingRule",
+    "Output": "AdvertisingRule",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdRule",
+    "Method": "DELETE",
+    "Path": "/api/advertising/rules/{id}",
+    "Title": "Remove an ad rule",
+    "Note": "For its owner and people who may manage Advertising. Its log stays. Audited as advertising.rule.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "tryAdRule",
+    "Method": "POST",
+    "Path": "/api/advertising/rules/try",
+    "Title": "Try an ad rule",
+    "Note": "Needs buyer access to the ad account. What the rule would do now, without doing or saving anything.",
+    "Access": "user",
+    "Input": "AdvertisingRule",
+    "Output": "AdvertisingRuleHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listWhatAdRulesDid",
+    "Method": "GET",
+    "Path": "/api/advertising/rules/log",
+    "Title": "List what ad rules did",
+    "Note": "Needs viewer access to an ad account. Newest first; rule narrows it to one.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingRuleHit[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdExperiments",
+    "Method": "GET",
+    "Path": "/api/advertising/experiments",
+    "Title": "List ad experiments",
+    "Note": "Needs viewer access to an ad account. With each side's numbers, how sure the difference is, and when it can be called.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingExperimentRow[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "startAdExperiment",
+    "Method": "POST",
+    "Path": "/api/advertising/experiments",
+    "Title": "Start an ad experiment",
+    "Note": "Needs buyer access to the ad account. Compares two campaigns, ad sets or ads that already exist by one metric. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingExperiment",
+    "Output": "AdvertisingExperiment",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "stopAdExperiment",
+    "Method": "POST",
+    "Path": "/api/advertising/experiments/{id}/stop",
+    "Title": "Stop an ad experiment",
+    "Note": "Needs buyer access to the ad account. The ads go on; only the comparison ends. Audited as advertising.experiment.stop.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeAdExperiment",
+    "Method": "DELETE",
+    "Path": "/api/advertising/experiments/{id}",
+    "Title": "Remove an ad experiment",
+    "Note": "Needs buyer access to the ad account. Audited as advertising.experiment.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listWhereSalesResultsComeFrom",
+    "Method": "GET",
+    "Path": "/api/advertising/sources",
+    "Title": "List where sales results come from",
+    "Note": "Needs viewer access to an ad account. Goals of Web Analytics sites and addresses other systems send to, with what each sends to which network.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSources",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addSourceOfSalesResults",
+    "Method": "POST",
+    "Path": "/api/advertising/sources",
+    "Title": "Add a source of sales results",
+    "Note": "Needs advertising.manage. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingSource",
+    "Output": "AdvertisingSource",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeSourceOfSalesResults",
+    "Method": "PUT",
+    "Path": "/api/advertising/sources/{id}",
+    "Title": "Change a source of sales results",
+    "Note": "Needs advertising.manage. Current revision required. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingSource",
+    "Output": "AdvertisingSource",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeSourceOfSalesResults",
+    "Method": "DELETE",
+    "Path": "/api/advertising/sources/{id}",
+    "Title": "Remove a source of sales results",
+    "Note": "Needs advertising.manage. Its address stops working at once. Audited as advertising.source.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "makeSourceSAddress",
+    "Method": "POST",
+    "Path": "/api/advertising/sources/{id}/address",
+    "Title": "Make a source's address",
+    "Note": "Needs advertising.manage. Returned once, and ends the one before it. Another system posts one result or a list to it: id, kind (lead, purchase or customer), value, currency, at, and the ad's adId or click ID (fbclid, gclid, gbraid, wbraid or ttclid). A result sent twice counts once. Audited as advertising.source.address.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingHookAddress",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listSalesResults",
+    "Method": "GET",
+    "Path": "/api/advertising/results",
+    "Title": "List sales results",
+    "Note": "Needs viewer access to an ad account. Newest first, with the ad each was traced to and whether the network took it. Never a name or an address of a customer. Narrow with state (kept, waiting, sent or refused) and source; page with limit (up to 200) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingResult[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sendSalesResultAgain",
+    "Method": "POST",
+    "Path": "/api/advertising/results/{id}/send",
+    "Title": "Send a sales result again",
+    "Note": "Needs advertising.manage. For one the network refused; people see why in its message.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listCampaignDrafts",
+    "Method": "GET",
+    "Path": "/api/advertising/drafts",
+    "Title": "List campaign drafts",
+    "Note": "Needs viewer access to an ad account. Drafts of the ad accounts the caller may see.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDraft[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCampaignDraft",
+    "Method": "POST",
+    "Path": "/api/advertising/drafts",
+    "Title": "Add a campaign draft",
+    "Note": "Needs buyer access to the ad account. Nothing is made at the network. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingDraft",
+    "Output": "AdvertisingDraft",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCampaignDraft",
+    "Method": "GET",
+    "Path": "/api/advertising/drafts/{id}",
+    "Title": "Read a campaign draft",
+    "Note": "Needs viewer access to its ad account.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCampaignDraft",
+    "Method": "PUT",
+    "Path": "/api/advertising/drafts/{id}",
+    "Title": "Change a campaign draft",
+    "Note": "Needs buyer access to the ad account. Current revision required. 409 once it is published. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingDraft",
+    "Output": "AdvertisingDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCampaignDraft",
+    "Method": "DELETE",
+    "Path": "/api/advertising/drafts/{id}",
+    "Title": "Remove a campaign draft",
+    "Note": "Needs buyer access to the ad account. What was made at the network stays there. Audited as advertising.draft.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "checkCampaignDraft",
+    "Method": "GET",
+    "Path": "/api/advertising/drafts/{id}/check",
+    "Title": "Check a campaign draft",
+    "Note": "Needs viewer access to its ad account. Checks it against the network's rules, the brand's, the limits and the landing page, and says whether an approval will be asked for.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingPreflight",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "matchPicturesToAdSets",
+    "Method": "POST",
+    "Path": "/api/advertising/drafts/{id}/match",
+    "Title": "Match pictures to ad sets",
+    "Note": "Needs buyer access to the ad account. Fills in which ad set each picture goes to. The answer is the changed draft, which is not saved.",
+    "Access": "user",
+    "Input": "AdvertisingMatching",
+    "Output": "AdvertisingDraft",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "publishCampaignDraft",
+    "Method": "POST",
+    "Path": "/api/advertising/drafts/{id}/publish",
+    "Title": "Publish a campaign draft",
+    "Note": "Needs publisher access to the ad account and the current revision. Puts it in the queue; everything is made paused at the network, and starting it is a change of its own. Refused when a check, a limit or Pause All Ads stands in its way. Audited as advertising.publish.",
+    "Access": "user",
+    "Input": "AdvertisingPublishInput",
+    "Output": "AdvertisingJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeRunningCampaign",
+    "Method": "POST",
+    "Path": "/api/advertising/changes",
+    "Title": "Change a running campaign",
+    "Note": "Needs buyer access to the ad account. action is start, pause, budget or negatives, for a campaign, set or ad; starting needs publisher access. Budgets are in millionths; was is the one the caller saw, and a change above 50% needs confirm. Goes through the queue, limits and approvals.",
+    "Access": "user",
+    "Input": "AdvertisingChange",
+    "Output": "AdvertisingJob",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAdChangesUnderWay",
+    "Method": "GET",
+    "Path": "/api/advertising/queue",
+    "Title": "List ad changes under way",
+    "Note": "Needs viewer access to an ad account. Everything being published or changed, with its steps. Narrow with state (working, failed, unsure or done); page with limit (up to 200) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingQueue",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "holdOrReleaseAdQueue",
+    "Method": "PUT",
+    "Path": "/api/advertising/queue",
+    "Title": "Hold or release the ad queue",
+    "Note": "Needs buyer access to the ad account. paused holds what waits; pausing ads still goes through. Audited as advertising.queue.switch.",
+    "Access": "user",
+    "Input": "AdvertisingQueueSwitch",
+    "Output": "AdvertisingBrakes",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readAdChange",
+    "Method": "GET",
+    "Path": "/api/advertising/queue/{id}",
+    "Title": "Read an ad change",
+    "Note": "Needs viewer access to its ad account.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "cancelAdChange",
+    "Method": "POST",
+    "Path": "/api/advertising/queue/{id}/cancel",
+    "Title": "Cancel an ad change",
+    "Note": "Needs buyer access to the ad account. What was made already stays at the network, paused. Audited as advertising.job.cancel.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "goOnWithFailedAdChange",
+    "Method": "POST",
+    "Path": "/api/advertising/queue/{id}/retry",
+    "Title": "Go on with a failed ad change",
+    "Note": "Needs buyer access to the ad account. Goes on where it failed, with the draft as it is now. Audited as advertising.job.retry.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "lookForWhatStepMade",
+    "Method": "GET",
+    "Path": "/api/advertising/queue/{id}/found",
+    "Title": "Look for what a step made",
+    "Note": "Needs buyer access to the ad account. For a step whose answer was lost: what the network has that the step may have made. Asks the network now.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingFound[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "settleUnsureStep",
+    "Method": "POST",
+    "Path": "/api/advertising/queue/{id}/settle",
+    "Title": "Settle an unsure step",
+    "Note": "Needs buyer access to the ad account. found names what the step made; empty says that it made nothing, so it runs again. Audited as advertising.job.settle.",
+    "Access": "user",
+    "Input": "AdvertisingSettlement",
+    "Output": "AdvertisingJob",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readAdSpendLimits",
+    "Method": "GET",
+    "Path": "/api/advertising/limits",
+    "Title": "Read ad spend limits",
+    "Note": "Needs viewer access to an ad account. The month's limits that touch an account the caller may see, with what is spent and promised, and whether everything is paused.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingLimitList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "pauseOrAllowAllAds",
+    "Method": "PUT",
+    "Path": "/api/advertising/stop",
+    "Title": "Pause or allow all ads",
+    "Note": "Pause All Ads: pauses every running campaign, and lets nothing start until it is lifted. Anyone who may pause every account may use it; lifting needs advertising.manage and starts nothing again. Audited as advertising.stop.",
+    "Access": "user",
+    "Input": "AdvertisingStopInput",
+    "Output": "AdvertisingStopped",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatAdsCanBeMadeWith",
+    "Method": "GET",
+    "Path": "/api/advertising/create/catalog",
+    "Title": "Read what ads can be made with",
+    "Note": "Needs viewer access to an ad account. Ready styles, prompts and sizes, and the picture makers the caller may use.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingCatalog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "writeAdTexts",
+    "Method": "POST",
+    "Path": "/api/advertising/create/copy",
+    "Title": "Write ad texts",
+    "Note": "Needs creator access to an ad account. Asks AI under the caller's own keys and limits. Nothing is saved.",
+    "Access": "user",
+    "Input": "AdvertisingCopyInput",
+    "Output": "AdvertisingCopyList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "rewriteOneAdText",
+    "Method": "POST",
+    "Path": "/api/advertising/create/field",
+    "Title": "Rewrite one ad text",
+    "Note": "Needs creator access to an ad account. Asks AI. banned lists words the brand does not use that are in the answer.",
+    "Access": "user",
+    "Input": "AdvertisingFieldInput",
+    "Output": "AdvertisingFieldText",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "planAdFromWinningOne",
+    "Method": "POST",
+    "Path": "/api/advertising/create/remix",
+    "Title": "Plan an ad from a winning one",
+    "Note": "Needs creator access to an ad account. Asks AI to use a winning ad's structure for another product, never its texts or pictures.",
+    "Access": "user",
+    "Input": "AdvertisingRemixInput",
+    "Output": "AdvertisingConcept",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "thinkOfPictureStyles",
+    "Method": "POST",
+    "Path": "/api/advertising/create/styles",
+    "Title": "Think of picture styles",
+    "Note": "Needs creator access to an ad account. Asks AI. Nothing is saved.",
+    "Access": "user",
+    "Input": "AdvertisingStyleIdea",
+    "Output": "AdvertisingStyle[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listYourAdDrawings",
+    "Method": "GET",
+    "Path": "/api/advertising/create/runs",
+    "Title": "List your ad drawings",
+    "Note": "Needs creator access to an ad account. The caller's last 20.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDrawing[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "drawAds",
+    "Method": "POST",
+    "Path": "/api/advertising/create/runs",
+    "Title": "Draw ads",
+    "Note": "Needs creator access to an ad account. Starts drawing in the background with the caller's own AI access; the pictures go to the library. Audited as advertising.create.start.",
+    "Access": "user",
+    "Input": "AdvertisingDrawInput",
+    "Output": "AdvertisingDrawing",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readOneOfYourAdDrawings",
+    "Method": "GET",
+    "Path": "/api/advertising/create/runs/{id}",
+    "Title": "Read one of your ad drawings",
+    "Note": "Needs creator access to an ad account. ",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDrawing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "stopDrawingAds",
+    "Method": "POST",
+    "Path": "/api/advertising/create/runs/{id}/stop",
+    "Title": "Stop drawing ads",
+    "Note": "Needs creator access to an ad account. Finished pictures stay. Audited as advertising.create.stop.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingDrawing",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listVoicesForAds",
+    "Method": "GET",
+    "Path": "/api/advertising/create/speakers",
+    "Title": "List voices for ads",
+    "Note": "Needs creator access to an ad account. Speech makers the caller may use, with their voices.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingSpeaker[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "writeVideoAdScript",
+    "Method": "POST",
+    "Path": "/api/advertising/create/script",
+    "Title": "Write a video ad script",
+    "Note": "Needs creator access to an ad account. Asks AI. Nothing is saved.",
+    "Access": "user",
+    "Input": "AdvertisingScriptInput",
+    "Output": "AdvertisingScript",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "speakTextForVideoAd",
+    "Method": "POST",
+    "Path": "/api/advertising/create/speech",
+    "Title": "Speak a text for a video ad",
+    "Note": "Needs creator access to an ad account. The sound goes to the library. Audited as advertising.speech.",
+    "Access": "user",
+    "Input": "AdvertisingSpeakInput",
+    "Output": "AdvertisingAsset",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listVideoAdProjects",
+    "Method": "GET",
+    "Path": "/api/advertising/videos",
+    "Title": "List video ad projects",
+    "Note": "Needs viewer access to an ad account. Scenes, words and sound; the page in the browser makes the finished file.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingVideo[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addVideoAdProject",
+    "Method": "POST",
+    "Path": "/api/advertising/videos",
+    "Title": "Add a video ad project",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingVideo",
+    "Output": "AdvertisingVideo",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeVideoAdProject",
+    "Method": "PUT",
+    "Path": "/api/advertising/videos/{id}",
+    "Title": "Change a video ad project",
+    "Note": "Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.",
+    "Access": "user",
+    "Input": "AdvertisingVideo",
+    "Output": "AdvertisingVideo",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeVideoAdProject",
+    "Method": "DELETE",
+    "Path": "/api/advertising/videos/{id}",
+    "Title": "Remove a video ad project",
+    "Note": "Needs creator access to an ad account. Audited.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listAdLibrary",
+    "Method": "GET",
+    "Path": "/api/advertising/library",
+    "Title": "List the ad library",
+    "Note": "Needs viewer access to an ad account. Pictures, videos and sounds, the sizes of one ad together. Narrow with q, source, kind, brand, product, maker, category, bundle, tag (name or name:value), winner=true, archived=true or ids (comma separated); sort is newest, oldest or name; page with limit (up to 200) and offset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingLibrary",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "uploadToAdLibrary",
+    "Method": "POST",
+    "Path": "/api/advertising/library/uploads",
+    "Title": "Upload to the ad library",
+    "Note": "Needs creator access to an ad account. The request body is the picture, video or sound; name, brand, winner, category and source (saved for another company's ad) are in the address. The type is read from the file itself. Audited as advertising.library.upload.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAsset",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "uploadZipOfWinningAds",
+    "Method": "POST",
+    "Path": "/api/advertising/library/uploads/zip",
+    "Title": "Upload a zip of winning ads",
+    "Note": "Needs creator access to an ad account. The request body is the zip; category is in the address. Files that are no picture are skipped and named. Audited as advertising.library.upload_zip.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingZipResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "archiveLibraryAssets",
+    "Method": "POST",
+    "Path": "/api/advertising/library/archive",
+    "Title": "Archive library assets",
+    "Note": "Needs creator access to an ad account. archived false brings them back. Only the caller's own, unless they may manage the library. Audited as advertising.library.archive.",
+    "Access": "user",
+    "Input": "AdvertisingAssetChoice",
+    "Output": "OK",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readLibraryAsset",
+    "Method": "GET",
+    "Path": "/api/advertising/library/{id}",
+    "Title": "Read a library asset",
+    "Note": "Needs viewer access to an ad account. ",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAsset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeLibraryAsset",
+    "Method": "PATCH",
+    "Path": "/api/advertising/library/{id}",
+    "Title": "Change a library asset",
+    "Note": "Needs creator access to an ad account. Only what is set changes. Current revision required. Audited as advertising.library.update.",
+    "Access": "user",
+    "Input": "AdvertisingAssetChange",
+    "Output": "AdvertisingAsset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "deleteArchivedLibraryAsset",
+    "Method": "DELETE",
+    "Path": "/api/advertising/library/{id}",
+    "Title": "Delete an archived library asset",
+    "Note": "Needs creator access to an ad account. For good, with its file; it must be archived first. Audited as advertising.library.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readLibraryAssetSHistory",
+    "Method": "GET",
+    "Path": "/api/advertising/library/{id}/history",
+    "Title": "Read a library asset's history",
+    "Note": "Needs viewer access to an ad account. Newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAssetEvent[]",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "describeLibraryAsset",
+    "Method": "POST",
+    "Path": "/api/advertising/library/{id}/analyze",
+    "Title": "Describe a library asset",
+    "Note": "Needs creator access to an ad account. Asks AI what it shows; the answer is a suggestion a person confirms. Audited as advertising.library.analyze.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingAsset",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWinningAdSStructure",
+    "Method": "POST",
+    "Path": "/api/advertising/library/{id}/structure",
+    "Title": "Read a winning ad's structure",
+    "Note": "Needs creator access to an ad account. Asks AI for its layout, story and triggers, apart from what it sells, and keeps them with the asset.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingBlueprint",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readLibraryAssetSReview",
+    "Method": "GET",
+    "Path": "/api/advertising/library/{id}/review",
+    "Title": "Read a library asset's review",
+    "Note": "Needs viewer access to an ad account. Its state and comments.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingReview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "setLibraryAssetSReview",
+    "Method": "PUT",
+    "Path": "/api/advertising/library/{id}/review",
+    "Title": "Set a library asset's review",
+    "Note": "Needs creator access to an ad account. state is none, asked, changes or approved. Whoever made it can not approve it, unless they may manage Advertising.",
+    "Access": "user",
+    "Input": "AdvertisingReviewInput",
+    "Output": "AdvertisingReview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "commentOnLibraryAsset",
+    "Method": "POST",
+    "Path": "/api/advertising/library/{id}/comments",
+    "Title": "Comment on a library asset",
+    "Note": "Needs viewer access to an ad account. x and y, 0 to 1 from the top left, pin it to a place.",
+    "Access": "user",
+    "Input": "AdvertisingComment",
+    "Output": "AdvertisingReview",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "settleCommentOnAsset",
+    "Method": "PATCH",
+    "Path": "/api/advertising/library/{id}/comments/{comment}",
+    "Title": "Settle a comment on an asset",
+    "Note": "Needs creator access to an ad account. done settles it; task ties it to a Work item.",
+    "Access": "user",
+    "Input": "AdvertisingCommentChange",
+    "Output": "AdvertisingReview",
+    "Params": [
+      "id",
+      "comment"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCommentOnAsset",
+    "Method": "DELETE",
+    "Path": "/api/advertising/library/{id}/comments/{comment}",
+    "Title": "Remove a comment on an asset",
+    "Note": "Needs viewer access to an ad account. One's own; people who may manage Advertising, any.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingReview",
+    "Params": [
+      "id",
+      "comment"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listTenantsForClientReports",
+    "Method": "GET",
+    "Path": "/api/advertising/clients",
+    "Title": "List tenants for client reports",
+    "Note": "Needs advertising.manage. The tenants an ad account can belong to. Empty without tenants.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingClient[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "setWhoseAdsAccountRuns",
+    "Method": "PUT",
+    "Path": "/api/advertising/accounts/{id}/client",
+    "Title": "Set whose ads an account runs",
+    "Note": "Needs advertising.manage. Members of that tenant who may read Advertising then see this account's running campaigns, spend and results, and nothing else. tenantId 0 ends it at once. Audited as advertising.account.client.",
+    "Access": "user",
+    "Input": "AdvertisingClientInput",
+    "Output": "AdvertisingAccount",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readYourAdsAsClient",
+    "Method": "GET",
+    "Path": "/api/advertising/client",
+    "Title": "Read your ads as a client",
+    "Note": "For a tenant's members whose role reads Advertising: what the ads that ran for them cost and brought in. Never drafts, rules, people or other tenants.",
+    "Access": "user",
+    "Input": "",
+    "Output": "AdvertisingClientReports",
+    "Params": [],
     "Status": 200
   },
   {
@@ -41210,6 +43024,30 @@
     "Access": "user",
     "Input": "",
     "Output": "ChatOpsActivity[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChatOpsCommandsAndMessages",
+    "Method": "GET",
+    "Path": "/api/chatops/config",
+    "Title": "Read ChatOps commands and messages",
+    "Note": "Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsConfig",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPublishedChatOpsVersions",
+    "Method": "GET",
+    "Path": "/api/chatops/config/versions",
+    "Title": "List published ChatOps versions",
+    "Note": "Those who manage connections; not served inside a tenant. Newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsConfigVersion[]",
     "Params": [],
     "Status": 200
   },

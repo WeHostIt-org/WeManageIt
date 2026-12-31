@@ -42,23 +42,38 @@ func (m *Module) PostAlert(ctx context.Context, channelID string, n alerts.Notif
 		return errors.New("the ChatOps channel was removed")
 	}
 	ch := c.Channels[i]
-	msg := alertMessage(n)
+	cfg, err := m.config(ctx)
+	if err != nil {
+		cfg = emptyConfig()
+	}
+	standard := alertMessage(n)
+	msg := standard
+	if n.Alert.ID != 0 {
+		if kind := map[string]string{"open": "alert", "resolve": "resolved"}[n.Event]; kind != "" {
+			msg = cfg.dressAlert(kind, standard, n)
+			if slices.Contains(cfg.Messages[kind].Show, "chart") {
+				msg.Picture = m.alertChart(ctx, cfg, n.Alert)
+			}
+		}
+	}
 	if n.Alert.ID == 0 || (n.Event != "open" && n.Event != "resolve") {
 		_, err = m.post(ctx, c, ch.Channel, "", msg)
 		return err
 	}
-	if n.Event == "open" && slices.Contains(ch.Commands, "alert-actions") {
-		id := fmt.Sprint(n.Alert.ID)
-		msg.Buttons = append(msg.Buttons, Button{Label: "Acknowledge", Value: "do:ack:" + id, Command: "ack " + id})
-		if n.Alert.Details["rule_uid"] != "" && m.serves("observability") {
-			msg.Buttons = append(msg.Buttons, Button{Label: "Silence 1 Hour", Value: "do:silence:" + id, Command: "silence " + id})
-		}
-		msg.Buttons = append(msg.Buttons, Button{Label: "Resolve", Value: "do:resolve:" + id, Command: "resolve " + id, Danger: true})
+	if n.Event == "open" {
+		msg.Buttons = m.alertButtons(ctx, cfg, ch, n.Alert)
+		standard.Buttons = msg.Buttons
 	}
+	// A design the platform refuses must not cost the alert.
+	designed := msg.Color != 0 || msg.Picture != nil || len(msg.Fields) > 0 || msg.Title != standard.Title || !slices.Equal(msg.Lines, standard.Lines)
 	var message, level string
 	known := m.DB.QueryRow(ctx, `SELECT message,level FROM chatops_posts WHERE tenant_id=1 AND channel_id::text=$1 AND alert_id=$2`, ch.ID, n.Alert.ID).Scan(&message, &level) == nil
 	if !known {
 		sent, err := m.post(ctx, c, ch.Channel, "", msg)
+		if err != nil && designed {
+			slog.WarnContext(ctx, "ChatOps: an alert's design was refused, sending the standard message", "connection", c.ID, "error", err)
+			sent, err = m.post(ctx, c, ch.Channel, "", standard)
+		}
 		if err != nil || sent == "" || n.Event == "resolve" {
 			return err
 		}
@@ -66,7 +81,9 @@ func (m *Module) PostAlert(ctx context.Context, channelID string, n alerts.Notif
 		return err
 	}
 	if err := providers[c.Provider].Edit(ctx, m, c, ch.Channel, message, c.clean(msg)); err != nil {
-		return err
+		if !designed || providers[c.Provider].Edit(ctx, m, c, ch.Channel, message, c.clean(standard)) != nil {
+			return err
+		}
 	}
 	// The message is up to date; a thread line that fails is not worth
 	// sending everything again.

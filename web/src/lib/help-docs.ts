@@ -70,6 +70,7 @@ export const helpTopics = {
   "error-tracking": { file: "ERROR-TRACKING.md" },
   "web-analytics": { file: "WEB-ANALYTICS.md" },
   advertising: { file: "ADVERTISING.md" },
+  "ci-pipelines": { file: "CI-PIPELINES.md" },
   "delivery-metrics": { file: "DELIVERY-METRICS.md" },
   "security-analytics": { file: "SECURITY-ANALYTICS.md" },
   detections: { file: "DETECTIONS.md" },

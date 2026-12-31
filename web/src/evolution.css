@@ -3182,6 +3182,22 @@ a.button {
 /* Fields in a form grid have no margin of their own, so the grid sets off
    what follows it in normal flow (a button, a note, the next grid); in a
    gap stack the gap does. An actions row brings its own rule and padding. */
+/* A box and the buttons that use it, on one line while they fit. Compound
+   uses of the name, such as .action-group.row, have their own rules. */
+:where(div.row:not(.action-group, .container-actions)) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+:where(div.row:not(.action-group, .container-actions)) > input {
+  flex: 0 1 20rem;
+  width: auto;
+  min-width: 0;
+}
+form + :where(div.row) {
+  margin-top: var(--space-16);
+}
 :where(.form-grid):not(:last-child) {
   margin-bottom: var(--gap);
 }

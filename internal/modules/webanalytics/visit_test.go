@@ -106,3 +106,13 @@ func TestReferrers(t *testing.T) {
 		t.Error("an empty event name was taken")
 	}
 }
+
+func TestAdClicksOfALink(t *testing.T) {
+	p, ok := parsePage("https://example.com/a?gclid=Cj0KCQabcdefgh&ad_id=9000001&x=1", nil)
+	if !ok || p.path != "/a" || p.clickKind != "gclid" || p.clickID != "Cj0KCQabcdefgh" || p.ad != "9000001" {
+		t.Fatalf("%+v", p)
+	}
+	if p, _ = parsePage("https://example.com/a?fbclid=bad%20one&ad_id=me", nil); p.clickID != "" || p.ad != "" {
+		t.Fatalf("%+v", p)
+	}
+}

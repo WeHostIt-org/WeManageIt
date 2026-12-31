@@ -8,10 +8,12 @@ import {
   type FormEvent,
 } from "react";
 import { PageStar } from "../../components/QuickAccessStar";
+import { makeHash } from "../chatops/panel";
 import {
   ChevronDown,
   Copy,
   Languages as LanguagesIcon,
+  MessageSquarePlus,
   FlaskConical,
   GitCompareArrows,
   Import,
@@ -898,6 +900,18 @@ export default function Actions({
                     >
                       <LanguagesIcon size={16} />
                       Copy in Another Language
+                    </button>
+                  )}
+                  {draft.id && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.currentTarget.closest("details")!.open = false;
+                        location.hash = makeHash("action", draft.id!);
+                      }}
+                    >
+                      <MessageSquarePlus size={16} />
+                      Make a Chat Command
                     </button>
                   )}
                   {draft.id && loaded?.draft && (

@@ -36,6 +36,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/chatops/connections/{id}", m.remove)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/register", m.register)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/test", m.test)
+	mux.HandleFunc("GET /api/chatops/config", m.readConfig)
+	mux.HandleFunc("PUT /api/chatops/config", m.saveDraft)
+	mux.HandleFunc("POST /api/chatops/config/discard", m.discardDraft)
+	mux.HandleFunc("POST /api/chatops/config/publish", m.publishConfig)
+	mux.HandleFunc("GET /api/chatops/config/versions", m.configVersions)
+	mux.HandleFunc("POST /api/chatops/config/versions/{number}/restore", m.restoreConfig)
+	mux.HandleFunc("POST /api/chatops/config/try", m.tryCommand)
+	mux.HandleFunc("POST /api/chatops/config/test", m.testDesign)
 	mux.HandleFunc("POST /api/chatops/links/code", m.newCode)
 	mux.HandleFunc("DELETE /api/chatops/links/{id}", m.unlink)
 	mux.HandleFunc("POST /api/chatops/requests/{id}/confirm", m.confirmRequest)
@@ -95,6 +103,15 @@ type Overview struct {
 	Groups []string `json:"groups"`
 	// Base is Core's public address, empty when it is not set.
 	Base string `json:"base"`
+	// Stats count today's commands, for those who manage connections.
+	Stats *Stats `json:"stats,omitempty"`
+}
+
+// Stats are the commands from chat since midnight, in the time zone of
+// messages.
+type Stats struct {
+	Commands int `json:"commands"`
+	Refused  int `json:"refused"`
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +141,16 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	for _, name := range []string{"discord", "slack", "telegram", "matrix", "mattermost"} {
 		p := providers[name]
 		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets), AppOnly: p.AppOnly})
+	}
+	if out.Manage {
+		cfg, _ := m.config(ctx)
+		now := m.now().In(cfg.zone())
+		out.Stats = &Stats{}
+		if err := m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE outcome='refused') FROM chatops_activity WHERE tenant_id=$1 AND at>=$2`, tenantOf(ctx),
+			time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())).Scan(&out.Stats.Commands, &out.Stats.Refused); err != nil {
+			fail(w, r, err)
+			return
+		}
 	}
 	s := &session{m: m, c: Connection{tenant: tenant.Of(ctx)}}
 	for _, g := range Groups {
@@ -456,6 +483,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, action, c.Name, before, c.state())
+	m.tellPlatform(ctx, c)
 	out, err := m.connection(ctx, c.ID)
 	if err != nil {
 		fail(w, r, err)
@@ -577,8 +605,28 @@ type Code struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+// tidyCode is a code without what people and chat apps add to it: spaces,
+// other dashes, brackets, quotes or a word such as "code:" before it. Digits
+// that codes do not have are read as the letters they look like.
+func tidyCode(typed string) string {
+	code := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '2' && r <= '7':
+			return r
+		case r == '0':
+			return 'O'
+		case r == '1':
+			return 'I'
+		case r == '8':
+			return 'B'
+		}
+		return -1
+	}, strings.ToUpper(clip(typed, 200)))
+	return code[max(0, len(code)-codeLength):]
+}
+
 func codeDigest(connection, code string) string {
-	code = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", ""))
+	code = tidyCode(code)
 	mac := hmac.New(sha256.New, []byte("wemanageit.chatops.link"))
 	mac.Write([]byte(connection + ":" + code))
 	return hex.EncodeToString(mac.Sum(nil))
@@ -613,11 +661,11 @@ func (m *Module) newCode(w http.ResponseWriter, r *http.Request) {
 	}
 	code := base32.StdEncoding.EncodeToString(raw)
 	out := Code{Code: code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], ExpiresAt: m.now().Add(codeLife)}
-	out.Command = map[string]string{"matrix": "!wmi"}[c.Provider]
+	out.Command = map[string]string{"matrix": "!wmi link ", "discord": "/wmi link code:"}[c.Provider]
 	if out.Command == "" {
-		out.Command = "/wmi"
+		out.Command = "/wmi link "
 	}
-	out.Command += " link " + out.Code
+	out.Command += out.Code
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM chatops_codes WHERE tenant_id=$1 AND connection_id::text=$2 AND user_id::text=$3`, tenantOf(ctx), c.ID, u.ID); err != nil {
 			return err

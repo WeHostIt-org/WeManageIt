@@ -976,6 +976,19 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3412 — Rate limits per chat account, channel and connection, an optional list of source addresses, and secrets masked in everything sent to chat.
 - [x] WMI-3413 — ChatOps inside tenants: a tenant's own connections on public addresses, kept apart from other tenants.
 - [x] WMI-3414 — The ChatOps page: connections with setup steps, a test message, linked accounts, requests that wait for a confirmation, and activity.
+- [x] WMI-4446 — Your own chat commands that run an Action, a Procedure or a Flow or post a saved reply, with typed inputs, channels, a WeManageIt group, a wait between uses and a choice of who sees the answer.
+- [x] WMI-4447 — Drafts for ChatOps commands and messages, published with a recent sign-in, with kept versions that can be restored.
+- [x] WMI-4448 — Designs for alerts, answers, confirmations and errors in chat, with a preview, a test message, and alert buttons that run your commands or start a Runbook.
+- [x] WMI-4449 — Commands from chat confirmed by a second person.
+- [x] WMI-4450 — Try a chat command as a linked person in a channel, step by step, without running it.
+- [x] WMI-4451 — CI Pipelines: the pipelines of every connected GitLab, GitHub, Gitea and Forgejo project in one live view, by what is happening or by project.
+- [x] WMI-4452 — Each person's own choice of CI projects and layout, with projects that join when the person starts a pipeline in them.
+- [x] WMI-4453 — Retry, cancel and approve CI pipelines, and read the end of a job's log.
+- [x] WMI-4454 — Suggestions while typing a chat command, and forms for what a command still needs, from what the person may see.
+- [x] WMI-4455 — Chat commands for logs, starting and stopping containers, deploying, backing up, image updates, silences, incidents and Kill Switches.
+- [x] WMI-4456 — Chart pictures in chat, for the chart command and for alerts about CPU, memory or disk.
+- [x] WMI-4457 — Command packs, your own names for built-in commands, and chat commands exported to and read from a file.
+- [x] WMI-4458 — The end of an execution told to whoever started it from chat, and a button that starts the Runbook linked to an alert.
 
 #### Schedules
 
@@ -2410,6 +2423,42 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4407 — Needs You names sign-ins that ended or soon will, and accounts that cannot run ads, are no longer shared or could not be read
 - [x] WMI-4408 — Disconnect withdraws access at the network and says when the network did not confirm it; Remove deletes the accounts and their numbers
 - [x] WMI-4409 — MCP tools that read the overview and the campaigns, with names from the networks marked as data
+- [x] WMI-4410 — Brands with voice, colors, font, logo, words they never use and small print; products with pictures and links; and customer profiles
+- [x] WMI-4411 — One library of uploads, generated ads, imported ads and saved ads, with the sizes of one ad together, search, filters, grid and list, CSV, archive and bulk delete
+- [x] WMI-4412 — Every file with its maker, revisions and history, details suggested by AI that a person confirms, and up to 32 tags of its own
+- [x] WMI-4413 — Pictures, videos and sounds checked by their content, not their name, with small copies for lists and a storage limit
+- [x] WMI-4414 — Image ads from a brand, product, profile, style, offer and mood in 1 to 10 versions and several sizes, with the price shown before they start where it is known
+- [x] WMI-4415 — Ad texts written by AI, edited by hand, and redone one field at a time, with words the brand never uses named
+- [x] WMI-4416 — Ad Remix: a winning ad's structure read apart from what it sells, and used for another product
+- [x] WMI-4417 — Winning ads added one by one or from a zip file, with categories and filters
+- [x] WMI-4418 — 14 ready ad styles and prompts with variables, plus one's own, and styles AI thinks of
+- [x] WMI-4419 — Video ads put together in the browser from scenes, clips, voice, music and captions, one H.264 file for each size
+- [x] WMI-4420 — Campaign builder on one page with a live preview, for Meta with ad sets, audiences, places, placements and ads with pictures or videos
+- [x] WMI-4421 — Google Search campaigns with keywords and responsive search ads, and TikTok campaigns with ad groups and video ads
+- [x] WMI-4422 — Pages, Instagram accounts, pixels, audiences, places and conversion actions chosen from what the network has
+- [x] WMI-4423 — Pictures matched to ad sets one by one, evenly, by AI or by hand in a grid of ticks
+- [x] WMI-4424 — Campaign presets, and tracking codes for every account or one
+- [x] WMI-4425 — Checks before publishing: the network's rules, the brand's words, the spending limits, and whether the landing page answers
+- [x] WMI-4426 — Everything is made paused; starting is a step of its own, now or on a chosen day
+- [x] WMI-4427 — A publishing queue with steps, retry, cancel and hold, where a step the network did not answer is looked for before it is repeated, and a person settles what stays unsure
+- [x] WMI-4428 — Requests kept within each network's allowance, with pace and retries that can be set
+- [x] WMI-4429 — Start, pause, new budgets and negative keywords for running campaigns, with a second look above 50 percent
+- [x] WMI-4430 — Ads made elsewhere listed, tied to a picture or brought into the library
+- [x] WMI-4431 — Monthly spending limits per currency, network or account that nothing is published, started or raised past, and that can pause what runs
+- [x] WMI-4432 — Approval by someone else before a campaign starts or a budget rises, for people, rules and AI alike
+- [x] WMI-4433 — Pause All Ads on every page of the workspace and among the kill switches; lifting it starts nothing again
+- [x] WMI-4434 — Alerts for ads a network refused, an account that spent far more than usual, failed changes and limits
+- [x] WMI-4435 — Reports by ad, ad set, campaign or day with every column Ad Studio has, ready and saved views, search, any dates, CSV and scheduled sending
+- [x] WMI-4436 — Patterns of winning ads by cost per result, return and click rate, compared within ad sets, with two levels of evidence and corrected for the number of patterns tried
+- [x] WMI-4437 — Ads that are wearing out, by how often people saw them and how far the click rate fell
+- [x] WMI-4438 — Results from Web Analytics goals or a webhook, traced to the ad by its click ID, counted once, and sent back to Meta, Google or TikTok without anyone's name or address
+- [x] WMI-4439 — Research in Meta's official Ad Library by words or company, saved and repeated daily or weekly, with topics, followed companies, repeats joined, block lists and the requests used
+- [x] WMI-4440 — Other companies' ads saved by hand with their address, text and picture
+- [x] WMI-4441 — Rules that pause, change a budget, or suggest a new version, by numbers or when a landing page is down, with a dry run and a log, as their owner and under every limit
+- [x] WMI-4442 — Experiments of 2 to 4 sides that end when one is clearly better or on their last day, and can pause the others
+- [x] WMI-4443 — Reviews of a picture with pinned comments, approval by someone else and links to tasks in Work
+- [x] WMI-4444 — A client's page inside its tenant with what ran for it, cost it and brought in, and nothing else
+- [x] WMI-4445 — API for everything the pages do, eleven MCP tools that read, and one that asks a person to pause something or change a budget
 
 ### Web views
 

@@ -8,8 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"slices"
 	"strings"
 )
 
@@ -17,6 +21,20 @@ import (
 // images.
 func ImageProviderNames() []string {
 	return []string{"ai_openai", "ai_xai", "ai_gemini", "ai_openai_compatible"}
+}
+
+// ImageModels are a provider's image models to suggest, the usual one
+// first.
+func ImageModels(provider string) []string {
+	switch provider {
+	case "ai_openai":
+		return []string{"gpt-image-2.6-flare", "gpt-image-2.6-sunburst"}
+	case "ai_gemini":
+		return []string{"gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-lite-image"}
+	case "ai_xai":
+		return []string{"grok-imagine-image-2.0"}
+	}
+	return []string{}
 }
 
 // ImageRequest asks a model for images. Empty settings are the
@@ -30,6 +48,9 @@ type ImageRequest struct {
 	Aspect, Resolution string
 	// Quality, Format and Background are OpenAI's.
 	Quality, Format, Background string
+	// Pictures are what the new picture starts from, such as photos of a
+	// product: Gemini's and OpenAI's only.
+	Pictures []Image
 }
 
 // Image is a picture a model made.
@@ -70,11 +91,18 @@ func GenerateImages(ctx context.Context, p Provider, baseURL, model string, doer
 		if len(image) > 0 {
 			cfg["imageConfig"] = image
 		}
-		body = map[string]any{"contents": gmContents([]Message{Text("user", req.Prompt)}), "generationConfig": cfg}
+		ask := Text("user", req.Prompt)
+		for _, x := range req.Pictures {
+			ask.Content = append(ask.Content, Part{Type: PartImage, MediaType: x.MIME, Data: base64.StdEncoding.EncodeToString(x.Data)})
+		}
+		body = map[string]any{"contents": gmContents([]Message{ask}), "generationConfig": cfg}
 		path = fmt.Sprintf("%s/models/%s:generateContent", base, url.PathEscape(model))
 	case p.Name == "ai_xai":
 		if req.Size != "" || req.Quality != "" || req.Background != "" || req.Format != "" {
 			return nil, Usage{}, errors.New("xAI takes an aspect ratio and a resolution, not a size, quality, background or format")
+		}
+		if len(req.Pictures) > 0 {
+			return nil, Usage{}, errors.New("xAI does not start from other pictures here; choose OpenAI or Gemini")
 		}
 		body = map[string]any{"model": model, "prompt": req.Prompt, "n": max(req.Count, 1), "response_format": "b64_json"}
 		if req.Aspect != "" {
@@ -102,11 +130,18 @@ func GenerateImages(ctx context.Context, p Provider, baseURL, model string, doer
 		return nil, Usage{}, fmt.Errorf("%s makes no images; use an OpenAI, xAI, Gemini or OpenAI-compatible Credential", p.Title)
 	}
 	raw, _ := json.Marshal(body)
+	contentType := "application/json"
+	if p.API == "openai" && len(req.Pictures) > 0 {
+		path = base + "/images/edits"
+		if raw, contentType, err = editForm(body, req.Pictures); err != nil {
+			return nil, Usage{}, err
+		}
+	}
 	hr, err := http.NewRequestWithContext(ctx, "POST", path, bytes.NewReader(raw))
 	if err != nil {
 		return nil, Usage{}, err
 	}
-	hr.Header.Set("Content-Type", "application/json")
+	hr.Header.Set("Content-Type", contentType)
 	hr.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
 	res, err := doer.Do(hr)
 	if err != nil {
@@ -152,6 +187,33 @@ func GenerateImages(ctx context.Context, p Provider, baseURL, model string, doer
 		return nil, usage, fmt.Errorf("%s gave no picture", p.Title)
 	}
 	return images, usage, nil
+}
+
+// editForm is an OpenAI request that starts from pictures.
+func editForm(fields map[string]any, pictures []Image) ([]byte, string, error) {
+	var b bytes.Buffer
+	f := multipart.NewWriter(&b)
+	for _, k := range slices.Sorted(maps.Keys(fields)) {
+		if err := f.WriteField(k, fmt.Sprint(fields[k])); err != nil {
+			return nil, "", err
+		}
+	}
+	for i, x := range pictures {
+		h := textproto.MIMEHeader{}
+		h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="image[]"; filename="picture-%d.%s"`, i+1, strings.TrimPrefix(x.MIME, "image/")))
+		h.Set("Content-Type", x.MIME)
+		part, err := f.CreatePart(h)
+		if err != nil {
+			return nil, "", err
+		}
+		if _, err = part.Write(x.Data); err != nil {
+			return nil, "", err
+		}
+	}
+	if err := f.Close(); err != nil {
+		return nil, "", err
+	}
+	return b.Bytes(), f.FormDataContentType(), nil
 }
 
 func geminiImages(r io.Reader) ([]Image, Usage, error) {

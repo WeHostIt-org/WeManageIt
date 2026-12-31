@@ -32,6 +32,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/netguard"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
@@ -40,7 +41,7 @@ import (
 
 // Tables lists the module's tables, all tenant-owned.
 var Tables = []string{"chatops_connections", "chatops_channels", "chatops_links", "chatops_codes", "chatops_seen",
-	"chatops_requests", "chatops_posts", "chatops_activity", "chatops_rate"}
+	"chatops_requests", "chatops_posts", "chatops_activity", "chatops_rate", "chatops_config", "chatops_config_versions", "chatops_runs"}
 
 // The schema creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after. IDs are Core's, so
@@ -142,6 +143,53 @@ CREATE INDEX chatops_activity_at ON chatops_activity(tenant_id,at DESC);
 CREATE UNIQUE INDEX chatops_rate_one ON chatops_rate(tenant_id,key);
 INSERT INTO module_migrations VALUES('chatops',1);`
 
+// The second version holds the control panel's settings, and requests that
+// wait for another person.
+const schemaV2 = `
+CREATE TABLE chatops_config(
+ id uuid PRIMARY KEY,
+ draft jsonb NOT NULL DEFAULT '{}',
+ published jsonb NOT NULL DEFAULT '{}',
+ version integer NOT NULL DEFAULT 0,
+ number integer NOT NULL DEFAULT 0,
+ draft_by text NOT NULL DEFAULT '',
+ draft_at timestamptz,
+ published_by text NOT NULL DEFAULT '',
+ published_at timestamptz);
+CREATE TABLE chatops_config_versions(
+ id uuid PRIMARY KEY,
+ number integer NOT NULL,
+ config jsonb NOT NULL,
+ changes jsonb NOT NULL DEFAULT '[]',
+ published_by text NOT NULL DEFAULT '',
+ published_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE chatops_requests DROP CONSTRAINT chatops_requests_confirm_in_check;
+ALTER TABLE chatops_requests ADD CONSTRAINT chatops_requests_confirm_in_check CHECK(confirm_in IN ('app','chat','second'));`
+
+const indexesV2 = `
+CREATE UNIQUE INDEX chatops_config_one ON chatops_config(tenant_id);
+CREATE UNIQUE INDEX chatops_config_versions_one ON chatops_config_versions(tenant_id,number);
+INSERT INTO module_migrations VALUES('chatops',2);`
+
+// The third version holds the executions whose end is told in chat.
+const schemaV3 = `
+CREATE TABLE chatops_runs(
+ id uuid PRIMARY KEY,
+ connection_id uuid NOT NULL REFERENCES chatops_connections(id) ON DELETE CASCADE,
+ channel text NOT NULL,
+ message text NOT NULL DEFAULT '',
+ chat_user text NOT NULL DEFAULT '',
+ sealed text NOT NULL DEFAULT '',
+ username text NOT NULL DEFAULT '',
+ command text NOT NULL DEFAULT '',
+ run text NOT NULL,
+ page text NOT NULL DEFAULT '',
+ created_at timestamptz NOT NULL DEFAULT now());`
+
+const indexesV3 = `
+CREATE INDEX chatops_runs_run ON chatops_runs(tenant_id,run);
+INSERT INTO module_migrations VALUES('chatops',3);`
+
 // Limits. A person's own commands are counted before their channel's, and
 // those before the connection's, so one busy account or channel does not
 // lock out everyone.
@@ -166,6 +214,8 @@ const (
 	window = 5 * time.Minute
 	// codeLife is how long a link code works.
 	codeLife = 10 * time.Minute
+	// codeLength is how many letters and digits a link code has.
+	codeLength = 16
 	// requestLife is how long a command waits for its confirmation.
 	requestLife = 10 * time.Minute
 	// seenLife is how long a delivery's ID is remembered. It is far longer
@@ -201,6 +251,17 @@ type Module struct {
 	// AlertsOf an incident's alerts.
 	IncidentOf func(ctx context.Context, alertID int64) string
 	AlertsOf   func(ctx context.Context, incidentID string) []int64
+	// RunStates are executions as they are now, by ID; one that is gone is
+	// left out.
+	RunStates func(ctx context.Context, ids []string) (map[string]RunState, error)
+	// Usage is a server's cpu, memory or disk use in percent over the time
+	// until now, for the charts of alerts.
+	Usage func(ctx context.Context, environmentID, metric string, back time.Duration) ([]float64, error)
+	// RunbookFor is the published Runbook linked to what an alert is about,
+	// "" for none.
+	RunbookFor func(ctx context.Context, a alerts.Alert) string
+	// InGroup reports whether a person is in a WeManageIt group.
+	InGroup func(ctx context.Context, userID, groupID string) bool
 	// Client and Hosts replace the guarded client and the hosted platforms'
 	// addresses in tests; Now replaces the clock.
 	Client *http.Client
@@ -216,8 +277,13 @@ type Module struct {
 	// unverified counts requests nobody verified, events those that were.
 	unverified, events minuteCounts
 
+	asked suggestions
+
 	openMu sync.Mutex
 	opened map[string]openedSecrets
+
+	configMu sync.Mutex
+	configs  map[tenant.ID]cachedConfig
 }
 
 // minuteCounts counts by key within the current minute, in this Core's
@@ -296,12 +362,14 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.chatops.schema'))`); err != nil {
 		return nil, err
 	}
-	var applied bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='chatops' AND version=1)`).Scan(&applied); err != nil {
+	var applied int
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM module_migrations WHERE module='chatops'`).Scan(&applied); err != nil {
 		return nil, err
 	}
-	if !applied {
-		if _, err = tx.Exec(ctx, schemaV1); err != nil {
+	steps := []struct{ schema, indexes string }{{schemaV1, indexesV1}, {schemaV2, indexesV2}, {schemaV3, indexesV3}}
+	steps = steps[min(applied, len(steps)):]
+	for _, x := range steps {
+		if _, err = tx.Exec(ctx, x.schema); err != nil {
 			return nil, err
 		}
 	}
@@ -310,8 +378,8 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
-	if !applied {
-		if _, err = tx.Exec(ctx, indexesV1); err != nil {
+	for _, x := range steps {
+		if _, err = tx.Exec(ctx, x.indexes); err != nil {
 			return nil, err
 		}
 	}
@@ -322,14 +390,23 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 func (m *Module) Run(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
+	soon := time.NewTicker(followEvery)
+	defer soon.Stop()
 	for {
 		if err := m.prune(tenant.AsPlatform(ctx)); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "ChatOps: removing expired rows failed", "error", err)
 		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
+		for again := true; again; {
+			select {
+			case <-ctx.Done():
+				return
+			case <-soon.C:
+				if err := m.followUp(ctx); err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "ChatOps: looking for ended executions failed", "error", err)
+				}
+			case <-t.C:
+				again = false
+			}
 		}
 	}
 }
@@ -345,6 +422,7 @@ func (m *Module) prune(ctx context.Context) error {
 		{`DELETE FROM chatops_requests WHERE expires_at<$1`, now.Add(-24 * time.Hour)},
 		{`DELETE FROM chatops_activity WHERE at<$1`, now.Add(-activityLife)},
 		{`DELETE FROM chatops_posts WHERE created_at<$1`, now.Add(-activityLife)},
+		{`DELETE FROM chatops_runs WHERE created_at<$1`, now.Add(-followLife)},
 		{`DELETE FROM chatops_rate WHERE window_start<$1`, now.Add(-time.Hour)},
 	} {
 		if _, err := m.DB.Exec(ctx, x.sql, x.at); err != nil {
@@ -427,7 +505,7 @@ type Channel struct {
 
 // Groups are the command groups a channel allows, in the order the form
 // lists them.
-var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "page", "containers", "run", "approvals", "issues"}
+var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "incidents", "page", "containers", "power", "logs", "deploy", "backups", "run", "approvals", "issues", "killswitch"}
 
 func (m *Module) connections(ctx context.Context, where string, args ...any) ([]Connection, error) {
 	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,addresses,version,last_event_at,last_refused_at,created_at,tenant_id

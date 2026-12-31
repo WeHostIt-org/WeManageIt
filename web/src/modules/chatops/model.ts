@@ -46,7 +46,8 @@ export type ChatRequest = {
   channel: string;
   command: string;
   summary: string;
-  confirmIn: "app" | "chat";
+  /** second waits for another person, in the channel. */
+  confirmIn: "app" | "chat" | "second";
   createdAt: string;
   expiresAt: string;
 };
@@ -69,6 +70,8 @@ export type ChatOverview = {
   providers: ChatProvider[];
   groups: string[];
   base: string;
+  /** stats count today's commands, for those who manage connections. */
+  stats?: { commands: number; refused: number };
 };
 
 export type ChatActivity = {
@@ -107,11 +110,17 @@ export const groupNames: Record<string, string> = {
   oncall: "Read On Call",
   observe: "Show Charts",
   "alert-actions": "Acknowledge, Silence and Resolve Alerts",
+  incidents: "Move Incidents On",
   page: "Page On-Call",
   containers: "Restart Containers",
+  power: "Start and Stop Containers",
+  logs: "Read Container Logs",
+  deploy: "Deploy Stacks",
+  backups: "Run Backups",
   run: "Run Allowed Actions and Procedures",
   approvals: "Answer Approvals",
   issues: "Create Work Issues",
+  killswitch: "Use Kill Switches",
 };
 
 export const groupName = (g: string) => groupNames[g] ?? g;
@@ -140,14 +149,14 @@ export function setupSteps(provider: string, endpoint: string): string[] {
     case "discord":
       return [
         `In the application's General Information, set Interactions Endpoint URL to ${endpoint}`,
-        "Invite the bot to your server with the bot and applications.commands scopes and the Send Messages permission.",
+        "Invite the bot to your server with the bot and applications.commands scopes and the Send Messages, Embed Links and Attach Files permissions.",
         "Choose Register Command here. The /wmi command then shows in the server.",
       ];
     case "slack":
       return [
         `Add a slash command /wmi with the Request URL ${endpoint}`,
         "Turn on Interactivity with the same Request URL.",
-        "Give the bot the chat:write and commands scopes, install the app and invite the bot to the channels.",
+        "Give the bot the chat:write, commands and files:write scopes, install the app and invite the bot to the channels.",
       ];
     case "telegram":
       return [

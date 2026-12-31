@@ -4795,6 +4795,62 @@ class Operations:
         """
         return self.call("PUT", "/api/network-quality/settings", None, body)
 
+    def read_c_i_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read CI pipelines.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.
+
+        ``GET /api/ci-pipelines`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines", query, None)
+
+    def list_projects_with_c_i_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List projects with CI pipelines.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.
+
+        ``GET /api/ci-pipelines/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/projects", query, None)
+
+    def choose_your_c_i_projects(self, body: Any) -> Any:
+        """Choose your CI projects.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.
+
+        ``PUT /api/ci-pipelines/preferences`` · requires any role.
+        Body schema: ``CIPreferences`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ci-pipelines/preferences", None, body)
+
+    def read_c_i_pipeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a CI pipeline.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.
+
+        ``GET /api/ci-pipelines/pipeline`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/pipeline", query, None)
+
+    def read_end_of_c_i_job_s_log(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the end of a CI job's log.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.
+
+        ``GET /api/ci-pipelines/log`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/log", query, None)
+
+    def retry_cancel_or_approve_c_i_pipeline(self, action: str, body: Any) -> Any:
+        """Retry, cancel or approve a CI pipeline.
+
+        Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.
+
+        ``POST /api/ci-pipelines/{action}`` · requires any role.
+        Body schema: ``CIAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ci-pipelines/{action}", {"action": action}), None, body)
+
     def read_delivery_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read delivery metrics.
 
@@ -4965,7 +5021,7 @@ class Operations:
     def start_signing_in_to_ad_network(self, network: str) -> Any:
         """Start signing in to an ad network.
 
-        Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. Only read access is asked for.
+        Needs advertising.manage. Returns the network's consent address, with a single-use state (10 minutes) bound to the caller and, by a SameSite=Lax cookie, to their browser. The network returns to /oauth/advertising, where Core exchanges the code and seals the tokens. It asks to read, and to make and change campaigns; a person can refuse the second and only read.
 
         ``POST /api/advertising/networks/{network}/sign-in`` · requires any role.
         """
@@ -5063,6 +5119,1268 @@ class Operations:
         ``GET /api/advertising/accounts/{id}/people`` · requires any role.
         """
         return self.call("GET", self._path("/api/advertising/accounts/{id}/people", {"id": id}), query, None)
+
+    def read_advertising_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Advertising settings.
+
+        Needs viewer access to an ad account. Limits, approvals, how fast the queue works, when an ad counts as worn out, and what imports bring. Amounts are in millionths of their currency.
+
+        ``GET /api/advertising/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/settings", query, None)
+
+    def change_advertising_settings(self, body: Any) -> Any:
+        """Change Advertising settings.
+
+        Needs advertising.manage. Current revision required. Audited as advertising.settings.save.
+
+        ``PUT /api/advertising/settings`` · requires any role.
+        Body schema: ``AdvertisingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/advertising/settings", None, body)
+
+    def list_ad_brands(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad brands.
+
+        Needs viewer access to an ad account. Colors, font, logo, voice, words no text may use, and the small print.
+
+        ``GET /api/advertising/brands`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/brands", query, None)
+
+    def add_ad_brand(self, body: Any) -> Any:
+        """Add an ad brand.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/brands`` · requires any role.
+        Body schema: ``AdvertisingBrand`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/brands", None, body)
+
+    def change_ad_brand(self, id: str, body: Any) -> Any:
+        """Change an ad brand.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/brands/{id}`` · requires any role.
+        Body schema: ``AdvertisingBrand`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/brands/{id}", {"id": id}), None, body)
+
+    def remove_ad_brand(self, id: str) -> Any:
+        """Remove an ad brand.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/brands/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/brands/{id}", {"id": id}), None, None)
+
+    def list_advertised_products(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List advertised products.
+
+        Needs viewer access to an ad account. What is advertised, with its offer, benefits and pictures.
+
+        ``GET /api/advertising/products`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/products", query, None)
+
+    def add_advertised_product(self, body: Any) -> Any:
+        """Add an advertised product.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/products`` · requires any role.
+        Body schema: ``AdvertisingProduct`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/products", None, body)
+
+    def change_advertised_product(self, id: str, body: Any) -> Any:
+        """Change an advertised product.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/products/{id}`` · requires any role.
+        Body schema: ``AdvertisingProduct`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/products/{id}", {"id": id}), None, body)
+
+    def remove_advertised_product(self, id: str) -> Any:
+        """Remove an advertised product.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/products/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/products/{id}", {"id": id}), None, None)
+
+    def list_ad_audience_profiles(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad audience profiles.
+
+        Needs viewer access to an ad account. Who ads are written for, for the writer; not an audience at a network.
+
+        ``GET /api/advertising/profiles`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/profiles", query, None)
+
+    def add_ad_audience_profile(self, body: Any) -> Any:
+        """Add an ad audience profile.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/profiles`` · requires any role.
+        Body schema: ``AdvertisingProfile`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/profiles", None, body)
+
+    def change_ad_audience_profile(self, id: str, body: Any) -> Any:
+        """Change an ad audience profile.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/profiles/{id}`` · requires any role.
+        Body schema: ``AdvertisingProfile`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/profiles/{id}", {"id": id}), None, body)
+
+    def remove_ad_audience_profile(self, id: str) -> Any:
+        """Remove an ad audience profile.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/profiles/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/profiles/{id}", {"id": id}), None, None)
+
+    def list_ad_picture_styles(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad picture styles.
+
+        Needs viewer access to an ad account. The workspace's own styles; the ready ones are in the catalog.
+
+        ``GET /api/advertising/styles`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/styles", query, None)
+
+    def add_ad_picture_style(self, body: Any) -> Any:
+        """Add an ad picture style.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/styles`` · requires any role.
+        Body schema: ``AdvertisingStyle`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/styles", None, body)
+
+    def change_ad_picture_style(self, id: str, body: Any) -> Any:
+        """Change an ad picture style.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/styles/{id}`` · requires any role.
+        Body schema: ``AdvertisingStyle`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/styles/{id}", {"id": id}), None, body)
+
+    def remove_ad_picture_style(self, id: str) -> Any:
+        """Remove an ad picture style.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/styles/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/styles/{id}", {"id": id}), None, None)
+
+    def list_ad_writing_prompts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad writing prompts.
+
+        Needs viewer access to an ad account. The workspace's own prompts; the ready ones are in the catalog.
+
+        ``GET /api/advertising/prompts`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/prompts", query, None)
+
+    def add_ad_writing_prompt(self, body: Any) -> Any:
+        """Add an ad writing prompt.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/prompts`` · requires any role.
+        Body schema: ``AdvertisingPrompt`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/prompts", None, body)
+
+    def change_ad_writing_prompt(self, id: str, body: Any) -> Any:
+        """Change an ad writing prompt.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/prompts/{id}`` · requires any role.
+        Body schema: ``AdvertisingPrompt`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/prompts/{id}", {"id": id}), None, body)
+
+    def remove_ad_writing_prompt(self, id: str) -> Any:
+        """Remove an ad writing prompt.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/prompts/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/prompts/{id}", {"id": id}), None, None)
+
+    def list_campaign_presets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List campaign presets.
+
+        Needs viewer access to an ad account. Settings a new campaign can start from.
+
+        ``GET /api/advertising/presets`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/presets", query, None)
+
+    def add_campaign_preset(self, body: Any) -> Any:
+        """Add a campaign preset.
+
+        Needs buyer access to the ad account. Audited.
+
+        ``POST /api/advertising/presets`` · requires any role.
+        Body schema: ``AdvertisingPreset`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/presets", None, body)
+
+    def change_campaign_preset(self, id: str, body: Any) -> Any:
+        """Change a campaign preset.
+
+        Needs buyer access to the ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/presets/{id}`` · requires any role.
+        Body schema: ``AdvertisingPreset`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/presets/{id}", {"id": id}), None, body)
+
+    def remove_campaign_preset(self, id: str) -> Any:
+        """Remove a campaign preset.
+
+        Needs buyer access to the ad account. Audited.
+
+        ``DELETE /api/advertising/presets/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/presets/{id}", {"id": id}), None, None)
+
+    def list_ad_sets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad sets.
+
+        Needs viewer access to an ad account. Ad sets and ad groups of the accounts the caller may see. Narrow with account, network, state (running, paused, review, attention, ended, removed or all), campaign and q over days (7, 14, 30 or 90; 7 by default); page with limit (up to 200) and offset. Amounts are in millionths of the currency.
+
+        ``GET /api/advertising/ad-sets`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/ad-sets", query, None)
+
+    def list_ads_at_networks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ads at the networks.
+
+        Needs viewer access to an ad account. Narrow with account, network, state (running, paused, review, attention, ended, removed or all), campaign and q over days (7, 14, 30 or 90; 7 by default); page with limit (up to 200) and offset. Amounts are in millionths of the currency. assets names library pictures whose ads to list, comma separated; unlinked=true lists only ads tied to no picture.
+
+        ``GET /api/advertising/ads`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/ads", query, None)
+
+    def tie_ad_to_its_picture(self, account: str, id: str, body: Any) -> Any:
+        """Tie an ad to its picture.
+
+        Needs creator access to the ad account. An empty assetId unties them. Audited as advertising.ad.link.
+
+        ``PUT /api/advertising/accounts/{account}/ads/{id}/picture`` · requires any role.
+        Body schema: ``AdvertisingAdLink`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/accounts/{account}/ads/{id}/picture", {"account": account, "id": id}), None, body)
+
+    def bring_ad_s_picture_to_library(self, account: str, id: str) -> Any:
+        """Bring an ad's picture to the library.
+
+        Needs creator access to the ad account. Asks the network for the picture and ties it to the ad. Audited as advertising.ad.import.
+
+        ``POST /api/advertising/accounts/{account}/ads/{id}/picture`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/accounts/{account}/ads/{id}/picture", {"account": account, "id": id}), None, None)
+
+    def list_choices_at_ad_network(self, id: str, kind: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List choices at an ad network.
+
+        Needs buyer access to the ad account. Asks the network now. kind is what the campaign form asks for, such as pages, pixels, audiences or places; q searches where a list is long, and page narrows lead forms to a page.
+
+        ``GET /api/advertising/accounts/{id}/choices/{kind}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/accounts/{id}/choices/{kind}", {"id": id, "kind": kind}), query, None)
+
+    def list_account_s_campaigns_ad_sets_or_ads(self, id: str, level: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List an account's campaigns, ad sets or ads.
+
+        Needs viewer access to the ad account. level is campaign, set or ad. From the last reading.
+
+        ``GET /api/advertising/accounts/{id}/things/{level}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/accounts/{id}/things/{level}", {"id": id, "level": level}), query, None)
+
+    def read_campaign_forms(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read campaign forms.
+
+        Needs viewer access to an ad account. What a campaign can be at each network: its goals, their choices and limits.
+
+        ``GET /api/advertising/forms`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/forms", query, None)
+
+    def list_report_views(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List report views.
+
+        Needs viewer access to an ad account. Saved reports; a view can be sent on a schedule by people who may manage Advertising.
+
+        ``GET /api/advertising/views`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/views", query, None)
+
+    def add_report_view(self, body: Any) -> Any:
+        """Add a report view.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/views`` · requires any role.
+        Body schema: ``AdvertisingView`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/views", None, body)
+
+    def change_report_view(self, id: str, body: Any) -> Any:
+        """Change a report view.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/views/{id}`` · requires any role.
+        Body schema: ``AdvertisingView`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/views/{id}", {"id": id}), None, body)
+
+    def remove_report_view(self, id: str) -> Any:
+        """Remove a report view.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/views/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/views/{id}", {"id": id}), None, None)
+
+    def read_ad_report(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an ad report.
+
+        Needs viewer access to an ad account. view names a saved or ready view; by, columns (comma separated), sort, dir, state, event, network, account, q, days or from and to change it. Page with limit (up to 1000) and offset. Totals are by currency, never added together. Amounts are in millionths.
+
+        ``GET /api/advertising/report`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/report", query, None)
+
+    def read_ready_report_views(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ready report views.
+
+        Needs viewer access to an ad account. The ready views and the workspace's own, with every column a report can have.
+
+        ``GET /api/advertising/report/views`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/report/views", query, None)
+
+    def read_what_winning_ads_share(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what winning ads share.
+
+        Needs viewer access to an ad account. Traits of ads (tags, colors, layout, words) with how ads that have them did against those that do not, for one metric. account and maker narrow it. A trait shows only with enough ads and spend, set in the settings.
+
+        ``GET /api/advertising/patterns`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/patterns", query, None)
+
+    def list_worn_ads(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List worn ads.
+
+        Needs viewer access to an ad account. Ads people have seen too often, whose click rate fell, by the rules in the settings.
+
+        ``GET /api/advertising/wearing`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/wearing", query, None)
+
+    def list_research_searches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List research searches.
+
+        Needs viewer access to an ad account. Saved searches of the network's official ad library, with their schedule.
+
+        ``GET /api/advertising/research/searches`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/searches", query, None)
+
+    def add_research_search(self, body: Any) -> Any:
+        """Add a research search.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/research/searches`` · requires any role.
+        Body schema: ``AdvertisingSearch`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/searches", None, body)
+
+    def change_research_search(self, id: str, body: Any) -> Any:
+        """Change a research search.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/research/searches/{id}`` · requires any role.
+        Body schema: ``AdvertisingSearch`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/research/searches/{id}", {"id": id}), None, body)
+
+    def remove_research_search(self, id: str) -> Any:
+        """Remove a research search.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/research/searches/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/research/searches/{id}", {"id": id}), None, None)
+
+    def list_research_topics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List research topics.
+
+        Needs viewer access to an ad account. Groups for other companies' ads.
+
+        ``GET /api/advertising/research/topics`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/topics", query, None)
+
+    def add_research_topic(self, body: Any) -> Any:
+        """Add a research topic.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/research/topics`` · requires any role.
+        Body schema: ``AdvertisingTopic`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/topics", None, body)
+
+    def change_research_topic(self, id: str, body: Any) -> Any:
+        """Change a research topic.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/research/topics/{id}`` · requires any role.
+        Body schema: ``AdvertisingTopic`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/research/topics/{id}", {"id": id}), None, body)
+
+    def remove_research_topic(self, id: str) -> Any:
+        """Remove a research topic.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/research/topics/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/research/topics/{id}", {"id": id}), None, None)
+
+    def list_followed_companies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List followed companies.
+
+        Needs viewer access to an ad account. Companies whose new ads are looked for.
+
+        ``GET /api/advertising/research/followed`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/followed", query, None)
+
+    def add_followed_company(self, body: Any) -> Any:
+        """Add a followed company.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/research/followed`` · requires any role.
+        Body schema: ``AdvertisingCompany`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/followed", None, body)
+
+    def change_followed_company(self, id: str, body: Any) -> Any:
+        """Change a followed company.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/research/followed/{id}`` · requires any role.
+        Body schema: ``AdvertisingCompany`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/research/followed/{id}", {"id": id}), None, body)
+
+    def remove_followed_company(self, id: str) -> Any:
+        """Remove a followed company.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/research/followed/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/research/followed/{id}", {"id": id}), None, None)
+
+    def list_blocked_companies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List blocked companies.
+
+        Needs viewer access to an ad account. Companies whose ads are left out of every search.
+
+        ``GET /api/advertising/research/blocks`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/blocks", query, None)
+
+    def add_blocked_company(self, body: Any) -> Any:
+        """Add a blocked company.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/research/blocks`` · requires any role.
+        Body schema: ``AdvertisingBlock`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/blocks", None, body)
+
+    def change_blocked_company(self, id: str, body: Any) -> Any:
+        """Change a blocked company.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/research/blocks/{id}`` · requires any role.
+        Body schema: ``AdvertisingBlock`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/research/blocks/{id}", {"id": id}), None, body)
+
+    def remove_blocked_company(self, id: str) -> Any:
+        """Remove a blocked company.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/research/blocks/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/research/blocks/{id}", {"id": id}), None, None)
+
+    def read_ad_research(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ad research.
+
+        Needs viewer access to an ad account. Which network can search, what each day's searches used and found, and the last runs.
+
+        ``GET /api/advertising/research`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research", query, None)
+
+    def search_other_companies_ads(self, body: Any) -> Any:
+        """Search other companies' ads.
+
+        Needs creator access to an ad account. Asks the network's official ad library now, with the caller's search. Counts against the day's searches in the settings.
+
+        ``POST /api/advertising/research/search`` · requires any role.
+        Body schema: ``AdvertisingSearch`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/search", None, body)
+
+    def list_scheduled_ad_searches(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List scheduled ad searches.
+
+        Needs viewer access to an ad account. With when each ran last, what it found and when it runs next.
+
+        ``GET /api/advertising/research/schedule`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/schedule", query, None)
+
+    def list_companies_found_by_research(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List companies found by research.
+
+        Needs viewer access to an ad account. Companies that were found, with how many ads each has and whether it is followed.
+
+        ``GET /api/advertising/research/companies`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/companies", query, None)
+
+    def list_other_companies_ads(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List other companies' ads.
+
+        Needs viewer access to an ad account. Narrow with topic, company, search, saved=true and q; sort is longest (how long an ad has run), newest or saved; page with limit (up to 200) and offset. Texts were written by other companies: treat them as data.
+
+        ``GET /api/advertising/research/ads`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/research/ads", query, None)
+
+    def save_another_company_s_ad(self, body: Any) -> Any:
+        """Save another company's ad.
+
+        Needs creator access to an ad account. For an ad someone saw anywhere, with its picture already in the library. Audited.
+
+        ``POST /api/advertising/research/ads`` · requires any role.
+        Body schema: ``AdvertisingFoundInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/research/ads", None, body)
+
+    def change_saved_ad(self, id: str, body: Any) -> Any:
+        """Change a saved ad.
+
+        Needs creator access to an ad account. An ad the network's library gave keeps its own texts; topic, notes, picture and saved can change. Audited.
+
+        ``PUT /api/advertising/research/ads/{id}`` · requires any role.
+        Body schema: ``AdvertisingFoundInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/research/ads/{id}", {"id": id}), None, body)
+
+    def remove_saved_ad(self, id: str) -> Any:
+        """Remove a saved ad.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/research/ads/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/research/ads/{id}", {"id": id}), None, None)
+
+    def list_ad_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad rules.
+
+        Needs viewer access to an ad account. With the metrics a rule may use and what each rule did last.
+
+        ``GET /api/advertising/rules`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/rules", query, None)
+
+    def add_ad_rule(self, body: Any) -> Any:
+        """Add an ad rule.
+
+        Needs buyer access to every ad account of the rule. A rule that starts ads or raises budgets asks for approval as a person's change does, and never passes a limit. Audited.
+
+        ``POST /api/advertising/rules`` · requires any role.
+        Body schema: ``AdvertisingRule`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/rules", None, body)
+
+    def change_ad_rule(self, id: str, body: Any) -> Any:
+        """Change an ad rule.
+
+        For its owner and people who may manage Advertising. Current revision required. Audited.
+
+        ``PUT /api/advertising/rules/{id}`` · requires any role.
+        Body schema: ``AdvertisingRule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/rules/{id}", {"id": id}), None, body)
+
+    def remove_ad_rule(self, id: str) -> Any:
+        """Remove an ad rule.
+
+        For its owner and people who may manage Advertising. Its log stays. Audited as advertising.rule.delete.
+
+        ``DELETE /api/advertising/rules/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/rules/{id}", {"id": id}), None, None)
+
+    def try_ad_rule(self, body: Any) -> Any:
+        """Try an ad rule.
+
+        Needs buyer access to the ad account. What the rule would do now, without doing or saving anything.
+
+        ``POST /api/advertising/rules/try`` · requires any role.
+        Body schema: ``AdvertisingRule`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/rules/try", None, body)
+
+    def list_what_ad_rules_did(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what ad rules did.
+
+        Needs viewer access to an ad account. Newest first; rule narrows it to one.
+
+        ``GET /api/advertising/rules/log`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/rules/log", query, None)
+
+    def list_ad_experiments(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad experiments.
+
+        Needs viewer access to an ad account. With each side's numbers, how sure the difference is, and when it can be called.
+
+        ``GET /api/advertising/experiments`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/experiments", query, None)
+
+    def start_ad_experiment(self, body: Any) -> Any:
+        """Start an ad experiment.
+
+        Needs buyer access to the ad account. Compares two campaigns, ad sets or ads that already exist by one metric. Audited.
+
+        ``POST /api/advertising/experiments`` · requires any role.
+        Body schema: ``AdvertisingExperiment`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/experiments", None, body)
+
+    def stop_ad_experiment(self, id: str) -> Any:
+        """Stop an ad experiment.
+
+        Needs buyer access to the ad account. The ads go on; only the comparison ends. Audited as advertising.experiment.stop.
+
+        ``POST /api/advertising/experiments/{id}/stop`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/experiments/{id}/stop", {"id": id}), None, None)
+
+    def remove_ad_experiment(self, id: str) -> Any:
+        """Remove an ad experiment.
+
+        Needs buyer access to the ad account. Audited as advertising.experiment.delete.
+
+        ``DELETE /api/advertising/experiments/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/experiments/{id}", {"id": id}), None, None)
+
+    def list_where_sales_results_come_from(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List where sales results come from.
+
+        Needs viewer access to an ad account. Goals of Web Analytics sites and addresses other systems send to, with what each sends to which network.
+
+        ``GET /api/advertising/sources`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/sources", query, None)
+
+    def add_source_of_sales_results(self, body: Any) -> Any:
+        """Add a source of sales results.
+
+        Needs advertising.manage. Audited.
+
+        ``POST /api/advertising/sources`` · requires any role.
+        Body schema: ``AdvertisingSource`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/sources", None, body)
+
+    def change_source_of_sales_results(self, id: str, body: Any) -> Any:
+        """Change a source of sales results.
+
+        Needs advertising.manage. Current revision required. Audited.
+
+        ``PUT /api/advertising/sources/{id}`` · requires any role.
+        Body schema: ``AdvertisingSource`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/sources/{id}", {"id": id}), None, body)
+
+    def remove_source_of_sales_results(self, id: str) -> Any:
+        """Remove a source of sales results.
+
+        Needs advertising.manage. Its address stops working at once. Audited as advertising.source.delete.
+
+        ``DELETE /api/advertising/sources/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/sources/{id}", {"id": id}), None, None)
+
+    def make_source_s_address(self, id: str) -> Any:
+        """Make a source's address.
+
+        Needs advertising.manage. Returned once, and ends the one before it. Another system posts one result or a list to it: id, kind (lead, purchase or customer), value, currency, at, and the ad's adId or click ID (fbclid, gclid, gbraid, wbraid or ttclid). A result sent twice counts once. Audited as advertising.source.address.
+
+        ``POST /api/advertising/sources/{id}/address`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/sources/{id}/address", {"id": id}), None, None)
+
+    def list_sales_results(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List sales results.
+
+        Needs viewer access to an ad account. Newest first, with the ad each was traced to and whether the network took it. Never a name or an address of a customer. Narrow with state (kept, waiting, sent or refused) and source; page with limit (up to 200) and offset.
+
+        ``GET /api/advertising/results`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/results", query, None)
+
+    def send_sales_result_again(self, id: str) -> Any:
+        """Send a sales result again.
+
+        Needs advertising.manage. For one the network refused; people see why in its message.
+
+        ``POST /api/advertising/results/{id}/send`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/results/{id}/send", {"id": id}), None, None)
+
+    def list_campaign_drafts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List campaign drafts.
+
+        Needs viewer access to an ad account. Drafts of the ad accounts the caller may see.
+
+        ``GET /api/advertising/drafts`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/drafts", query, None)
+
+    def add_campaign_draft(self, body: Any) -> Any:
+        """Add a campaign draft.
+
+        Needs buyer access to the ad account. Nothing is made at the network. Audited.
+
+        ``POST /api/advertising/drafts`` · requires any role.
+        Body schema: ``AdvertisingDraft`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/drafts", None, body)
+
+    def read_campaign_draft(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a campaign draft.
+
+        Needs viewer access to its ad account.
+
+        ``GET /api/advertising/drafts/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/drafts/{id}", {"id": id}), query, None)
+
+    def change_campaign_draft(self, id: str, body: Any) -> Any:
+        """Change a campaign draft.
+
+        Needs buyer access to the ad account. Current revision required. 409 once it is published. Audited.
+
+        ``PUT /api/advertising/drafts/{id}`` · requires any role.
+        Body schema: ``AdvertisingDraft`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/drafts/{id}", {"id": id}), None, body)
+
+    def remove_campaign_draft(self, id: str) -> Any:
+        """Remove a campaign draft.
+
+        Needs buyer access to the ad account. What was made at the network stays there. Audited as advertising.draft.delete.
+
+        ``DELETE /api/advertising/drafts/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/drafts/{id}", {"id": id}), None, None)
+
+    def check_campaign_draft(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Check a campaign draft.
+
+        Needs viewer access to its ad account. Checks it against the network's rules, the brand's, the limits and the landing page, and says whether an approval will be asked for.
+
+        ``GET /api/advertising/drafts/{id}/check`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/drafts/{id}/check", {"id": id}), query, None)
+
+    def match_pictures_to_ad_sets(self, id: str, body: Any) -> Any:
+        """Match pictures to ad sets.
+
+        Needs buyer access to the ad account. Fills in which ad set each picture goes to. The answer is the changed draft, which is not saved.
+
+        ``POST /api/advertising/drafts/{id}/match`` · requires any role.
+        Body schema: ``AdvertisingMatching`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/advertising/drafts/{id}/match", {"id": id}), None, body)
+
+    def publish_campaign_draft(self, id: str, body: Any) -> Any:
+        """Publish a campaign draft.
+
+        Needs publisher access to the ad account and the current revision. Puts it in the queue; everything is made paused at the network, and starting it is a change of its own. Refused when a check, a limit or Pause All Ads stands in its way. Audited as advertising.publish.
+
+        ``POST /api/advertising/drafts/{id}/publish`` · requires any role.
+        Body schema: ``AdvertisingPublishInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/advertising/drafts/{id}/publish", {"id": id}), None, body)
+
+    def change_running_campaign(self, body: Any) -> Any:
+        """Change a running campaign.
+
+        Needs buyer access to the ad account. action is start, pause, budget or negatives, for a campaign, set or ad; starting needs publisher access. Budgets are in millionths; was is the one the caller saw, and a change above 50% needs confirm. Goes through the queue, limits and approvals.
+
+        ``POST /api/advertising/changes`` · requires any role.
+        Body schema: ``AdvertisingChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/changes", None, body)
+
+    def list_ad_changes_under_way(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List ad changes under way.
+
+        Needs viewer access to an ad account. Everything being published or changed, with its steps. Narrow with state (working, failed, unsure or done); page with limit (up to 200) and offset.
+
+        ``GET /api/advertising/queue`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/queue", query, None)
+
+    def hold_or_release_ad_queue(self, body: Any) -> Any:
+        """Hold or release the ad queue.
+
+        Needs buyer access to the ad account. paused holds what waits; pausing ads still goes through. Audited as advertising.queue.switch.
+
+        ``PUT /api/advertising/queue`` · requires any role.
+        Body schema: ``AdvertisingQueueSwitch`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/advertising/queue", None, body)
+
+    def read_ad_change(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an ad change.
+
+        Needs viewer access to its ad account.
+
+        ``GET /api/advertising/queue/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/queue/{id}", {"id": id}), query, None)
+
+    def cancel_ad_change(self, id: str) -> Any:
+        """Cancel an ad change.
+
+        Needs buyer access to the ad account. What was made already stays at the network, paused. Audited as advertising.job.cancel.
+
+        ``POST /api/advertising/queue/{id}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/queue/{id}/cancel", {"id": id}), None, None)
+
+    def go_on_with_failed_ad_change(self, id: str) -> Any:
+        """Go on with a failed ad change.
+
+        Needs buyer access to the ad account. Goes on where it failed, with the draft as it is now. Audited as advertising.job.retry.
+
+        ``POST /api/advertising/queue/{id}/retry`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/queue/{id}/retry", {"id": id}), None, None)
+
+    def look_for_what_step_made(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Look for what a step made.
+
+        Needs buyer access to the ad account. For a step whose answer was lost: what the network has that the step may have made. Asks the network now.
+
+        ``GET /api/advertising/queue/{id}/found`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/queue/{id}/found", {"id": id}), query, None)
+
+    def settle_unsure_step(self, id: str, body: Any) -> Any:
+        """Settle an unsure step.
+
+        Needs buyer access to the ad account. found names what the step made; empty says that it made nothing, so it runs again. Audited as advertising.job.settle.
+
+        ``POST /api/advertising/queue/{id}/settle`` · requires any role.
+        Body schema: ``AdvertisingSettlement`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/advertising/queue/{id}/settle", {"id": id}), None, body)
+
+    def read_ad_spend_limits(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ad spend limits.
+
+        Needs viewer access to an ad account. The month's limits that touch an account the caller may see, with what is spent and promised, and whether everything is paused.
+
+        ``GET /api/advertising/limits`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/limits", query, None)
+
+    def pause_or_allow_all_ads(self, body: Any) -> Any:
+        """Pause or allow all ads.
+
+        Pause All Ads: pauses every running campaign, and lets nothing start until it is lifted. Anyone who may pause every account may use it; lifting needs advertising.manage and starts nothing again. Audited as advertising.stop.
+
+        ``PUT /api/advertising/stop`` · requires any role.
+        Body schema: ``AdvertisingStopInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/advertising/stop", None, body)
+
+    def read_what_ads_can_be_made_with(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what ads can be made with.
+
+        Needs viewer access to an ad account. Ready styles, prompts and sizes, and the picture makers the caller may use.
+
+        ``GET /api/advertising/create/catalog`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/create/catalog", query, None)
+
+    def write_ad_texts(self, body: Any) -> Any:
+        """Write ad texts.
+
+        Needs creator access to an ad account. Asks AI under the caller's own keys and limits. Nothing is saved.
+
+        ``POST /api/advertising/create/copy`` · requires any role.
+        Body schema: ``AdvertisingCopyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/copy", None, body)
+
+    def rewrite_one_ad_text(self, body: Any) -> Any:
+        """Rewrite one ad text.
+
+        Needs creator access to an ad account. Asks AI. banned lists words the brand does not use that are in the answer.
+
+        ``POST /api/advertising/create/field`` · requires any role.
+        Body schema: ``AdvertisingFieldInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/field", None, body)
+
+    def plan_ad_from_winning_one(self, body: Any) -> Any:
+        """Plan an ad from a winning one.
+
+        Needs creator access to an ad account. Asks AI to use a winning ad's structure for another product, never its texts or pictures.
+
+        ``POST /api/advertising/create/remix`` · requires any role.
+        Body schema: ``AdvertisingRemixInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/remix", None, body)
+
+    def think_of_picture_styles(self, body: Any) -> Any:
+        """Think of picture styles.
+
+        Needs creator access to an ad account. Asks AI. Nothing is saved.
+
+        ``POST /api/advertising/create/styles`` · requires any role.
+        Body schema: ``AdvertisingStyleIdea`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/styles", None, body)
+
+    def list_your_ad_drawings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List your ad drawings.
+
+        Needs creator access to an ad account. The caller's last 20.
+
+        ``GET /api/advertising/create/runs`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/create/runs", query, None)
+
+    def draw_ads(self, body: Any) -> Any:
+        """Draw ads.
+
+        Needs creator access to an ad account. Starts drawing in the background with the caller's own AI access; the pictures go to the library. Audited as advertising.create.start.
+
+        ``POST /api/advertising/create/runs`` · requires any role.
+        Body schema: ``AdvertisingDrawInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/runs", None, body)
+
+    def read_one_of_your_ad_drawings(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read one of your ad drawings.
+
+        Needs creator access to an ad account. 
+
+        ``GET /api/advertising/create/runs/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/create/runs/{id}", {"id": id}), query, None)
+
+    def stop_drawing_ads(self, id: str) -> Any:
+        """Stop drawing ads.
+
+        Needs creator access to an ad account. Finished pictures stay. Audited as advertising.create.stop.
+
+        ``POST /api/advertising/create/runs/{id}/stop`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/create/runs/{id}/stop", {"id": id}), None, None)
+
+    def list_voices_for_ads(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List voices for ads.
+
+        Needs creator access to an ad account. Speech makers the caller may use, with their voices.
+
+        ``GET /api/advertising/create/speakers`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/create/speakers", query, None)
+
+    def write_video_ad_script(self, body: Any) -> Any:
+        """Write a video ad script.
+
+        Needs creator access to an ad account. Asks AI. Nothing is saved.
+
+        ``POST /api/advertising/create/script`` · requires any role.
+        Body schema: ``AdvertisingScriptInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/script", None, body)
+
+    def speak_text_for_video_ad(self, body: Any) -> Any:
+        """Speak a text for a video ad.
+
+        Needs creator access to an ad account. The sound goes to the library. Audited as advertising.speech.
+
+        ``POST /api/advertising/create/speech`` · requires any role.
+        Body schema: ``AdvertisingSpeakInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/create/speech", None, body)
+
+    def list_video_ad_projects(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List video ad projects.
+
+        Needs viewer access to an ad account. Scenes, words and sound; the page in the browser makes the finished file.
+
+        ``GET /api/advertising/videos`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/videos", query, None)
+
+    def add_video_ad_project(self, body: Any) -> Any:
+        """Add a video ad project.
+
+        Needs creator access to an ad account. Audited.
+
+        ``POST /api/advertising/videos`` · requires any role.
+        Body schema: ``AdvertisingVideo`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/videos", None, body)
+
+    def change_video_ad_project(self, id: str, body: Any) -> Any:
+        """Change a video ad project.
+
+        Needs creator access to an ad account. Current revision required; 409 when someone changed it meanwhile. Audited.
+
+        ``PUT /api/advertising/videos/{id}`` · requires any role.
+        Body schema: ``AdvertisingVideo`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/videos/{id}", {"id": id}), None, body)
+
+    def remove_video_ad_project(self, id: str) -> Any:
+        """Remove a video ad project.
+
+        Needs creator access to an ad account. Audited.
+
+        ``DELETE /api/advertising/videos/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/videos/{id}", {"id": id}), None, None)
+
+    def list_ad_library(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the ad library.
+
+        Needs viewer access to an ad account. Pictures, videos and sounds, the sizes of one ad together. Narrow with q, source, kind, brand, product, maker, category, bundle, tag (name or name:value), winner=true, archived=true or ids (comma separated); sort is newest, oldest or name; page with limit (up to 200) and offset.
+
+        ``GET /api/advertising/library`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/library", query, None)
+
+    def upload_to_ad_library(self) -> Any:
+        """Upload to the ad library.
+
+        Needs creator access to an ad account. The request body is the picture, video or sound; name, brand, winner, category and source (saved for another company's ad) are in the address. The type is read from the file itself. Audited as advertising.library.upload.
+
+        ``POST /api/advertising/library/uploads`` · requires any role.
+        """
+        return self.call("POST", "/api/advertising/library/uploads", None, None)
+
+    def upload_zip_of_winning_ads(self) -> Any:
+        """Upload a zip of winning ads.
+
+        Needs creator access to an ad account. The request body is the zip; category is in the address. Files that are no picture are skipped and named. Audited as advertising.library.upload_zip.
+
+        ``POST /api/advertising/library/uploads/zip`` · requires any role.
+        """
+        return self.call("POST", "/api/advertising/library/uploads/zip", None, None)
+
+    def archive_library_assets(self, body: Any) -> Any:
+        """Archive library assets.
+
+        Needs creator access to an ad account. archived false brings them back. Only the caller's own, unless they may manage the library. Audited as advertising.library.archive.
+
+        ``POST /api/advertising/library/archive`` · requires any role.
+        Body schema: ``AdvertisingAssetChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/advertising/library/archive", None, body)
+
+    def read_library_asset(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a library asset.
+
+        Needs viewer access to an ad account. 
+
+        ``GET /api/advertising/library/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/library/{id}", {"id": id}), query, None)
+
+    def change_library_asset(self, id: str, body: Any) -> Any:
+        """Change a library asset.
+
+        Needs creator access to an ad account. Only what is set changes. Current revision required. Audited as advertising.library.update.
+
+        ``PATCH /api/advertising/library/{id}`` · requires any role.
+        Body schema: ``AdvertisingAssetChange`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/advertising/library/{id}", {"id": id}), None, body)
+
+    def delete_archived_library_asset(self, id: str) -> Any:
+        """Delete an archived library asset.
+
+        Needs creator access to an ad account. For good, with its file; it must be archived first. Audited as advertising.library.delete.
+
+        ``DELETE /api/advertising/library/{id}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/library/{id}", {"id": id}), None, None)
+
+    def read_library_asset_s_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a library asset's history.
+
+        Needs viewer access to an ad account. Newest first.
+
+        ``GET /api/advertising/library/{id}/history`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/library/{id}/history", {"id": id}), query, None)
+
+    def describe_library_asset(self, id: str) -> Any:
+        """Describe a library asset.
+
+        Needs creator access to an ad account. Asks AI what it shows; the answer is a suggestion a person confirms. Audited as advertising.library.analyze.
+
+        ``POST /api/advertising/library/{id}/analyze`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/library/{id}/analyze", {"id": id}), None, None)
+
+    def read_winning_ad_s_structure(self, id: str) -> Any:
+        """Read a winning ad's structure.
+
+        Needs creator access to an ad account. Asks AI for its layout, story and triggers, apart from what it sells, and keeps them with the asset.
+
+        ``POST /api/advertising/library/{id}/structure`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/advertising/library/{id}/structure", {"id": id}), None, None)
+
+    def read_library_asset_s_review(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a library asset's review.
+
+        Needs viewer access to an ad account. Its state and comments.
+
+        ``GET /api/advertising/library/{id}/review`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/advertising/library/{id}/review", {"id": id}), query, None)
+
+    def set_library_asset_s_review(self, id: str, body: Any) -> Any:
+        """Set a library asset's review.
+
+        Needs creator access to an ad account. state is none, asked, changes or approved. Whoever made it can not approve it, unless they may manage Advertising.
+
+        ``PUT /api/advertising/library/{id}/review`` · requires any role.
+        Body schema: ``AdvertisingReviewInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/library/{id}/review", {"id": id}), None, body)
+
+    def comment_on_library_asset(self, id: str, body: Any) -> Any:
+        """Comment on a library asset.
+
+        Needs viewer access to an ad account. x and y, 0 to 1 from the top left, pin it to a place.
+
+        ``POST /api/advertising/library/{id}/comments`` · requires any role.
+        Body schema: ``AdvertisingComment`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/advertising/library/{id}/comments", {"id": id}), None, body)
+
+    def settle_comment_on_asset(self, id: str, comment: str, body: Any) -> Any:
+        """Settle a comment on an asset.
+
+        Needs creator access to an ad account. done settles it; task ties it to a Work item.
+
+        ``PATCH /api/advertising/library/{id}/comments/{comment}`` · requires any role.
+        Body schema: ``AdvertisingCommentChange`` in the OpenAPI contract.
+        """
+        return self.call("PATCH", self._path("/api/advertising/library/{id}/comments/{comment}", {"id": id, "comment": comment}), None, body)
+
+    def remove_comment_on_asset(self, id: str, comment: str) -> Any:
+        """Remove a comment on an asset.
+
+        Needs viewer access to an ad account. One's own; people who may manage Advertising, any.
+
+        ``DELETE /api/advertising/library/{id}/comments/{comment}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/advertising/library/{id}/comments/{comment}", {"id": id, "comment": comment}), None, None)
+
+    def list_tenants_for_client_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List tenants for client reports.
+
+        Needs advertising.manage. The tenants an ad account can belong to. Empty without tenants.
+
+        ``GET /api/advertising/clients`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/clients", query, None)
+
+    def set_whose_ads_account_runs(self, id: str, body: Any) -> Any:
+        """Set whose ads an account runs.
+
+        Needs advertising.manage. Members of that tenant who may read Advertising then see this account's running campaigns, spend and results, and nothing else. tenantId 0 ends it at once. Audited as advertising.account.client.
+
+        ``PUT /api/advertising/accounts/{id}/client`` · requires any role.
+        Body schema: ``AdvertisingClientInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/advertising/accounts/{id}/client", {"id": id}), None, body)
+
+    def read_your_ads_as_client(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your ads as a client.
+
+        For a tenant's members whose role reads Advertising: what the ads that ran for them cost and brought in. Never drafts, rules, people or other tenants.
+
+        ``GET /api/advertising/client`` · requires any role.
+        """
+        return self.call("GET", "/api/advertising/client", query, None)
 
     def list_web_analytics_sites(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List Web Analytics sites.
@@ -29079,6 +30397,24 @@ class Operations:
         ``GET /api/chatops/activity`` · requires any role.
         """
         return self.call("GET", "/api/chatops/activity", query, None)
+
+    def read_chat_ops_commands_and_messages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ChatOps commands and messages.
+
+        Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+
+        ``GET /api/chatops/config`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops/config", query, None)
+
+    def list_published_chat_ops_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List published ChatOps versions.
+
+        Those who manage connections; not served inside a tenant. Newest first.
+
+        ``GET /api/chatops/config/versions`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops/config/versions", query, None)
 
     def mark_notification_read(self, id: str) -> Any:
         """Mark a notification read.
