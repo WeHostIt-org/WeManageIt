@@ -34,12 +34,15 @@ type chat struct {
 type sent struct {
 	method, path, auth string
 	body               map[string]any
+	list               []any
 }
 
 func (c *chat) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
 	x := sent{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
-	_ = json.Unmarshal(b, &x.body)
+	if json.Unmarshal(b, &x.body) != nil {
+		_ = json.Unmarshal(b, &x.list)
+	}
 	c.mu.Lock()
 	c.sent = append(c.sent, x)
 	n := len(c.sent)
@@ -614,7 +617,107 @@ func TestLinking(t *testing.T) {
 		r.say(c, "link AAAA-AAAA-AAAA-AAAB")
 	}
 	_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
-	has(t, r.say(c, "link "+code.Code), "Not Linked")
+	has(t, r.say(c, "link "+code.Code), "Too many tries")
+	r.now = r.now.Add(time.Minute)
+	has(t, r.say(c, "link "+code.Code), "now acts as ann")
+
+	// What people and chat apps do to a code does not matter, and a refusal
+	// says what is wrong.
+	fresh := func() string {
+		r.now = r.now.Add(time.Minute)
+		_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
+		return code.Code
+	}
+	for _, typed := range []string{"/wmi link %s", "link <%s>", "link `%s`", "link code:%s", "link code: %s"} {
+		has(t, r.say(c, fmt.Sprintf(typed, fresh())), "now acts as ann")
+	}
+	has(t, r.say(c, "link "+strings.ToLower(strings.ReplaceAll(fresh(), "-", " "))), "now acts as ann")
+	has(t, r.say(c, "link "+strings.ReplaceAll(fresh(), "-", "\u2011")), "now acts as ann")
+	has(t, r.say(c, "link"), "not a whole code")
+	has(t, r.say(c, "link "+fresh()[:14]), "not a whole code")
+	other := r.connect(admin, r.input("telegram"))
+	r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: other.ID}, 201)
+	_ = json.Unmarshal(r.web(ann, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: other.ID}, 201), &code)
+	has(t, r.say(c, "link "+code.Code), "for the connection telegram", "Make one for slack")
+}
+
+// TestDiscordSubcommands: Discord lists each command with its inputs, reads
+// them in any order, and is told of them when it still has the old form.
+func TestDiscordSubcommands(t *testing.T) {
+	r := newRig(t)
+	admin := r.user("root", "admin")
+	c := r.connect(admin, r.input("discord"))
+	registered := func() []any {
+		t.Helper()
+		for _, x := range r.chat.take() {
+			if x.method == "PUT" && strings.HasSuffix(x.path, "/commands") {
+				return x.list[0].(map[string]any)["options"].([]any)
+			}
+		}
+		return nil
+	}
+	r.web(admin, "", "POST", "/api/chatops/connections/"+c.ID+"/register", nil, 200)
+	subs := registered()
+	if len(subs) != len(specs)+4 || len(subs) > 25 {
+		t.Fatalf("%d subcommands", len(subs))
+	}
+	for _, x := range subs {
+		sub := x.(map[string]any)
+		if sub["type"] != 1.0 || sub["description"] == "" {
+			t.Fatalf("not a subcommand: %v", sub)
+		}
+		optional := false
+		for _, o := range sub["options"].([]any) {
+			required := o.(map[string]any)["required"].(bool)
+			if required && optional {
+				t.Fatalf("Discord wants required inputs first: %v", sub)
+			}
+			optional = !required
+		}
+	}
+	send := func(name string, in ...string) string {
+		t.Helper()
+		options := []map[string]any{}
+		for i := 0; i < len(in); i += 2 {
+			options = append(options, map[string]any{"name": in[i], "type": 3, "value": in[i+1]})
+		}
+		r.seq++
+		body, _ := json.Marshal(map[string]any{"id": strconv.Itoa(800000 + r.seq), "application_id": "123456789012", "type": 2, "token": "interaction-token", "channel_id": room,
+			"member": map[string]any{"user": map[string]any{"id": "U0ANN", "username": "ann"}}, "data": map[string]any{"name": "wmi", "options": []map[string]any{{"name": name, "type": 1, "options": options}}}})
+		ts := strconv.FormatInt(r.now.Unix(), 10)
+		q := httptest.NewRequest("POST", "/hooks/chatops/"+c.ID, bytes.NewReader(body))
+		q.Header.Set("X-Signature-Timestamp", ts)
+		q.Header.Set("X-Signature-Ed25519", hex.EncodeToString(ed25519.Sign(r.key, append([]byte(ts), body...))))
+		r.chat.take()
+		r.deliver(q, 200)
+		return r.heard()
+	}
+	var code Code
+	_ = json.Unmarshal(r.web(admin, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code)
+	if code.Command != "/wmi link code:"+code.Code {
+		t.Fatal("the command to paste:", code.Command)
+	}
+	has(t, send("link", "code", code.Code), "now acts as root")
+	has(t, send("help"), "WeManageIt Commands")
+	r.core.reply["GET /api/environments"] = []map[string]any{{"id": platform.ID(), "name": "web 1"}}
+	has(t, send("status"), "Servers: 1")
+	has(t, send("status", "name", "web 1"), "web 1")
+	r.core.reply["GET /api/work/projects"] = []map[string]any{{"id": platform.ID(), "key": "OPS", "name": "Operations"}}
+	// The inputs' order is the command's, not the request's.
+	has(t, send("chart", "metric", "nonsense", "server", "web 1"), "Use chart")
+	if p := parse(Event{Words: discordWords(discordOption{Name: "run", Options: []discordOption{{Name: "values", Value: `a=1 b="two words"`}, {Name: "name", Value: "Nightly Job"}}})}); len(p.args) != 1 || p.args[0] != "Nightly Job" || p.values["b"] != "two words" {
+		t.Fatalf("%+v", p)
+	}
+	// The old form still works, and has the new one registered.
+	r.chat.take()
+	r.deliver(r.request(c, message{text: "whoami"}), 200)
+	if subs := registered(); len(subs) != len(specs)+4 {
+		t.Fatalf("an old command registered %d subcommands", len(subs))
+	}
+	r.deliver(r.request(c, message{text: "whoami"}), 200)
+	if registered() != nil {
+		t.Fatal("registered twice in a minute")
+	}
 }
 
 func TestChannelsAndLimits(t *testing.T) {

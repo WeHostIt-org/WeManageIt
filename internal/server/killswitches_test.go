@@ -35,7 +35,7 @@ func TestKillSwitches(t *testing.T) {
 	}
 	var v killswitches.View
 	f.decode(f.call(f.admin, "GET", "/api/kill-switches", nil, 200), &v)
-	if on(v) != "" || len(v.Switches) != 6 || v.Current != nil {
+	if on(v) != "" || len(v.Switches) != 7 || v.Current != nil {
 		t.Fatalf("at first %+v", v)
 	}
 	f.decode(f.call(f.admin, "POST", stop, map[string]any{"all": true}, 200), &v)

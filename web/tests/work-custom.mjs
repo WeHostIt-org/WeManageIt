@@ -135,6 +135,17 @@ try {
     .evaluate((e) => (e.scrollTop = e.scrollHeight));
   await shot("custom-setup-end");
 
+  // The outline of a focused box is not cut off by the part that scrolls.
+  const opens = dialog.getByLabel("Opens On");
+  await opens.focus();
+  const room = await opens.evaluate((e) => {
+    const side = e.closest(".work-custom-side").getBoundingClientRect();
+    const box = e.getBoundingClientRect();
+    return box.left - side.left;
+  });
+  assert.ok(room >= 4, `only ${room}px beside the box for its outline`);
+  await shot("custom-focus");
+
   await page.setViewportSize({ width: 390, height: 844 });
   const over = await dialog.evaluate((e) => e.scrollWidth - e.clientWidth);
   assert.ok(over <= 1, `the dialog scrolls sideways by ${over}px on a phone`);

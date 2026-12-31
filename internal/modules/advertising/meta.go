@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -20,8 +21,12 @@ type meta struct {
 
 func (n *meta) signInURL(a app, redirect, state, _ string) string {
 	return n.at.signIn + "?" + url.Values{"client_id": {a.id}, "redirect_uri": {redirect}, "state": {state},
-		"response_type": {"code"}, "scope": {"ads_read"}}.Encode()
+		"response_type": {"code"}, "scope": {strings.Join(metaScopes, ",")}}.Encode()
 }
+
+// metaScopes are what the workspace asks of Meta: ads to read and manage,
+// and the Pages and Instagram accounts ads come from.
+var metaScopes = []string{"ads_read", "ads_management", "business_management", "pages_show_list", "pages_read_engagement", "pages_manage_ads", "instagram_basic"}
 
 type metaError struct {
 	Error *struct {

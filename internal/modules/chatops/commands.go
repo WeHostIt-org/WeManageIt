@@ -99,7 +99,15 @@ func parse(e Event) parsed {
 		}
 		return parsed{name: "unknown"}
 	}
-	words := split(clip(e.Text, 2000))
+	words := e.Words
+	if len(words) == 0 {
+		words = split(clip(e.Text, 2000))
+	}
+	// Someone who pastes the whole command where only its rest belongs
+	// means the same.
+	if len(words) > 0 && slices.Contains([]string{"/wmi", "!wmi"}, strings.ToLower(words[0])) {
+		words = words[1:]
+	}
 	if len(words) == 0 {
 		return parsed{name: "help"}
 	}

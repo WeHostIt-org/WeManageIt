@@ -59,13 +59,15 @@ Send `whoami` to the bot in the channel. The answer has the channel's ID, even b
 ## Link Your Chat Account
 
 1. In **Notifications → ChatOps**, choose **Link Chat Account**.
-2. Send the command it shows to the bot, from your own chat account. The code works once, for 10 minutes.
+2. Send the command it shows to the bot, from your own chat account. The code works once, for 10 minutes, and only on the connection you made it for. Making another code ends the one before it.
 
-Send the code in a private chat with the bot: whoever sends it acts as you. Send `unlink`, or choose **Unlink**, to stop. Administrators can unlink anyone. A disabled WeManageIt account stops working in chat at once.
+Send the code in a private chat with the bot: whoever sends it acts as you. If the bot answers **Not Linked**, it says why: the code is not whole, has expired, is for another connection, or there were too many tries. **Recent Commands** shows the reason too. Send `unlink`, or choose **Unlink**, to stop. Administrators can unlink anyone. A disabled WeManageIt account stops working in chat at once.
 
 ## Commands
 
 On Discord, Slack, Telegram and Mattermost, start with `/wmi`. On Matrix, start with `!wmi`. Put names with spaces in quotes.
+
+Discord lists each command under `/wmi` with its own inputs, such as `/wmi status` or `/wmi chart`, so names need no quotes there. Only the values of `run` are typed as `name=value`. A connection set up before this had one `/wmi` command with a text to type; it changes by itself the first time someone uses it, or when you choose **Register Command** again.
 
 | Command                                           | What it does                                                                                      |
 | ------------------------------------------------- | ------------------------------------------------------------------------------------------------- |

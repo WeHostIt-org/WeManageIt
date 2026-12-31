@@ -4180,7 +4180,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	webAnalytics.Register(route("webanalytics", private))
 	webAnalytics.RegisterPublic(route("webanalytics", public))
 	lead("webanalytics", func(ctx context.Context) error { webAnalytics.Start(ctx); return nil })
-	// Advertising: ad accounts at Meta, Google and TikTok, read only
+	// Advertising: ad accounts at Meta, Google and TikTok
 	// (docs/ADVERTISING.md).
 	advertisingModule, err := advertising.New(migrationCtx, db, vault)
 	if err != nil {
@@ -4188,6 +4188,25 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	advertisingModule.HoldsRight, advertisingModule.UserHoldsRight, advertisingModule.ActiveUser = a.HoldsRight, a.UserHoldsRight, a.ActiveUser
 	advertisingModule.PublicURL = actionModule.PublicURL
+	advertisingModule.Approve, advertisingModule.CloseApproval = approvalModule.Open, approvalModule.Close
+	approvalModule.RegisterKind(advertising.ApprovalKind, approvals.Kind{Permit: advertisingModule.PermitApproval, Resolved: advertisingModule.ApprovalResolved, Hidden: advertisingModule.HideApproval})
+	advertisingModule.Notify, advertisingModule.Clients, advertisingModule.ClientOf = alertModule.Notify, adClients(db), adClient(db)
+	if has("ai") {
+		advertisingModule.AI = aiModule
+	}
+	if has("uptime") {
+		advertisingModule.Monitor = monitorOf(db)
+	}
+	if has("webanalytics") && has("advertising") {
+		advertisingModule.SiteGoals = adSites(webAnalytics)
+		webAnalytics.AdGoal = func(ctx context.Context, g webanalytics.AdGoal) error {
+			return advertisingModule.GoalReached(ctx, g.Site, g.Visit, g.Goal, g.ClickKind, g.ClickID, g.Ad, g.ClickedAt, g.At)
+		}
+	}
+	if has("advertising") {
+		killModule.Switches = append(killModule.Switches, adSwitch(advertisingModule))
+		advertisingModule.SwitchRecorded = adSwitchRecorded(killModule)
+	}
 	advertisingModule.Register(route("advertising", private))
 	advertisingModule.RegisterPublic(route("advertising", public))
 	lead("advertising", func(ctx context.Context) error { advertisingModule.Start(ctx); return nil })

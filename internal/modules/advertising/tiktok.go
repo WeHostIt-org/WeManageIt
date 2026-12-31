@@ -53,6 +53,11 @@ func (n *tiktok) answer(req *http.Request, out any, secrets ...string) error {
 			e.wait = time.Hour
 		case 40102, 40104, 40105: // no token, or one that ended or was revoked
 			e.signIn = true
+		default:
+			if *b.Code >= 50000 {
+				// A fault of TikTok's own: the request may have worked.
+				e.status = 500
+			}
 		}
 		return e
 	}
@@ -183,8 +188,10 @@ func tiktokState(operation, secondary string) string {
 		return "removed"
 	case operation == "DISABLE" || strings.HasSuffix(secondary, "_DISABLE"):
 		return "paused"
-	case strings.Contains(secondary, "BUDGET_EXCEED"), strings.Contains(secondary, "PUNISH"), strings.Contains(secondary, "NOT_DELIVER"):
+	case strings.Contains(secondary, "DENY"), strings.Contains(secondary, "BUDGET_EXCEED"), strings.Contains(secondary, "PUNISH"), strings.Contains(secondary, "NOT_DELIVER"):
 		return "attention"
+	case strings.Contains(secondary, "AUDIT"):
+		return "review"
 	}
 	return "running"
 }

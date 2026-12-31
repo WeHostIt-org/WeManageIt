@@ -380,6 +380,7 @@ export const tenantSectionKeys = [
   "tenant/plugins",
   "tenant/logs",
   "tenant/web-analytics",
+  "tenant/advertising",
   "tenant/errors",
   "tenant/network",
   "tenant/docs",

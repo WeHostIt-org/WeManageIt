@@ -1197,6 +1197,10 @@
   gap: var(--space-8);
   font-size: 0.8125rem;
 }
+/* Clear of the button above it and the first issue below. */
+.work-issue-main .work-done-bar {
+  margin-block: var(--space-12);
+}
 .work-lane-epic .work-done-bar {
   width: 8rem;
   margin: 0;

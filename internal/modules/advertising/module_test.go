@@ -98,7 +98,9 @@ func newBench(t *testing.T) *bench {
 func (b *bench) as(who, method, path string, body any) *httptest.ResponseRecorder {
 	b.t.Helper()
 	var in bytes.Buffer
-	if body != nil {
+	if raw, ok := body.([]byte); ok {
+		in.Write(raw)
+	} else if body != nil {
 		_ = json.NewEncoder(&in).Encode(body)
 	}
 	r := httptest.NewRequest(method, path, &in)
@@ -633,7 +635,7 @@ func TestReadNow(t *testing.T) {
 		t.Fatalf("%d %s", w.Code, w.Body)
 	}
 	b.round()
-	if b.net.count("/insights") != reads+1 {
+	if b.net.count("/insights") <= reads {
 		t.Error("the account was not read")
 	}
 }

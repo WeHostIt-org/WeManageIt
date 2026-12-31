@@ -4,7 +4,7 @@ WeManageIt contains work that follows or adapts the projects below. Libraries it
 
 ## Ad Studio
 
-The [Advertising](docs/ADVERTISING.md) workspace follows [Ad Studio](https://github.com/jasonakatiff/theleadrouter-ad-studio): which accounts, campaigns and numbers it reads, and how it signs in to the ad networks. The code was written again for WeManageIt. Ad Studio's name and logo are not used.
+The [Advertising](docs/ADVERTISING.md) workspace follows [Ad Studio](https://github.com/jasonakatiff/theleadrouter-ad-studio): which accounts, campaigns and numbers it reads, how it signs in to the ad networks, its ready ad styles and prompts, the steps of its publishing queue, its report columns and the statistics behind Insights. The code was written again for WeManageIt. Ad Studio's name and logo are not used.
 
 ```text
 MIT License

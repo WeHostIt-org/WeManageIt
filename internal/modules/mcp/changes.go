@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"wemanageit/internal/definitions"
@@ -85,6 +86,28 @@ func (m *Module) changeTools() []spec {
 				rule, _ := a["rule"].(map[string]any)
 				rule["isPaused"] = true
 				return m.post(r, "/api/observe/rules", rule)
+			}},
+		{Tool: Tool{Name: "wmi_advertising_propose_change", Title: "Propose an Ad Change", Description: "Ask to pause a campaign, ad set or ad, or to change a budget. Once a person approves, it goes through the Publishing Queue as theirs, under every spend limit. It can not start or publish ads.",
+			InputSchema: obj(map[string]any{"account": str("Ad account ID, from wmi_advertising_overview"), "level": str("campaign, set or ad"), "id": str("The campaign's, ad set's or ad's own ID at the network"), "name": str("Its name, for the person who approves"),
+				"action": str("pause or budget"), "budget": str("The new budget in millionths of the currency, for budget"), "was": str("The budget it has now, in millionths, for budget"), "why": why}, "account", "level", "id", "name", "action", "why"), Annotations: changes()},
+			Domain: "advertising", Tier: "propose", Node: "advertising/advertising-campaigns", Cap: "propose", Probe: "GET /api/advertising",
+			ask: func(m *Module, r *http.Request, a map[string]any) (ai.RequestInput, error) {
+				body, err := adChange(a)
+				if err != nil {
+					return ai.RequestInput{}, err
+				}
+				title := "Pause " + arg(a, "name")
+				if body["action"] == "budget" {
+					title = "Change the budget of " + arg(a, "name")
+				}
+				return ai.RequestInput{Asks: "A change to ads that spend money always asks", Title: title, Summary: "Why: " + arg(a, "why") + "\n\n" + pretty(body)}, nil
+			},
+			exec: func(m *Module, r *http.Request, a map[string]any) (any, error) {
+				body, err := adChange(a)
+				if err != nil {
+					return nil, err
+				}
+				return m.post(r, "/api/advertising/changes", body)
 			}},
 		{Tool: Tool{Name: "wmi_dashboards_propose", Title: "Propose a Dashboard", Description: "Draft a dashboard (name, description, widgets and layouts, or a template). Once a person approves, it is created as their own private dashboard.",
 			InputSchema: obj(map[string]any{"name": str("Dashboard name"), "description": str("Description"), "template": str("Template ID"), "widgets": map[string]any{"type": "array", "description": "Widgets"},
@@ -304,4 +327,33 @@ func itemOf(a map[string]any) (definitions.Item, error) {
 		return it, errors.New("give the workspace, kind, name and spec")
 	}
 	return it, nil
+}
+
+// adChange is the change an AI may ask for at an ad network: to pause, or
+// another budget. Never to start.
+func adChange(a map[string]any) (map[string]any, error) {
+	level, action := arg(a, "level"), arg(a, "action")
+	if level != "campaign" && level != "set" && level != "ad" {
+		return nil, errors.New("level is campaign, set or ad")
+	}
+	if arg(a, "account") == "" || arg(a, "id") == "" || arg(a, "name") == "" || arg(a, "why") == "" {
+		return nil, errors.New("give the ad account, the ID, the name and why")
+	}
+	body := map[string]any{"accountId": arg(a, "account"), "level": level, "id": arg(a, "id"), "action": action, "reason": arg(a, "why")}
+	switch action {
+	case "pause":
+	case "budget":
+		for _, k := range []string{"budget", "was"} {
+			v, err := strconv.ParseInt(arg(a, k), 10, 64)
+			if err != nil || v < 0 || k == "budget" && v == 0 {
+				return nil, errors.New("give budget and was as whole numbers, in millionths of the currency")
+			}
+			body[k] = v
+		}
+		// The person who approves sees both amounts.
+		body["confirm"] = true
+	default:
+		return nil, errors.New("action is pause or budget")
+	}
+	return body, nil
 }

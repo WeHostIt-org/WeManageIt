@@ -335,6 +335,9 @@ func (m *Module) count(ctx context.Context, s Site, v visit) error {
 	if v.Kind != KindView {
 		views, events = 0, 1
 	}
+	if !s.AdClicks {
+		p.clickKind, p.clickID, p.ad = "", "", ""
+	}
 	var id string
 	err = tx.QueryRow(ctx, `UPDATE web_analytics_visits SET last_at=GREATEST(last_at,$3),views=views+$4,events=events+$5,entry=CASE WHEN entry='' THEN $6 ELSE entry END,exit=CASE WHEN $6<>'' THEN $6 ELSE exit END
  WHERE id=(SELECT id FROM web_analytics_visits WHERE site_id=$1 AND visitor=$2 AND last_at>$3::timestamptz-interval '30 minutes' ORDER BY last_at DESC LIMIT 1) RETURNING id::text`,
@@ -359,7 +362,67 @@ func (m *Module) count(ctx context.Context, s Site, v visit) error {
 	if _, err = tx.Exec(ctx, `INSERT INTO web_analytics_usage(site_id,month,events) VALUES($1,$2::date,1) ON CONFLICT(site_id,month) DO UPDATE SET events=web_analytics_usage.events+1`, s.ID, month(v.at)); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	var goals []AdGoal
+	if s.AdClicks && m.AdGoal != nil {
+		// Someone who comes back through another ad was led by that one.
+		if p.clickID != "" || p.ad != "" {
+			if _, err = tx.Exec(ctx, `UPDATE web_analytics_visits SET click_kind=$2,click_id=$3,ad=$4,clicked_at=$5 WHERE id=$1`, id, p.clickKind, p.clickID, p.ad, v.at); err != nil {
+				return err
+			}
+		}
+		if goals, err = m.adGoals(ctx, tx, s, id, v.Kind, p.path, name, v.at); err != nil {
+			return err
+		}
+	}
+	if err = tx.Commit(ctx); err != nil {
+		return err
+	}
+	for _, g := range goals {
+		if err = m.AdGoal(ctx, g); err != nil {
+			slog.WarnContext(ctx, "Web Analytics: a goal did not reach Advertising", "site", s.ID)
+		}
+	}
+	return nil
+}
+
+// AdGoal is a goal reached in a visit that an ad began.
+type AdGoal struct {
+	Site, Visit, Goal string
+	// ClickKind is the name of the network's click ID, such as gclid.
+	ClickKind, ClickID, Ad string
+	ClickedAt, At          time.Time
+}
+
+func (m *Module) adGoals(ctx context.Context, tx pgx.Tx, s Site, visit, kind, path, name string, at time.Time) ([]AdGoal, error) {
+	reached := []string{}
+	for _, g := range s.Goals {
+		value, want := path, KindView
+		if g.Kind == "event" {
+			value, want = name, KindEvent
+		}
+		if kind != want {
+			continue
+		}
+		start, wild := strings.CutSuffix(g.Match, "*")
+		if value == g.Match || wild && strings.HasPrefix(value, start) {
+			reached = append(reached, g.Name)
+		}
+	}
+	if len(reached) == 0 {
+		return nil, nil
+	}
+	x := AdGoal{Site: s.ID, Visit: visit, At: at}
+	var clicked *time.Time
+	if err := tx.QueryRow(ctx, `SELECT click_kind,click_id,ad,clicked_at FROM web_analytics_visits WHERE id=$1`, visit).Scan(&x.ClickKind, &x.ClickID, &x.Ad, &clicked); err != nil || clicked == nil {
+		return nil, err
+	}
+	x.ClickedAt = *clicked
+	out := []AdGoal{}
+	for _, g := range reached {
+		x.Goal = g
+		out = append(out, x)
+	}
+	return out, nil
 }
 
 func onView(kind, path string) string {

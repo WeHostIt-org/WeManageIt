@@ -132,7 +132,12 @@ try {
   await page.getByRole("button", { name: "Add Channel" }).first().click();
   const editor = page.getByRole("dialog");
   await editor.getByLabel("Name").fill("Ops webhook");
-  await editor.getByLabel(fieldLabel("Destination")).selectOption("webhook");
+  await editor.getByLabel(fieldLabel("Destination")).fill("webhook");
+  await editor
+    .getByRole("listbox", { name: "Suggestions" })
+    .getByRole("option", { name: /^Webhook/ })
+    .first()
+    .click();
   await editor.getByLabel("URL").fill(hookURL);
   await editor.getByLabel("Signing secret").fill("browser-secret");
   await editor.getByLabel("Stack unhealthy or down").uncheck();

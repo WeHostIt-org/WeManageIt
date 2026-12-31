@@ -14,7 +14,7 @@ import (
 // must be added here, so the test below reads it.
 var openedSource = map[string][]string{
 	"tenant": {".", "../modules/tenancy"}, "notifications": {"../modules/alerts", "../modules/notify"}, "push": {"../modules/push", "../webpush"},
-	"api-keys": {"../modules/auth"}, "mcp": {"../modules/mcp"}, "web-analytics": {"../modules/webanalytics"}, "errors": {"../modules/errortracking"},
+	"api-keys": {"../modules/auth"}, "mcp": {"../modules/mcp"}, "web-analytics": {"../modules/webanalytics"}, "errors": {"../modules/errortracking"}, "advertising": {"../modules/advertising"},
 	"chatops": {"../modules/chatops"}, "live": {"../modules/live"}, "network": {"../modules/ipam"}, "docs": {"../modules/docs"},
 	"runbooks": {"../modules/runbooks"}, "incidents": {"../modules/incidents"}, "status-page": {"../modules/uptime"}, "knowledge": {"../modules/ai"},
 	"flows":   {"../modules/flows", "../modules/schedules", "../modules/routes"},
@@ -24,9 +24,10 @@ var openedSource = map[string][]string{
 // platformFiles are the files (by name, or folder and name) of opened modules that write what only the
 // platform keeps, with why no tenant's work gets there.
 var platformFiles = map[string]string{
-	"binstore.go":  "a tenant's run gets errTenantFiles from writeBinary (flows/tenanted.go)",
-	"binrekey.go":  "the platform's key rotation rewrites the platform's files",
-	"filenodes.go": "no file node is on flows.tenantNodes",
+	"binstore.go":           "a tenant's run gets errTenantFiles from writeBinary (flows/tenanted.go)",
+	"binrekey.go":           "the platform's key rotation rewrites the platform's files",
+	"filenodes.go":          "no file node is on flows.tenantNodes",
+	"advertising/create.go": "ads are made on the platform; a tenant only reads what is written for it",
 
 	"plugins/bundles.go":       "a plugin's own code, the same for everyone",
 	"plugins/denoprobe.go":     "a probe of Deno with nothing in it",
