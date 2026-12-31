@@ -2,6 +2,32 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.50.0 — 2026-12-30
+
+### Features
+
+- Add built-in update and package steps to Proxmox provisioning profiles ([`a5cea155`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a5cea1550f4afd658ecac575b6a6cec7a81f95c8))
+- Add tenant workspaces, the app builder, AI Sessions, firewall and cloud screens, and the rest of the feature checklist ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Add Connected Apps, one-click sign-in for outside programs ([`0e8f30c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e8f30c0e16ada0cee95c8edfda25a9e7b5e0990))
+- Add the Advertising workspace, reading Meta, Google Ads and TikTok ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Add Kill Switches, YOLO Mode, and Instructions and Memory ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+
+### Fixes and improvements
+
+- Finish erasing a tenant on PostgreSQL 18 ([`7e9c3d5c`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7e9c3d5c9186775b42eda3bcd157508275c2f985))
+- Answer 0, not null, for agent keys of the platform, and steady three tests ([`6f08d144`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/6f08d144ee332d8234c49180b4f9f59c008da277))
+- Choose CPU, memory and disk usage alerts separately ([`01463ca6`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/01463ca6005023459898edc13665c969ee20ca55))
+- Open the Accessibility panel from the account menu and the workspace switcher ([`5e966913`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e966913bdfe16b6762fcec9c2f04e74b0ccd4b3))
+- Fix the agent and CLI builds, and open Hosts without Docker ([`55f31020`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55f31020153a648a14e063b9358bfec3874fa5f0))
+- Onboard Proxmox guests that have no agent yet ([`ff31f39d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff31f39d62fe00300cca0e3a38c46559252d498b))
+- Improve Work boards and let administrators change usernames ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Use one searchable dropdown in place of the browser's suggestion lists ([`a0b4e9cd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a0b4e9cd57a0fc53345877b5d1af02893ca247d6))
+
+### Documentation, tests and tooling
+
+- Make three tests independent of the runner's tools, speed and clock ([`f7e80a06`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7e80a060b8c0cae2d7872a5fc57491029a82916))
+- Let the Compose files use prefixed image names ([`fef998ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fef998ae690395348838ed70fefda51254d3235a))
+
 ## 1.49.1 — 2026-12-28
 
 ### Fixes and improvements
