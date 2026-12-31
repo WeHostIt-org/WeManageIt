@@ -6,21 +6,295 @@ Versions follow semantic versioning: major for breaking changes, minor for new f
 
 ### Features
 
-- Add the ChatOps control panel, easier chat commands and the CI Pipelines page ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+#### ChatOps
+
+- Your own chat commands that run an Action, a Procedure or a Flow or post a saved reply ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Drafts for commands and messages, with versions that can be restored ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- A Message Designer for alerts, answers and errors in chat, with a preview, a test message and buttons ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- A second person to confirm chosen commands ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Try a command as someone else, step by step, without running it ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Suggestions while typing a command, and forms for what is still missing ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Commands for logs, starting and stopping containers, deploying, backups, image updates, silences, incidents and Kill Switches ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Chart pictures in chat, also with alerts about CPU, memory or disk ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Command packs, your own names for built-in commands, and export and import ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Tell whoever started an execution from chat when it ends, and start an alert's Runbook with a button ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+
+#### CI Pipelines
+
+- The pipelines of every connected GitLab, GitHub, Gitea and Forgejo project in one live view ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Choose your own projects and layout ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+- Retry, cancel and approve pipelines, and read the end of a job's log ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+
+#### Advertising
+
+- Brands with voice, colours, fonts, logo and words they never use, with products and customer profiles ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- One library of uploaded, generated, imported and saved ads, with search, filters, CSV, archive and bulk delete ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Each file's maker, revisions, history and tags, with details that AI suggests and a person confirms ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Pictures, videos and sounds checked by their content, with a storage limit ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Generate image ads in several versions and sizes, with the price shown first where it is known ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Write ad texts with AI and redo them one field at a time ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Ad Remix: use the structure of a winning ad for another product ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Add winning ads one by one or from a zip file ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- 14 ready ad styles and prompts, and your own ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Put video ads together in the browser from scenes, clips, voice, music and captions ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Build campaigns for Meta on one page with a live preview ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Build Google Search and TikTok campaigns ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Choose Pages, Instagram accounts, pixels, audiences, places and conversion actions from what the network has ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Match pictures to ad sets evenly, by hand or with AI ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Campaign presets and tracking codes ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Check a campaign against the network's rules, the brand's words, the spending limits and its landing page before publishing ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Make everything paused, and start it now or on a chosen day ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- A publishing queue to retry, cancel and hold, which looks for a lost answer before it tries again ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Keep requests within each network's allowance ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Start, pause and change the budget and negative keywords of running campaigns ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Bring ads made elsewhere into the library ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Monthly spending limits by currency, network or account ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Approval by someone else before a campaign starts or a budget rises ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Pause All Ads, on every page of the workspace and among the Kill Switches ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Alerts for refused ads, unusual spending, failed changes and limits ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Reports by ad, ad set, campaign or day, with saved views, CSV and scheduled sending ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Patterns that winning ads share, with how strong the evidence is ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Find ads that are wearing out ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Trace results from Web Analytics or a webhook to the ad, and send them back to the network without names or addresses ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Research other companies' ads in Meta's Ad Library, once or on a schedule, and save ads by hand ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Rules that pause ads, change budgets or suggest new versions, with a dry run and a log ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Experiments that compare 2 to 4 versions ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Review a picture with pinned comments, approval and links to tasks in Work ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- A page inside a tenant with the ads that ran for that client ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- An API for everything on the pages, and MCP tools that read it or ask a person to act ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
 
 ### Fixes and improvements
 
-- Complete the Advertising workspace and fix issues 63 to 67 ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Accept a chat link code however it is pasted, and say what is wrong with one that is refused (#66) ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- List every /wmi command in Discord with its own inputs (#67) ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Leave room around the progress bar under Child Issues (#63) ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Show the whole outline of a focused box in Create Custom Project (#64) ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+- Line up the mail server test and the Destination box of a channel (#65) ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
 
 ## 1.50.0 — 2026-12-30
 
 ### Features
 
 - Add built-in update and package steps to Proxmox provisioning profiles ([`a5cea155`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a5cea1550f4afd658ecac575b6a6cec7a81f95c8))
-- Add tenant workspaces, the app builder, AI Sessions, firewall and cloud screens, and the rest of the feature checklist ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
 - Add Connected Apps, one-click sign-in for outside programs ([`0e8f30c0`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e8f30c0e16ada0cee95c8edfda25a9e7b5e0990))
-- Add the Advertising workspace, reading Meta, Google Ads and TikTok ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
-- Add Kill Switches, YOLO Mode, and Instructions and Memory ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+
+#### Apps
+
+- Build internal apps by dragging 18 components onto a page, with the page, its settings and its data in one builder ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Move, resize and nest components in cards, tabs, forms and dialogs ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Connect a component's inputs to other components with formulas, which follow a rename ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Bind components to scripts and Flows through queries, where a page can start only what was deployed ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Run queries in the background when a page opens, when an input changes or every few seconds ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Keep a page's state with steps and scripts that run in the browser ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Use who is signed in, the workspace and the address in an app ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Inspect component state, query results and context while building ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Style single components, or the whole app with its own CSS and theme ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Import your own React components with their settings, outputs and events ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Send app reports as PNG or PDF on a schedule ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Choose the app that a workspace's viewers and operators start in ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Data
+
+- Transform datasets with DuckDB in scripts and pipeline models ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Write DuckLake tables by replacing, merging or appending, tested and published in one transaction ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Share DuckDB macro libraries ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Import dbt projects from Git or a folder and run them by hand or on a schedule ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- See a dbt project's models, their lineage and what the last build and its tests did, and refresh them from the editor ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Save SQL results to the workspace's storage as JSON, JSON Lines or CSV, and use stored files in SQL scripts ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Find ready-made scripts, Flows, apps and connection types in the Component Catalog, and run a private catalog of approved ones ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Artificial Intelligence
+
+- AI Sessions: write and change scripts, Flows and code apps with AI, with a live preview beside the conversation ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Change a script with AI from a panel in the script editor, which proposes a change to accept ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Keep several AI sessions, switch between them while they work, and tie one to a workspace or a fork ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Try AI's work in the background before it is saved ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Attach pictures and text files to AI conversations ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Choose the tools, MCP servers and skills AI has in each workspace, or hide AI Sessions there ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Agent Library: save an agent's model, prompt, limits and tools with versions, and use it in any Flow ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Give an agent other agents as tools ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Leave out tools of an MCP server, and choose an agent's tools for each run ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Let an agent use the web search of Anthropic, OpenAI, Google or xAI, with its sources and cost ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Generate pictures with OpenAI, Google and xAI models ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Score agent runs with your own JavaScript, and evaluate unsaved changes ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Run Claude Code, Codex CLI or your own agent code in an isolated container that never holds the model's key ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Sandbox templates, and Flows with a sandboxed agent as a step or tool of other Flows ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Lasting volumes for an agent's memory, and its files copied to object storage ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- AI model prices updated daily when turned on, with their source and date and the cost of a single request ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Kill Switches: stop AI, automations and agent jobs one by one or all with Kill All, with a log of every use ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Let running restores and package updates finish after Kill All, unless someone chooses Stop Anyway ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Ask for a reason and a recent sign-in before a kill switch is turned off again ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- YOLO Mode, where an administrator allows it: the assistant acts without an Approval in one conversation, for a set time and under a spending cap ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Confirm YOLO Mode in several steps, and still ask before deletes, restores over live data and changes to access, secrets or AI settings ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Instructions for the assistant, your own and an administrator's for everyone ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Memory for the assistant that you can see, edit, search, turn off and clear, and shared memories that an administrator approves ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Temporary conversations that are not kept ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+
+#### Tenants
+
+- Single sign-on for each tenant with OIDC or SAML, chosen by email domain ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Password rules, session length, allowed addresses, required MFA and API key lifetime for each tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Tenant roles (Owner, Admin, Operator, Billing and Viewer), and custom roles ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Groups and Applies To that belong to a tenant, with every permission check aware of the tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Search, Quick Access, notifications and activity inside a tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- API keys, MCP keys and agent enrolment tokens that belong to one tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Plans and limits for servers, containers, Stacks, Flow runs, storage, API use, members and AI ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Fair queueing, so one tenant's Flow runs do not hold up another's ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Logs and metrics by tenant, with their own retention, export and deletion, and a Metrics page for tenants ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Secrets encrypted with a key for each tenant, and lists of addresses a tenant may reach ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Caches, live streams, files and storage kept apart by tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Plugins inside a tenant, turned on tenant by tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Flows inside a tenant, with its own Schedules, signed Webhooks and Secrets ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Docs, Runbooks, AI Knowledge and a branded status page for each tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- On-call schedules, escalation policies and incidents inside a tenant ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A tenant's name, logo, colours, sign-in text and email look, and its own sender for emails and webhooks ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A first sign-in wizard that connects a host, invites people and sets the MFA policy ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Resellers, who manage customers of their own within their limits ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Suspension of tenants with overdue bills, after reminders and a grace period, and reinstatement on payment ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Support access with a reason, a time limit and, where chosen, the tenant's consent ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A health score for each tenant, and erasure with a signed report that nothing is left ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Move a tenant to another installation with an export and import ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Limit the registries a tenant may pull images from, and show tenants newer versions for their Stacks ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Cloud
+
+- Connect OVHcloud beside Hetzner Cloud and DigitalOcean ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Create one or several servers on one page, with firewall template, SSH keys, network and a summary of cost and limits ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Rebuild, resize, snapshot, reboot and rescue servers, and take backups on a schedule ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Manage SSH keys, firewalls, networks, volumes, images and IP addresses of a provider ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Harden new servers, set their clock and clean up when they do not enrol in time ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Finish a new server with a Flow: a DNS record, a Pangolin route, or an Ansible or infrastructure step ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Create, resize, snapshot and destroy cloud servers from Flows ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Take a last snapshot before a server is destroyed ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Turn new servers of a pool into game nodes, and remove them from the panel before they go ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Scale pools on memory, free game server space, waiting orders and planned events ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Set a pool's spending caps, allowed hours, room to keep free and whether it only proposes or also acts ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Scale down only empty nodes, and stop for players, new servers or a change freeze ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Guard rails for pools: minimum sizes, a pause switch and a brake on unusual scaling ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Short-lived servers for CI runners and recovery drills ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Costs by provider, pool, tag, customer and game, with a forecast, limits and each server's margin ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Find idle servers and unused snapshots, volumes and addresses, and propose their removal ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Alerts before a provider's quota is reached ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Import a provider's invoices and compare them with the estimates ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Cloud in the `wmi` command line, over MCP and in the assistant, which can only propose changes ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Security
+
+- Firewall rule sets for groups of servers, also for the ports that Docker publishes ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Change rules of nftables, UFW, firewalld, iptables, CSF, APF, OPNsense, pfSense, MikroTik, OpenWrt and the cloud providers' firewalls ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Compare the rules of several hosts ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- See firewall changes as they happen, and how old each value is ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Read logs of appliances such as Fortinet, Sophos and Palo Alto over syslog, CEF or JSON ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Go back in time on the Traffic tab, and save its views ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Bot scores and a DNS audit in the Cloudflare tab ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- The CrowdSec blocklists as a threat feed, and traffic matched against the reputation of addresses, networks and countries ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Cases linked on the page of an IP address, and detections on the page of a host ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A timeline for each investigation ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A posture score on the firewall overview ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- From a case, isolate a server, change a secret or disable a user ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Show what changed in chosen text files, with secrets hidden ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Deploy rules that the agent keeps to while Core is away ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Retention and scanning for the registry add-on ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Observability
+
+- Receive data from Datadog agents ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Turn MQTT, Kafka and NATS messages into metrics or logs ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Read switches, routers, UPSs and printers over SNMP, and the Windows Event Log ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Store StatsD sets, and answer with the lines at fault when only part of a write is accepted ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Read logs from Promtail, Grafana Alloy, Fluent Bit, Vector and Docker's Loki driver ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Set up dashboards and data sources from files, Git and YAML ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Show Data under a chart is a table to search, sort, narrow by time and export ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- An Observe tab on a database container's page, and databases linked to their Stacks on the service map ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Game Servers (Plugins)
+
+- Pelican panels in the Pterodactyl plugin ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A new AMP plugin for game servers ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Restart every server on a node one at a time, with a health check after each ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Move a server to another node on Pelican, with an estimate of the downtime ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Players online on the overview, and reminders to replace old panel keys ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Ready alert rules, each with a Runbook ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Game server pages for tenants, with the actions you allow ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Hosting And Billing (Plugins)
+
+- Provision a game server from an order with a ready Flow ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Suspend, reinstate and end services with ready Flows, after a grace period ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Plans and Products: choose the server that each product creates ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Dry runs and test orders that never reach the billing site ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A Paymenter extension that reports orders, invoices, tickets and customers as they change ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Search by customer email ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Reports on provisioning, overdue services, revenue and customers who may leave, and cost per customer and game ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- See which services a node's trouble affects ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Read tickets, link them to servers, add notes and send replies ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Send customers maintenance and incident notices ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- The backup status of the data on the Vaultwarden plugin's overview ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Flows And Automation
+
+- Work on a Flow in full screen, fold node categories and select several nodes with Ctrl and drag ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Start Actions directly from a Git webhook ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Containers And Updates
+
+- Release notes, reviewers, policy results and readiness in an update proposal ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Register an app from the catalog with your identity provider ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- One database server shared by several apps ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Work
+
+- Create Branch makes the branch in GitLab, GitHub, Gitea or Forgejo ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Run Runbooks and Actions from an issue, beside the live state of what it is about ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Link the affected asset to a new request by itself, and show the customer's services and past requests ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- On-call schedules for a service desk ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A sending address for each service desk ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- An Advanced switch in Project Settings ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Group a board by epic, with a progress bar for each, in place of epics as cards ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Keep sub-tasks in their parent's card, with how many are done ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Show labels on cards ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Give board columns a colour ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Resize the issue panel, or open issues in a popup ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+
+#### Home, Help And Docs
+
+- A home page people arrange themselves, with a default that administrators choose ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Start page widgets for gauges, a calendar and what is new ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Click any picture to enlarge it, and open diagrams larger with zoom and full screen ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- A question mark beside every page title that opens the page's guide ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Tours in German, Spanish, French and Portuguese ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Cache public Docs sites at Cloudflare, cleared when a page changes ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Other
+
+- Page the person on call from chat ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Change groups and roles from Terraform and Ansible ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Pictures of the checked page as evidence of a recovery drill ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+
+#### Advertising
+
+- Advertising, a workspace of its own that stays hidden until an administrator shows it ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Sign in to Meta, Google Ads and TikTok, and choose which ad accounts are read ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- A level for each ad account, from Viewer to Admin, for people and groups ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Campaigns, budgets, spend and results read every hour, within each network's limits ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- An overview of spend by day and network, with the period before beside it ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Every network's campaigns in one list to search and filter ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Needs You: sign-ins that end soon and accounts that cannot run ads or be read ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Disconnect a network, or remove its accounts and their numbers ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- MCP tools that read the overview and the campaigns ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+
+#### Accounts
+
+- Let administrators change anyone's username, and take a name back from a deleted account ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+
+#### Errors And Web Analytics
+
+- Start a Flow for new and returning errors ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Upload the source maps of a whole folder with one command ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- A dashboard widget with an application's latest errors ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Record a release when a Stack is deployed, and show configuration changes beside an error ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Funnels: the share of visits that go through several steps ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- A site's visits beside its website in Websites ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
 
 ### Fixes and improvements
 
@@ -30,12 +304,24 @@ Versions follow semantic versioning: major for breaking changes, minor for new f
 - Open the Accessibility panel from the account menu and the workspace switcher ([`5e966913`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/5e966913bdfe16b6762fcec9c2f04e74b0ccd4b3))
 - Fix the agent and CLI builds, and open Hosts without Docker ([`55f31020`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/55f31020153a648a14e063b9358bfec3874fa5f0))
 - Onboard Proxmox guests that have no agent yet ([`ff31f39d`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/ff31f39d62fe00300cca0e3a38c46559252d498b))
-- Improve Work boards and let administrators change usernames ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Complete database snapshots again ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Restore a Flow from the trash again ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Fit the Apps editor on a phone ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Refresh every plugin catalog every six hours, not only the official one ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Write outage messages in chat and on status pages in plain words, with technical details as a choice for each Channel ([`7ac84850`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/7ac84850ed4a6e662e854361e5db3bcafe2d7c11))
+- Show check boxes on cards only while selecting, so that cards keep their size ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Wrap an issue's status steps in place of scrolling them sideways ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Give the search box, selects and buttons of Work's toolbars one height ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
+- Line up the fields in Email In, Webhooks, alert intake and Service Desk ([`d363913f`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d363913f573293caa2180f17800c3227e1bb67cf))
 - Use one searchable dropdown in place of the browser's suggestion lists ([`a0b4e9cd`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/a0b4e9cd57a0fc53345877b5d1af02893ca247d6))
+- Close a dialog with a click outside it, after a question when something was changed ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
+- Point the install instructions to the public GitHub repository and image registry ([`fc086c15`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fc086c157623e0d1efeefdadd8d1be6e95d5b81b))
 
 ### Documentation, tests and tooling
 
 - Make three tests independent of the runner's tools, speed and clock ([`f7e80a06`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f7e80a060b8c0cae2d7872a5fc57491029a82916))
+- Measure the load of the database sampler, of a dashboard with 60 panels and of security events ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
+- Compare Observe with Grafana in the pipeline, with a report at every release ([`0e2082d9`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/0e2082d963780822934f65924c3fe1541e69ddfc))
 - Let the Compose files use prefixed image names ([`fef998ae`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fef998ae690395348838ed70fefda51254d3235a))
 
 ## 1.49.1 — 2026-12-28
