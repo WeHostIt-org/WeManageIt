@@ -2,6 +2,16 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.51.0 — 2026-12-31
+
+### Features
+
+- Add the ChatOps control panel, easier chat commands and the CI Pipelines page ([`d29c1e47`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d29c1e479fa5313cb7e5cde722f55dc34520bd0f))
+
+### Fixes and improvements
+
+- Complete the Advertising workspace and fix issues 63 to 67 ([`f669b1c4`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/f669b1c484508452cd58c06fb6bd701e365f4540))
+
 ## 1.50.0 — 2026-12-30
 
 ### Features
