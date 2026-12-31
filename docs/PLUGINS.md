@@ -1692,12 +1692,10 @@ A plugin of a whole product, with several pages people keep open, can be a works
 "area": "own",
 "ownArea": { "title": "Streaming", "line": "Events, live screens and installs" },
 "icon": "lucide:clapperboard",
-
-The title may not be the name of one of WeManageIt's own areas or places, such as Security & Access or Marketplace.
 "page": { "title": "Streaming", "tabs": [ { "id": "overview", "label": "Overview", "icon": "lucide:layout-dashboard", "sections": [] } ] }
 ```
 
-- `title` (up to 24 characters) and `line` (up to 60) are what the workspace switcher says. The area is listed under **Products**, after WeManageIt's own, and cannot be pinned.
+- `title` (up to 24 characters) and `line` (up to 60) are what the workspace switcher says. The title may not be the name of one of WeManageIt's own areas or places, such as Security & Access or Marketplace. The area is listed under **Products**, after WeManageIt's own, and cannot be pinned.
 - The sidebar lists the page's tabs, each with its `icon`, and the page itself has no row of tabs. Tabs with `requires` are listed once the connection has said what it offers.
 - Icons are `lucide:` and one of `activity`, `building`, `calendar`, `calendar-clock`, `clapperboard`, `film`, `gauge`, `key-round`, `layout-dashboard`, `list-tree`, `mic`, `moon`, `package`, `radio`, `server`, `settings`, `shield`, `terminal` or `users`. Another name shows a puzzle piece.
 - A plugin with `sources` also has its events there, as **Event Log**.
