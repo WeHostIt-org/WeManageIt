@@ -37,6 +37,7 @@ import { confirmAction } from "../../components/ConfirmDialog";
 import { PluginChart } from "./Chart";
 import { EventsPanel } from "./Events";
 import { PluginConsole } from "./Console";
+import { FrameSection } from "./Frame";
 import {
   Ago,
   Facts,
@@ -78,6 +79,8 @@ import {
   type Secret,
 } from "./parts";
 import {
+  eventsTab,
+  ownEventsLabel,
   reaches,
   tierLabel,
   type Action,
@@ -107,6 +110,9 @@ import "./marketplace.css";
 // ConnectionContext is the connection handlers run for, on a plugin with
 // several; "" otherwise.
 const ConnectionContext = createContext("");
+// AddressContext holds the chosen connection's settings that are no secret,
+// for a frame's address (API 25).
+const AddressContext = createContext<Record<string, string>>({});
 // ConnectionsContext lists the plugin's instance connections that are set
 // up, for tables with rows from every connection (API 17).
 type ConnectionRef = { id: string; name: string };
@@ -117,9 +123,6 @@ const ConnectionsContext = createContext<ConnectionRef[]>([]);
 // a detail refresh its other sections.
 const BoundContext = createContext<Record<string, unknown>>({});
 const RefreshContext = createContext({ at: 0, bump: () => {} });
-
-// eventsTab is the tab Core adds for an API 4 plugin's events.
-const eventsTab = "wmi-events";
 
 const remembered = (plugin: string) => {
   try {
@@ -217,13 +220,20 @@ export default function PluginWorkspace({
   detail,
   connection: linkedConnection,
   area = "Integrations",
+  own,
   onTab,
+  onTabs,
   onMarketplace,
 }: {
   id: string;
   tab: string;
   // area is the workspace area the page is shown in, for its breadcrumbs.
   area?: WorkspaceArea;
+  // own is the title of the plugin's own area (API 25), whose sidebar lists
+  // the tabs in place of the page.
+  own?: string;
+  // onTabs hears which tabs this connection offers.
+  onTabs?: (tabs: string[]) => void;
   // detail is a deep link's row key: #plugin/<id>/<tab>?detail=<key>.
   detail?: string;
   // connection is a link's connection: #plugin/<id>/<tab>?connection=<id>
@@ -287,6 +297,15 @@ export default function PluginWorkspace({
     if (linkedConnection && connections?.some((c) => c.id === linkedConnection))
       setSelected(linkedConnection);
   }, [linkedConnection]);
+  const offered = plugin
+    ? (plugin.manifest.page?.tabs ?? [])
+        .filter((t) => allows(caps, t.requires) && (inTenant || !t.tenantsOnly))
+        .map((t) => t.id)
+        .join(" ")
+    : "";
+  useEffect(() => {
+    if (offered) onTabs?.(offered.split(" "));
+  }, [id, offered]);
   if (error)
     return (
       <div className="plugin-page">
@@ -313,7 +332,13 @@ export default function PluginWorkspace({
         (t) => allows(caps, t.requires) && (inTenant || !t.tenantsOnly),
       ),
       ...(m.api >= 4 && (m.sources?.length ?? 0) > 0
-        ? [{ id: eventsTab, label: "Events", sections: [] }]
+        ? [
+            {
+              id: eventsTab,
+              label: own ? ownEventsLabel : "Events",
+              sections: [],
+            },
+          ]
         : []),
     ],
     active = tabs.find((t) => t.id === tab) ?? tabs[0],
@@ -328,6 +353,7 @@ export default function PluginWorkspace({
     // A deep link (API 5) opens a row in the tab's first table with a
     // detail.
     linked = active?.sections.findIndex((v) => v.type === "table" && v.detail);
+  const heading = (own && active?.label) || m.page?.title || m.name;
   const choose = (c: string) => {
     setSelected(c);
     remember(plugin.id, c);
@@ -358,10 +384,10 @@ export default function PluginWorkspace({
         crumbs={[
           inTenant
             ? { label: "Plugins", onClick: onMarketplace }
-            : { label: areaTitle(area) },
-          { label: m.page?.title ?? m.name },
+            : { label: own ?? areaTitle(area) },
+          { label: heading },
         ]}
-        title={m.page?.title ?? m.name}
+        title={heading}
         kind="Plugin"
         meta={
           <>
@@ -505,34 +531,36 @@ export default function PluginWorkspace({
           {m.page && <AppearsIn plugin={plugin} onSaved={setPlugin} />}
         </>
       ) : !active ? null : (
-        <ConnectionContext.Provider value={selected}>
-          <ConnectionsContext.Provider value={instanceConnections}>
-            <CapabilitiesContext.Provider value={caps}>
-              {caps.error !== null && (
-                <div
-                  className="plugin-notice plugin-capabilities"
-                  role="status"
-                >
-                  <Status tone="warn">
-                    {`What this connection offers could not be read (${message(caps.error)}), so every tab is shown.`}
-                  </Status>
-                </div>
-              )}
-              {tabs.length === 1 && active.tenantsOnly ? (
-                sections
-              ) : (
-                <Tabs
-                  label={m.name + " sections"}
-                  active={active.id}
-                  onChange={onTab}
-                  tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
-                >
-                  {sections}
-                </Tabs>
-              )}
-            </CapabilitiesContext.Provider>
-          </ConnectionsContext.Provider>
-        </ConnectionContext.Provider>
+        <AddressContext.Provider value={state?.values ?? {}}>
+          <ConnectionContext.Provider value={selected}>
+            <ConnectionsContext.Provider value={instanceConnections}>
+              <CapabilitiesContext.Provider value={caps}>
+                {caps.error !== null && (
+                  <div
+                    className="plugin-notice plugin-capabilities"
+                    role="status"
+                  >
+                    <Status tone="warn">
+                      {`What this connection offers could not be read (${message(caps.error)}), so every tab is shown.`}
+                    </Status>
+                  </div>
+                )}
+                {own || (tabs.length === 1 && active.tenantsOnly) ? (
+                  sections
+                ) : (
+                  <Tabs
+                    label={m.name + " sections"}
+                    active={active.id}
+                    onChange={onTab}
+                    tabs={tabs.map((t) => ({ id: t.id, label: t.label }))}
+                  >
+                    {sections}
+                  </Tabs>
+                )}
+              </CapabilitiesContext.Provider>
+            </ConnectionsContext.Provider>
+          </ConnectionContext.Provider>
+        </AddressContext.Provider>
       )}
     </div>
   );
@@ -935,6 +963,22 @@ function useSource(
   return { data, error, failed, loading, at, reload: load };
 }
 
+// FrameView shows a page of the connected service (API 25).
+function FrameView({ plugin, view }: { plugin: Installed; view: View }) {
+  const { data, error } = useSource(plugin, view.source, view.args ?? {});
+  const address = useContext(AddressContext)[view.address ?? ""];
+  return (
+    <FrameSection
+      title={view.title ?? plugin.manifest.name}
+      name={plugin.manifest.name}
+      help={view.help}
+      address={address}
+      answer={data}
+      error={error}
+    />
+  );
+}
+
 // useEvery reads again every so many seconds while the page is in view
 // (API 24).
 function useEvery(seconds: number | undefined, reload: () => Promise<void>) {
@@ -1061,6 +1105,8 @@ function SectionBody({
       return <FactsView plugin={plugin} view={v} />;
     case "chart":
       return <ChartView plugin={plugin} view={v} />;
+    case "frame":
+      return <FrameView plugin={plugin} view={v} />;
     case "console": {
       const c = plugin.manifest.consoles?.find((c) => c.id === v.console);
       if (!c) return null;

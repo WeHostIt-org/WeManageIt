@@ -209,6 +209,9 @@ export interface SecretRotatorInput { settings: Record<string, string>; value: s
 /** What a secret rotator's create handler returns: the new token. */
 export interface SecretRotatorMade { value: string }
 
+/** What a frame section's source returns (API 25): the path of the page to show on the connection's own address, the one Open In opens, and what to say when there is none. */
+export interface FrameAnswer { page?: string; open?: string; note?: string }
+
 /** What a customer context handler gets (contributes.workCustomer, API 24): who raised a service desk request, never what they wrote beyond its summary. */
 export interface WorkCustomerInput { customer: { email: string; name: string; organisation: string }; summary: string; issueKey: string; projectKey: string }
 

@@ -24,7 +24,7 @@ In a narrow window, or with large text, the names go first, then the less used b
 
 ## The switcher
 
-Workspaces are in groups by what you come to do: **Start Here**, **Run**, **Protect**, **Watch**, **Publish**, **Team** and **Connect**. Each has a line about what it is for. The one you are in is marked **You Are Here**. Choose one to go to it.
+Workspaces are in groups by what you come to do: **Start Here**, **Run**, **Protect**, **Watch**, **Publish**, **Team** and **Connect**. Each has a line about what it is for. The one you are in is marked **You Are Here**. Choose one to go to it. A plugin with a workspace area of its own is listed after them, under **Products**.
 
 It lists only workspaces you may open and have not hidden in [Sections](SECTIONS.md). A workspace whose pages are all for administrators is not listed for anyone else. To use one you do not see, ask an administrator for access.
 

@@ -128,6 +128,7 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - Opening a plugin from there keeps you in that area: the area menu and sidebar stay on it, and the plugin is highlighted. Opened from Integrations, it stays in Integrations.
 - Under Integrations, a plugin placed elsewhere shows that area's icon beside its name. Point at the icon to see "Appears in" and the area.
 - The plugin's manifest may suggest the area (`area`, plugin API 9). Without a suggestion it appears under Integrations only.
+- A plugin of a whole product can have a workspace area of its own ([API 25](#an-area-of-its-own-api-25)). The workspace switcher lists it under **Products**, and its sidebar lists the plugin's tabs. An administrator can still place such a plugin in another area, or under Integrations only.
 - An administrator chooses another with **Appears In**: on the plugin's page with its connection settings open, or on its Marketplace page. The list offers each area, marks the plugin's own choice **(Suggested by Plugin)**, and offers **Integrations Only**. **Save** applies it for everyone; it is recorded in Activity as `plugin.area` with the area before and after.
 - Choosing the plugin's suggestion follows it, so an update that suggests another area moves the plugin. Any other choice stays through updates.
 - A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
@@ -312,7 +313,7 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
-| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe` or `remote-access`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe`, `remote-access` or, with `ownArea`, `own` (API 25). Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
 
@@ -1681,6 +1682,42 @@ anyone could ask for another customer's details by taking their address.
 It runs on the plugin's own connection or its first configured instance connection, only after an administrator adds the
 plugin to **Plugins with Customer Context** in Work Settings, and only in projects whose plugin panel switch is on.
 Installing the plugin asks for consent with `work-customer`.
+
+## An area of its own (API 25)
+
+A plugin of a whole product, with several pages people keep open, can be a workspace area of its own instead of a page under Integrations:
+
+```json
+"api": 25,
+"area": "own",
+"ownArea": { "title": "Streaming", "line": "Events, live screens and installs" },
+"icon": "lucide:clapperboard",
+"page": { "title": "Streaming", "tabs": [ { "id": "overview", "label": "Overview", "icon": "lucide:layout-dashboard", "sections": [] } ] }
+```
+
+- `title` (up to 24 characters) and `line` (up to 60) are what the workspace switcher says. The area is listed under **Products**, after WeManageIt's own, and cannot be pinned.
+- The sidebar lists the page's tabs, each with its `icon`, and the page itself has no row of tabs. Tabs with `requires` are listed once the connection has said what it offers.
+- Icons are `lucide:` and one of `activity`, `building`, `calendar`, `calendar-clock`, `clapperboard`, `film`, `gauge`, `key-round`, `layout-dashboard`, `list-tree`, `mic`, `moon`, `package`, `radio`, `server`, `settings`, `shield`, `terminal` or `users`. Another name shows a puzzle piece.
+- A plugin with `sources` also has its events there, as **Event Log**.
+- Integrations still lists the plugin, and an administrator may place it elsewhere with **Appears In**. It asks for no consent, since it reaches nothing new.
+- Like every plugin's page, the area is for the people who may open plugins. Inside a tenant the plugin stays under **Plugins**.
+
+## Pages of the service in a frame (API 25)
+
+A `frame` section shows a page of the connected service itself, such as a live view that a table cannot replace:
+
+```json
+{ "type": "frame", "title": "Control Room", "source": "controlRoom", "address": "url" }
+```
+
+- `address` names a url field of the connection. `source`, a read handler, answers which page: `{ page: "/events/wr27/control-room?embed=1", open: "/events/wr27/control-room" }`. Both are paths: Core puts them on the connection's own address and shows nothing that would leave it. `open` is what **Open In** *plugin name* opens in a new tab; without it, that is `page`.
+- With nothing to show, answer `{ note: "Live screens are turned off there.", open: "/settings" }`.
+- It takes a tab's width: a frame may be in a tab, or in a detail with `page`, whose bound values the handler gets. It needs a `title`.
+- A detail with `page` may have up to 20 sections (10 before API 25).
+- **The person signs in there as themselves.** Core passes nothing to the page and reads nothing from it: no session, no secret of the connection and no address of the page around it (`referrerpolicy="no-referrer"`). The service must allow WeManageIt's address to frame it (`frame-ancestors`), and most need both under one domain, since browsers keep sign-in cookies from the frames of other sites.
+- The frame is sandboxed: the page runs its own scripts and forms and opens links in new tabs, but cannot move the page around it, download or open dialogs. A page on WeManageIt's own host is never framed, on any port, since it could act as the person here; nor is an http:// page while WeManageIt is served over https://. Both keep the button to open them.
+- Installing asks for consent with `frame:<field>`, listed in the review as **Pages of the Service**. The embed policy of Web Views does not apply: the address is the one an administrator typed into the connection.
+- Inside a tenant a frame shows only on a connection whose address the person may read.
 
 ## Plugins Inside Tenants (API 24)
 

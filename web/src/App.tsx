@@ -171,10 +171,13 @@ import NavMap, { type NavMapGroup } from "./components/NavMap";
 import AppHeader, {
   type Crumb as HeaderCrumb,
 } from "./components/header/AppHeader";
-import { switcherOf } from "./components/switcher/areas";
+import { switcherOf, type PluginArea } from "./components/switcher/areas";
+import { tabIcon } from "./lib/tabicons";
+import { ownPages } from "./modules/marketplace/types";
 import {
   areaIds,
   areaTitle,
+  ownArea,
   pageAreas,
   pageHash,
   pageKeywords,
@@ -826,6 +829,8 @@ export default function App() {
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
     [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
+    // The tabs the open plugin's connection offers, for its own area.
+    [tabsOffered, setTabsOffered] = useState<{ id: string; tabs: string[] }>(),
     [setup, setSetup] = useState(false),
     // Set only by a read-only demo or the sample data view (docs/DEMO.md).
     [demo, setDemo] = useState<DemoStatus | null>(null),
@@ -2801,6 +2806,29 @@ export default function App() {
               : []),
           ]
         : [{ label: pluginTitle ?? pageTitle(page) }];
+  // Plugins whose page is a workspace area of its own (plugin API 25): the
+  // sidebar lists the open one's tabs in place of an area's pages.
+  const ownPlugins = plugins.filter(
+      (p) => p.area === ownArea && p.manifest.ownArea && p.manifest.page,
+    ),
+    inOwn =
+      page === "Plugin" && !detail && !wiki && !missing
+        ? ownPlugins.find((p) => p.id === pluginRoute?.id)
+        : undefined;
+  const ownAreas: PluginArea[] = ownPlugins.map((p) => ({
+    id: p.id,
+    title: p.manifest.ownArea!.title,
+    line: p.manifest.ownArea!.line,
+    Icon: tabIcon(p.manifest.icon),
+    here: p === inOwn,
+    open: () => openPlugin(p.id, "", area),
+  }));
+  const ownTabs = ownPages(
+      inOwn?.manifest,
+      tabsOffered?.id === inOwn?.id ? tabsOffered?.tabs : undefined,
+    ),
+    ownTab = ownTabs.find((t) => t.id === pluginRoute?.tab) ?? ownTabs[0];
+  if (inOwn && ownTab) crumbs.splice(0, crumbs.length, { label: ownTab.label });
   // Plugins with a page: Integrations lists every one, other areas those
   // placed there (pluginArea).
   const pagePlugins = plugins.filter((p) => p.manifest.page),
@@ -2820,34 +2848,50 @@ export default function App() {
     go(p);
   }
   // Every workspace with its pages and plugins, for the sidebar's map.
-  const navMap: NavMapGroup[] = available.map((a) => ({
-    key: areaIds[a],
-    title: areaTitle(a),
-    icon: areaIcons[a],
-    here: a === navArea,
-    pages: [
-      ...allNav
-        .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
-        .map(([p, icon]) => ({
-          key: p,
-          title: navTitle(p),
-          words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
-          icon,
-          current: page === p,
-          open: () => openFromNav(p),
-        })),
-      ...pagePlugins
-        .filter((p) => pluginArea(p, available) === a)
-        .map((p) => ({
-          key: "plugin-" + p.id,
-          title: p.manifest.page!.title,
-          words: [p.manifest.name, "plugin"],
-          icon: Puzzle,
-          current: page === "Plugin" && pluginRoute?.id === p.id,
-          open: () => openPlugin(p.id, "", a),
-        })),
-    ],
-  }));
+  const navMap: NavMapGroup[] = [
+    ...available.map((a) => ({
+      key: areaIds[a],
+      title: areaTitle(a),
+      icon: areaIcons[a],
+      here: a === navArea && !inOwn,
+      pages: [
+        ...allNav
+          .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
+          .map(([p, icon]) => ({
+            key: p,
+            title: navTitle(p),
+            words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
+            icon,
+            current: page === p,
+            open: () => openFromNav(p),
+          })),
+        ...pagePlugins
+          .filter((p) => pluginArea(p, available) === a)
+          .map((p) => ({
+            key: "plugin-" + p.id,
+            title: p.manifest.page!.title,
+            words: [p.manifest.name, "plugin"],
+            icon: Puzzle,
+            current: page === "Plugin" && pluginRoute?.id === p.id,
+            open: () => openPlugin(p.id, "", a),
+          })),
+      ],
+    })),
+    ...ownPlugins.map((p) => ({
+      key: "own-" + p.id,
+      title: p.manifest.ownArea!.title,
+      icon: tabIcon(p.manifest.icon),
+      here: p === inOwn,
+      pages: ownPages(p.manifest).map((t) => ({
+        key: "own-" + p.id + "-" + t.id,
+        title: t.label,
+        words: [p.manifest.name, "plugin"],
+        icon: tabIcon(t.icon),
+        current: p === inOwn && t.id === ownTab?.id,
+        open: () => openPlugin(p.id, t.id, area),
+      })),
+    })),
+  ];
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
     const destination =
@@ -2896,6 +2940,7 @@ export default function App() {
           place={tenancy?.current?.name ?? settings.instanceName}
           area={navArea}
           available={available}
+          own={ownAreas}
           onArea={changeArea}
           areaMenu={switcher === "menu"}
           crumbs={crumbs}
@@ -2973,8 +3018,10 @@ export default function App() {
                 !pinnedEntry(quickAccess(), location.hash)
           }
         />
-        <div className="nav-label">{areaTitle(navArea)}</div>
-        {area === "Automation" && automation.length > 0 && (
+        <div className="nav-label">
+          {inOwn ? inOwn.manifest.ownArea!.title : areaTitle(navArea)}
+        </div>
+        {!inOwn && area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">
             <span>Automation workspace</span>
             <select
@@ -2993,7 +3040,7 @@ export default function App() {
             </select>
           </label>
         )}
-        {area === "Websites" && sites.length > 0 && (
+        {!inOwn && area === "Websites" && sites.length > 0 && (
           <label className="workspace-select">
             <span>Website</span>
             <select
@@ -3009,7 +3056,28 @@ export default function App() {
             </select>
           </label>
         )}
-        {area === "Work" ? (
+        {inOwn ? (
+          <nav aria-label="Main navigation">
+            {ownTabs.map((t) => {
+              const Icon = tabIcon(t.icon),
+                current = t === ownTab;
+              return (
+                <button
+                  key={t.id}
+                  title={collapsed ? t.label : undefined}
+                  aria-current={current ? "page" : undefined}
+                  className={current ? "active" : ""}
+                  onClick={() =>
+                    openPlugin(inOwn.id, t.id, area, pluginRoute?.connection)
+                  }
+                >
+                  <Icon size={19} aria-hidden />
+                  <span className="nav-text">{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        ) : area === "Work" ? (
           <WorkNav
             pages={areaNav}
             page={page}
@@ -3051,8 +3119,9 @@ export default function App() {
               pagePlugins.map((p) => {
                 const current = page === "Plugin" && pluginRoute?.id === p.id,
                   placed = pluginArea(p, available),
-                  PlacedIcon = areaIcons[placed],
-                  where = "Appears in " + areaTitle(placed);
+                  own = ownAreas.find((a) => a.id === p.id),
+                  PlacedIcon = own?.Icon ?? areaIcons[placed],
+                  where = "Appears in " + (own?.title ?? areaTitle(placed));
                 return (
                   <button
                     key={p.id}
@@ -3063,7 +3132,7 @@ export default function App() {
                   >
                     <Puzzle size={19} aria-hidden />
                     <span className="nav-text">{p.manifest.page!.title}</span>
-                    {placed !== "Integrations" && (
+                    {(own || placed !== "Integrations") && (
                       <span
                         className="nav-area"
                         role="img"
@@ -3078,7 +3147,7 @@ export default function App() {
               })}
           </nav>
         )}
-        {areaPlugins.length > 0 && (
+        {!inOwn && areaPlugins.length > 0 && (
           <>
             <div className="nav-label lower">Plugins</div>
             <nav aria-label="Plugins">
@@ -3175,6 +3244,7 @@ export default function App() {
             <WorkspaceSwitcher
               area={navArea}
               available={available}
+              own={ownAreas}
               onChange={changeArea}
             />
             <GlobalSearch {...search} />
@@ -3889,6 +3959,10 @@ export default function App() {
                     detail={pluginRoute.detail}
                     connection={pluginRoute.connection}
                     area={area}
+                    own={inOwn?.manifest.ownArea?.title}
+                    onTabs={(tabs) =>
+                      setTabsOffered({ id: pluginRoute.id, tabs })
+                    }
                     onTab={(tab) => {
                       history.replaceState(
                         history.state,

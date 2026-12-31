@@ -1,5 +1,5 @@
 import { nodeGrants, nodeUnguarded } from "./nodegrants";
-import { folders, type Manifest } from "./types";
+import { folders, frames, type Manifest } from "./types";
 // grants lists what a plugin may do, one key each, as Core does
 // (pluginkit.Manifest.Grants): an update that adds one is installed only
 // with the administrator's consent, which installing sends.
@@ -109,6 +109,8 @@ export function grants(m: Manifest) {
   // and reading who a service desk's customers are.
   if (m.api >= 24 && lc?.signOn) out.push("sign-on");
   if (m.api >= 24 && lc?.workCustomer) out.push("work-customer");
+  // API 25 (pluginkit grants25): showing pages of the service in a frame.
+  for (const f of frames(m)) out.push(`frame:${f}`);
   // API 24 (pluginkit tenancyGrants): the plugin, and each handler, a tenant reaches.
   if (m.api >= 24 && m.tenancy) {
     out.push(`tenants:${m.tenancy.mode}`);

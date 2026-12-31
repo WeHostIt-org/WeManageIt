@@ -295,6 +295,7 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants17()...)
 	out = append(out, m.grants23()...)
 	out = append(out, m.grants24()...)
+	out = append(out, m.grants25()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
 	out = append(out, m.grants22()...)

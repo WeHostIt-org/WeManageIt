@@ -11,6 +11,7 @@
     "flow-template:safe-update",
     "folder:config:folder at=server/path names=.yaml+.yml",
     "folder:config:write right=power prefix=wemanageit",
+    "frame:url",
     "guarded-default:mode=always",
     "guarded-default:size=1500000",
     "hook:inbound",
@@ -49,7 +50,7 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 24,
+    "api": 25,
     "tenancy": {
       "mode": "instanced"
     },
@@ -114,6 +115,23 @@
           "host": "{url}",
           "type": "session",
           "login": "login"
+        }
+      ]
+    },
+    "page": {
+      "title": "Parity",
+      "tabs": [
+        {
+          "id": "live",
+          "label": "Live",
+          "sections": [
+            {
+              "type": "frame",
+              "title": "Live",
+              "source": "view",
+              "address": "url"
+            }
+          ]
         }
       ]
     },

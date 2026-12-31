@@ -4491,7 +4491,7 @@ impl Client {
 
     /// Choose where a plugin appears.
     ///
-    /// Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+    /// Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, integrations for Integrations only, or own for a plugin that declares an area of its own (plugin API 25). The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
     ///
     /// `PUT /api/plugins/{id}/area` · requires administrator.
     ///

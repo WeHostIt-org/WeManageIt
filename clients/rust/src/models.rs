@@ -71529,6 +71529,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<MarketplaceInstalledItemManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<MarketplaceInstalledItemManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -73244,6 +73246,15 @@ pub struct MarketplaceInstalledItemManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -73260,6 +73271,8 @@ pub struct MarketplaceInstalledItemManifestPage {
 pub struct MarketplaceInstalledItemManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -73277,6 +73290,8 @@ pub struct MarketplaceInstalledItemManifestPageTabsItem {
 pub struct MarketplaceInstalledItemManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -73640,6 +73655,8 @@ pub struct MarketplaceOffersItemManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<MarketplaceOffersItemManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<MarketplaceOffersItemManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -75355,6 +75372,15 @@ pub struct MarketplaceOffersItemManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -75371,6 +75397,8 @@ pub struct MarketplaceOffersItemManifestPage {
 pub struct MarketplaceOffersItemManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -75388,6 +75416,8 @@ pub struct MarketplaceOffersItemManifestPageTabsItem {
 pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -88331,6 +88361,8 @@ pub struct PluginManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<PluginManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<PluginManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<PluginManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -90046,6 +90078,15 @@ pub struct PluginManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -90062,6 +90103,8 @@ pub struct PluginManifestPage {
 pub struct PluginManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -90079,6 +90122,8 @@ pub struct PluginManifestPageTabsItem {
 pub struct PluginManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<PluginManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -90799,6 +90844,8 @@ pub struct PluginUploadManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<PluginUploadManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<PluginUploadManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<PluginUploadManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -92514,6 +92561,15 @@ pub struct PluginUploadManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -92530,6 +92586,8 @@ pub struct PluginUploadManifestPage {
 pub struct PluginUploadManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -92547,6 +92605,8 @@ pub struct PluginUploadManifestPageTabsItem {
 pub struct PluginUploadManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<PluginUploadManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
