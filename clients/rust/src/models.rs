@@ -13058,6 +13058,8 @@ pub struct Alert {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "workspace")]
+    pub workspace: ::std::string::String,
 }
 
 /// `AlertDeliveries` in the OpenAPI contract.
@@ -13186,6 +13188,8 @@ pub struct AlertTriage {
     pub servers: ::std::option::Option<::std::vec::Vec<AlertTriageServersItem>>,
     #[serde(rename = "total")]
     pub total: i64,
+    #[serde(rename = "workspaces", skip_serializing_if = "::std::option::Option::is_none")]
+    pub workspaces: ::std::option::Option<::std::vec::Vec<AlertTriageWorkspacesItem>>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -13219,6 +13223,8 @@ pub struct AlertTriageAlertsItem {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "workspace")]
+    pub workspace: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -13301,6 +13307,8 @@ pub struct AlertTriageGroupsItemAlert {
     pub title: ::std::string::String,
     #[serde(rename = "type")]
     pub r#type: ::std::string::String,
+    #[serde(rename = "workspace")]
+    pub workspace: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -13348,6 +13356,15 @@ pub struct AlertTriageServersItem {
     pub kind: ::std::string::String,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct AlertTriageWorkspacesItem {
+    #[serde(rename = "count")]
+    pub count: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
 }
 
 /// `Alerter` in the OpenAPI contract.
@@ -19995,6 +20012,478 @@ pub struct BuilderServersItem {
     pub online: ::std::option::Option<bool>,
 }
 
+/// `BusinessAccount` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessAccount {
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "username")]
+    pub username: ::std::string::String,
+}
+
+/// `BusinessAccountsAdded` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessAccountsAdded {
+    #[serde(rename = "added")]
+    pub added: i64,
+}
+
+/// `BusinessAccountsInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessAccountsInput {
+    #[serde(rename = "ids", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ids: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `BusinessArchiveInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessArchiveInput {
+    #[serde(rename = "archived")]
+    pub archived: bool,
+}
+
+/// `BusinessCompanies` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompanies {
+    #[serde(rename = "companies", skip_serializing_if = "::std::option::Option::is_none")]
+    pub companies: ::std::option::Option<::std::vec::Vec<BusinessCompaniesCompaniesItem>>,
+    #[serde(rename = "total")]
+    pub total: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompaniesCompaniesItem {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "city")]
+    pub city: ::std::string::String,
+    #[serde(rename = "contacts")]
+    pub contacts: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "orgId")]
+    pub org_id: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "website")]
+    pub website: ::std::string::String,
+}
+
+/// `BusinessCompany` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompany {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "city")]
+    pub city: ::std::string::String,
+    #[serde(rename = "contacts")]
+    pub contacts: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "orgId")]
+    pub org_id: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "website")]
+    pub website: ::std::string::String,
+}
+
+/// `BusinessCompanyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompanyInput {
+    #[serde(rename = "address", skip_serializing_if = "::std::option::Option::is_none")]
+    pub address: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "city", skip_serializing_if = "::std::option::Option::is_none")]
+    pub city: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "country", skip_serializing_if = "::std::option::Option::is_none")]
+    pub country: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "email", skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "kind", skip_serializing_if = "::std::option::Option::is_none")]
+    pub kind: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "ownerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owner_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "phone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub phone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "since", skip_serializing_if = "::std::option::Option::is_none")]
+    pub since: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "website", skip_serializing_if = "::std::option::Option::is_none")]
+    pub website: ::std::option::Option<::std::string::String>,
+}
+
+/// `BusinessCompanyPage` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompanyPage {
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
+    #[serde(rename = "archived")]
+    pub archived: bool,
+    #[serde(rename = "city")]
+    pub city: ::std::string::String,
+    #[serde(rename = "contacts")]
+    pub contacts: i64,
+    #[serde(rename = "country")]
+    pub country: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "orgId")]
+    pub org_id: ::std::string::String,
+    #[serde(rename = "owner")]
+    pub owner: ::std::string::String,
+    #[serde(rename = "ownerId")]
+    pub owner_id: ::std::string::String,
+    #[serde(rename = "people", skip_serializing_if = "::std::option::Option::is_none")]
+    pub people: ::std::option::Option<::std::vec::Vec<BusinessCompanyPagePeopleItem>>,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "since")]
+    pub since: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "website")]
+    pub website: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessCompanyPagePeopleItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "company")]
+    pub company: ::std::string::String,
+    #[serde(rename = "companyId")]
+    pub company_id: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "main")]
+    pub main: bool,
+    #[serde(rename = "member")]
+    pub member: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `BusinessContact` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessContact {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "company")]
+    pub company: ::std::string::String,
+    #[serde(rename = "companyId")]
+    pub company_id: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "main")]
+    pub main: bool,
+    #[serde(rename = "member")]
+    pub member: bool,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes")]
+    pub notes: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+/// `BusinessContactInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessContactInput {
+    #[serde(rename = "email", skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "main", skip_serializing_if = "::std::option::Option::is_none")]
+    pub main: ::std::option::Option<bool>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "notes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notes: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "phone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub phone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+}
+
+/// `BusinessImportInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessImportInput {
+    #[serde(rename = "apply", skip_serializing_if = "::std::option::Option::is_none")]
+    pub apply: ::std::option::Option<bool>,
+    #[serde(rename = "csv")]
+    pub csv: ::std::string::String,
+}
+
+/// `BusinessImportResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessImportResult {
+    #[serde(rename = "applied")]
+    pub applied: bool,
+    #[serde(rename = "columns", skip_serializing_if = "::std::option::Option::is_none")]
+    pub columns: ::std::option::Option<::std::vec::Vec<BusinessImportResultColumnsItem>>,
+    #[serde(rename = "create")]
+    pub create: i64,
+    #[serde(rename = "errors")]
+    pub errors: i64,
+    #[serde(rename = "rows", skip_serializing_if = "::std::option::Option::is_none")]
+    pub rows: ::std::option::Option<::std::vec::Vec<BusinessImportResultRowsItem>>,
+    #[serde(rename = "same")]
+    pub same: i64,
+    #[serde(rename = "update")]
+    pub update: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessImportResultColumnsItem {
+    #[serde(rename = "field")]
+    pub field: ::std::string::String,
+    #[serde(rename = "header")]
+    pub header: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessImportResultRowsItem {
+    #[serde(rename = "action")]
+    pub action: ::std::string::String,
+    #[serde(rename = "line")]
+    pub line: i64,
+    #[serde(rename = "message")]
+    pub message: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `BusinessOverview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessOverview {
+    #[serde(rename = "customers")]
+    pub customers: ::std::string::String,
+    #[serde(rename = "owners", skip_serializing_if = "::std::option::Option::is_none")]
+    pub owners: ::std::option::Option<::std::vec::Vec<BusinessOverviewOwnersItem>>,
+    #[serde(rename = "people")]
+    pub people: ::std::string::String,
+    #[serde(rename = "work")]
+    pub work: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessOverviewOwnersItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+}
+
+/// `BusinessPeople` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessPeople {
+    #[serde(rename = "people", skip_serializing_if = "::std::option::Option::is_none")]
+    pub people: ::std::option::Option<::std::vec::Vec<BusinessPeoplePeopleItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessPeoplePeopleItem {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "leftOn")]
+    pub left_on: ::std::string::String,
+    #[serde(rename = "location")]
+    pub location: ::std::string::String,
+    #[serde(rename = "manager")]
+    pub manager: ::std::string::String,
+    #[serde(rename = "managerId")]
+    pub manager_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "startedOn")]
+    pub started_on: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+}
+
+/// `BusinessPerson` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessPerson {
+    #[serde(rename = "account")]
+    pub account: ::std::string::String,
+    #[serde(rename = "email")]
+    pub email: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "leftOn")]
+    pub left_on: ::std::string::String,
+    #[serde(rename = "location")]
+    pub location: ::std::string::String,
+    #[serde(rename = "manager")]
+    pub manager: ::std::string::String,
+    #[serde(rename = "managerId")]
+    pub manager_id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "phone")]
+    pub phone: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "startedOn")]
+    pub started_on: ::std::string::String,
+    #[serde(rename = "state")]
+    pub state: ::std::string::String,
+    #[serde(rename = "team")]
+    pub team: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "userId")]
+    pub user_id: ::std::string::String,
+}
+
+/// `BusinessPersonInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct BusinessPersonInput {
+    #[serde(rename = "email", skip_serializing_if = "::std::option::Option::is_none")]
+    pub email: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "leftOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub left_on: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "location", skip_serializing_if = "::std::option::Option::is_none")]
+    pub location: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "managerId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub manager_id: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "phone", skip_serializing_if = "::std::option::Option::is_none")]
+    pub phone: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
+    pub revision: ::std::option::Option<i64>,
+    #[serde(rename = "startedOn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub started_on: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "team", skip_serializing_if = "::std::option::Option::is_none")]
+    pub team: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "title", skip_serializing_if = "::std::option::Option::is_none")]
+    pub title: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_id: ::std::option::Option<::std::string::String>,
+}
+
 /// `CIAction` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -22526,6 +23015,8 @@ pub struct ChatOps {
     pub requests: ::std::option::Option<::std::vec::Vec<ChatOpsRequestsItem>>,
     #[serde(rename = "stats", skip_serializing_if = "::std::option::Option::is_none")]
     pub stats: ::std::option::Option<ChatOpsStats>,
+    #[serde(rename = "unknown", skip_serializing_if = "::std::option::Option::is_none")]
+    pub unknown: ::std::option::Option<::std::vec::Vec<ChatOpsUnknownItem>>,
 }
 
 /// `ChatOpsActivity` in the OpenAPI contract.
@@ -22645,6 +23136,8 @@ pub struct ChatOpsConfigDraft {
     pub defaults: ChatOpsConfigDraftDefaults,
     #[serde(rename = "messages", skip_serializing_if = "::std::option::Option::is_none")]
     pub messages: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ChatOpsConfigDraftMessagesValue>>,
+    #[serde(rename = "public")]
+    pub public: ChatOpsConfigDraftPublic,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22660,6 +23153,8 @@ pub struct ChatOpsConfigDraftBuiltInValue {
     pub group: ::std::string::String,
     #[serde(rename = "off")]
     pub off: bool,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "wait")]
     pub wait: i64,
 }
@@ -22689,6 +23184,8 @@ pub struct ChatOpsConfigDraftCommandsItem {
     pub off: bool,
     #[serde(rename = "reply")]
     pub reply: ::std::string::String,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "target")]
     pub target: ::std::string::String,
     #[serde(rename = "wait")]
@@ -22753,6 +23250,17 @@ pub struct ChatOpsConfigDraftMessagesValueButtonsItem {
     pub target: ::std::string::String,
 }
 
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsConfigDraftPublic {
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+}
+
 /// `ChatOpsConfigInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -22774,6 +23282,8 @@ pub struct ChatOpsConfigInputDraft {
     pub defaults: ::std::option::Option<ChatOpsConfigInputDraftDefaults>,
     #[serde(rename = "messages", skip_serializing_if = "::std::option::Option::is_none")]
     pub messages: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ChatOpsConfigInputDraftMessagesValue>>,
+    #[serde(rename = "public", skip_serializing_if = "::std::option::Option::is_none")]
+    pub public: ::std::option::Option<ChatOpsConfigInputDraftPublic>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22789,6 +23299,8 @@ pub struct ChatOpsConfigInputDraftBuiltInValue {
     pub group: ::std::option::Option<::std::string::String>,
     #[serde(rename = "off", skip_serializing_if = "::std::option::Option::is_none")]
     pub off: ::std::option::Option<bool>,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "wait", skip_serializing_if = "::std::option::Option::is_none")]
     pub wait: ::std::option::Option<i64>,
 }
@@ -22818,6 +23330,8 @@ pub struct ChatOpsConfigInputDraftCommandsItem {
     pub off: ::std::option::Option<bool>,
     #[serde(rename = "reply", skip_serializing_if = "::std::option::Option::is_none")]
     pub reply: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "target", skip_serializing_if = "::std::option::Option::is_none")]
     pub target: ::std::option::Option<::std::string::String>,
     #[serde(rename = "wait", skip_serializing_if = "::std::option::Option::is_none")]
@@ -22884,6 +23398,17 @@ pub struct ChatOpsConfigInputDraftMessagesValueButtonsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct ChatOpsConfigInputDraftPublic {
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on", skip_serializing_if = "::std::option::Option::is_none")]
+    pub on: ::std::option::Option<bool>,
+    #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
+    pub page: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct ChatOpsConfigPublished {
     #[serde(rename = "builtIn", skip_serializing_if = "::std::option::Option::is_none")]
     pub built_in: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ChatOpsConfigPublishedBuiltInValue>>,
@@ -22893,6 +23418,8 @@ pub struct ChatOpsConfigPublished {
     pub defaults: ChatOpsConfigPublishedDefaults,
     #[serde(rename = "messages", skip_serializing_if = "::std::option::Option::is_none")]
     pub messages: ::std::option::Option<::std::collections::BTreeMap<::std::string::String, ChatOpsConfigPublishedMessagesValue>>,
+    #[serde(rename = "public")]
+    pub public: ChatOpsConfigPublishedPublic,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -22908,6 +23435,8 @@ pub struct ChatOpsConfigPublishedBuiltInValue {
     pub group: ::std::string::String,
     #[serde(rename = "off")]
     pub off: bool,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "wait")]
     pub wait: i64,
 }
@@ -22937,6 +23466,8 @@ pub struct ChatOpsConfigPublishedCommandsItem {
     pub off: bool,
     #[serde(rename = "reply")]
     pub reply: ::std::string::String,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "target")]
     pub target: ::std::string::String,
     #[serde(rename = "wait")]
@@ -23003,6 +23534,17 @@ pub struct ChatOpsConfigPublishedMessagesValueButtonsItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct ChatOpsConfigPublishedPublic {
+    #[serde(rename = "channels", skip_serializing_if = "::std::option::Option::is_none")]
+    pub channels: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "page")]
+    pub page: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct ChatOpsConfigToldItem {
     #[serde(rename = "connection")]
     pub connection: ::std::string::String,
@@ -23065,6 +23607,14 @@ pub struct ChatOpsConnection {
     pub confirm_in: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "dialAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dial_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dialOut")]
+    pub dial_out: bool,
+    #[serde(rename = "dialProblem")]
+    pub dial_problem: ::std::string::String,
+    #[serde(rename = "dialState")]
+    pub dial_state: ::std::string::String,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "endpoint")]
@@ -23112,6 +23662,8 @@ pub struct ChatOpsConnectionInput {
     pub channels: ::std::option::Option<::std::vec::Vec<ChatOpsConnectionInputChannelsItem>>,
     #[serde(rename = "confirmIn", skip_serializing_if = "::std::option::Option::is_none")]
     pub confirm_in: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dialOut", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dial_out: ::std::option::Option<bool>,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "name")]
@@ -23156,6 +23708,14 @@ pub struct ChatOpsConnectionsItem {
     pub confirm_in: ::std::string::String,
     #[serde(rename = "createdAt")]
     pub created_at: ::std::string::String,
+    #[serde(rename = "dialAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dial_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "dialOut")]
+    pub dial_out: bool,
+    #[serde(rename = "dialProblem")]
+    pub dial_problem: ::std::string::String,
+    #[serde(rename = "dialState")]
+    pub dial_state: ::std::string::String,
     #[serde(rename = "enabled")]
     pub enabled: bool,
     #[serde(rename = "endpoint")]
@@ -23250,10 +23810,195 @@ pub struct ChatOpsLinksItem {
     pub last_used_at: ::std::option::Option<::std::string::String>,
     #[serde(rename = "mine")]
     pub mine: bool,
+    #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
     #[serde(rename = "provider")]
     pub provider: ::std::string::String,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
+}
+
+/// `ChatOpsNotifyInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsNotifyInput {
+    #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+/// `ChatOpsNotifyResult` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsNotifyResult {
+    #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
+    pub notify: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+}
+
+/// `ChatOpsPost` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsPost {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "channelName")]
+    pub channel_name: ::std::string::String,
+    #[serde(rename = "chosen")]
+    pub chosen: bool,
+    #[serde(rename = "close")]
+    pub close: bool,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "day")]
+    pub day: i64,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "every")]
+    pub every: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "lastAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub last_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "monitors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitors: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "nextAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "own")]
+    pub own: bool,
+    #[serde(rename = "parts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pin")]
+    pub pin: bool,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "provider")]
+    pub provider: ::std::string::String,
+    #[serde(rename = "runsAs")]
+    pub runs_as: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "severity")]
+    pub severity: i64,
+    #[serde(rename = "summary")]
+    pub summary: bool,
+    #[serde(rename = "time")]
+    pub time: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+    #[serde(rename = "when")]
+    pub when: ::std::string::String,
+}
+
+/// `ChatOpsPostInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsPostInput {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "chosen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub chosen: ::std::option::Option<bool>,
+    #[serde(rename = "close", skip_serializing_if = "::std::option::Option::is_none")]
+    pub close: ::std::option::Option<bool>,
+    #[serde(rename = "day", skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<i64>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "every", skip_serializing_if = "::std::option::Option::is_none")]
+    pub every: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "monitors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitors: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "own", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own: ::std::option::Option<bool>,
+    #[serde(rename = "parts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pin: ::std::option::Option<bool>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "severity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<i64>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<bool>,
+    #[serde(rename = "time", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+    #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
+    pub when: ::std::option::Option<::std::string::String>,
+}
+
+/// `ChatOpsPostPreview` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsPostPreview {
+    #[serde(rename = "color")]
+    pub color: ::std::string::String,
+    #[serde(rename = "fields", skip_serializing_if = "::std::option::Option::is_none")]
+    pub fields: ::std::option::Option<::std::vec::Vec<ChatOpsPostPreviewFieldsItem>>,
+    #[serde(rename = "lines", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lines: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsPostPreviewFieldsItem {
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "value")]
+    pub value: ::std::string::String,
+}
+
+/// `ChatOpsPostSpec` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsPostSpec {
+    #[serde(rename = "channel")]
+    pub channel: ::std::string::String,
+    #[serde(rename = "chosen", skip_serializing_if = "::std::option::Option::is_none")]
+    pub chosen: ::std::option::Option<bool>,
+    #[serde(rename = "close", skip_serializing_if = "::std::option::Option::is_none")]
+    pub close: ::std::option::Option<bool>,
+    #[serde(rename = "day", skip_serializing_if = "::std::option::Option::is_none")]
+    pub day: ::std::option::Option<i64>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "every", skip_serializing_if = "::std::option::Option::is_none")]
+    pub every: ::std::option::Option<i64>,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "monitors", skip_serializing_if = "::std::option::Option::is_none")]
+    pub monitors: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "own", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own: ::std::option::Option<bool>,
+    #[serde(rename = "parts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub parts: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "pin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub pin: ::std::option::Option<bool>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "severity", skip_serializing_if = "::std::option::Option::is_none")]
+    pub severity: ::std::option::Option<i64>,
+    #[serde(rename = "summary", skip_serializing_if = "::std::option::Option::is_none")]
+    pub summary: ::std::option::Option<bool>,
+    #[serde(rename = "time", skip_serializing_if = "::std::option::Option::is_none")]
+    pub time: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "when", skip_serializing_if = "::std::option::Option::is_none")]
+    pub when: ::std::option::Option<::std::string::String>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -23261,6 +24006,12 @@ pub struct ChatOpsLinksItem {
 pub struct ChatOpsProvidersItem {
     #[serde(rename = "appOnly")]
     pub app_only: bool,
+    #[serde(rename = "dialSecrets", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dial_secrets: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "dialSettings", skip_serializing_if = "::std::option::Option::is_none")]
+    pub dial_settings: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "dials")]
+    pub dials: bool,
     #[serde(rename = "label")]
     pub label: ::std::string::String,
     #[serde(rename = "name")]
@@ -23308,6 +24059,29 @@ pub struct ChatOpsRequestsItem {
 pub struct ChatOpsResult {
     #[serde(rename = "result")]
     pub result: ::std::string::String,
+}
+
+/// `ChatOpsRoles` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsRoles {
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<ChatOpsRolesRolesItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsRolesRolesItem {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "name")]
+    pub name: ::std::string::String,
+    #[serde(rename = "server")]
+    pub server: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -23360,6 +24134,17 @@ pub struct ChatOpsTryResultStepsItem {
     pub ok: bool,
     #[serde(rename = "what")]
     pub what: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct ChatOpsUnknownItem {
+    #[serde(rename = "people")]
+    pub people: i64,
+    #[serde(rename = "times")]
+    pub times: i64,
+    #[serde(rename = "word")]
+    pub word: ::std::string::String,
 }
 
 /// `Checkout` in the OpenAPI contract.

@@ -721,7 +721,7 @@ Customer accounts reach only the support portal and their own account; the rest 
 
 A customer cannot take the display name or username of a member of staff. Wherever staff see a customer (as reporter or as the author of a comment), they are marked **Customer**.
 
-Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations.
+Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations. Each one is also a company in the [Business](BUSINESS.md) workspace, with its members as contacts.
 
 Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full. On **Work Settings**, **Customers**, instance administrators see every customer and organisation; administrators of a desk see only those on their own desks' **Who May Use It** lists.
 

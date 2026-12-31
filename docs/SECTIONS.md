@@ -41,6 +41,12 @@ When you have hidden anything, **Show Hidden Sections** at the bottom of the sid
 
 A link to a hidden page (from a message, a bookmark or a colleague) still opens it, with a line at the top saying it is hidden and a **Show It** button. If you hide the workspace the sidebar is showing, the sidebar moves to the first workspace you still see.
 
+### Tabs in several workspaces
+
+Alerts and Recent Changes also have a tab in [other workspaces](WORKSPACE-SWITCHER.md#related-activity). Each tab has a switch of its own under its workspace, and is shown until you hide it. Hiding a page keeps its tabs in other workspaces, and hiding a tab keeps the page. Which notifications reach you follows the pages the events are about, never these tabs.
+
+A page an administrator set to **Always Hidden**, itself or with its workspace, is hidden in every workspace, whatever its tabs are set to.
+
 ### Locked sections
 
 An administrator may have set some sections to **Always Shown** or **Always Hidden** for you. Their switches are locked and say why, for example **Always shown for your group Ops** or **Hidden by your administrator for everyone**. A link to a page an administrator hid shows **Hidden by Your Administrator** in its place.
@@ -51,7 +57,7 @@ Open **Security & Access → Identity & Access → Sections** (also linked from 
 
 | Setting | Means |
 |---|---|
-| **User's Choice** | The default, except for [Advertising](ADVERTISING.md), which starts **Always Hidden** for everyone: this level does not decide, and the person's own switch does unless another level decides. |
+| **User's Choice** | The default, except for [Advertising](ADVERTISING.md) and [Business](BUSINESS.md), which start **Always Hidden** for everyone: this level does not decide, and the person's own switch does unless another level decides. |
 | **Always Shown** | Shown, and the person cannot hide it. A page that is Always Shown keeps its workspace shown too. |
 | **Always Hidden** | Hidden, and the person cannot show it. A workspace that is Always Hidden hides all its pages. |
 

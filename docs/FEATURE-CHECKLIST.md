@@ -989,6 +989,19 @@ Some items are [not planned](#not-planned).
 - [x] WMI-4456 — Chart pictures in chat, for the chart command and for alerts about CPU, memory or disk.
 - [x] WMI-4457 — Command packs, your own names for built-in commands, and chat commands exported to and read from a file.
 - [x] WMI-4458 — The end of an execution told to whoever started it from chat, and a button that starts the Runbook linked to an alert.
+- [x] WMI-4459 — Status boards in chat: one message kept up to date, with the servers, monitors, alerts, incidents and on-call people you choose.
+- [x] WMI-4460 — Reports in chat every day, on weekdays, weekly or when the on-call shift changes.
+- [x] WMI-4461 — A public status command for people without an account, which shows only what a public status page shows.
+- [x] WMI-4462 — Private messages from the bot about your approvals, on-call shifts, failed executions and Work notices, chosen by each person.
+- [x] WMI-4463 — A Work issue made from a chat message, from the message's menu on Discord and Slack.
+- [x] WMI-4464 — Words people send that are no command, shown with a button to make one.
+- [x] WMI-4494 — Questions to the AI Assistant from chat, answered as the linked person with what that person may see, reading only.
+- [x] WMI-4495 — Discord roles that narrow who may use a chat command.
+- [x] WMI-4496 — Connections to Discord and Slack that WeManageIt opens itself, so that chat works without a public address.
+- [x] WMI-4497 — Incident rooms in chat: a thread or a channel for each incident, with its updates, notes written from chat, and a summary at the end.
+- [x] WMI-4498 — Microsoft Teams as a chat platform, with an app package to upload, forms, buttons and answers only the person sees.
+- [x] WMI-4499 — Google Chat as a chat platform, with forms, buttons and answers only the person sees.
+- [x] WMI-4500 — A tenant's own bot, shaped by the tenant: its commands, message looks, boards and reports of its servers, and what each channel allows.
 
 #### Schedules
 
@@ -2460,6 +2473,20 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4444 — A client's page inside its tenant with what ran for it, cost it and brought in, and nothing else
 - [x] WMI-4445 — API for everything the pages do, eleven MCP tools that read, and one that asks a person to pause something or change a budget
 
+### Business
+
+#### Companies and people
+
+[Business](BUSINESS.md)
+
+- [x] WMI-4480 — Business is a workspace of its own, hidden until an administrator shows it, closed to tenants, with separate rights to read and manage customers and people
+- [x] WMI-4481 — Companies (customers, prospects, suppliers, partners) with details, notes, who looks after them, search, filters, archive and delete
+- [x] WMI-4482 — Contacts at each company without an account, one of them the main contact
+- [x] WMI-4483 — Work's organisations and their members are companies and contacts, kept once and renamed together
+- [x] WMI-4484 — A directory of the people who work here, with role, team, manager, location, first and last day, apart from accounts and linked to them
+- [x] WMI-4485 — An org chart without people who left, and a refusal of managers who would report to themselves
+- [x] WMI-4486 — CSV import of companies, contacts and people that shows what every row does before anything changes
+
 ### Web views
 
 #### Web views
@@ -2917,6 +2944,10 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4114 — The header and the switcher at 320px and 200% text without sideways scrolling, with nothing lost to narrow windows.
 - [x] WMI-4115 — One setting per person, saved to the account, that switches header and switcher between new and classic.
 - [x] WMI-4116 — An instance default for header and switcher, set by administrators, for people who did not choose.
+- [x] WMI-4490 — A link, search result or notification opens an item of another workspace in the current one, with a way back and an Open in button that moves there.
+- [x] WMI-4491 — Reload, Back and Forward keep the workspace a page was open in, and a shared link opens in the item's own workspace.
+- [x] WMI-4492 — A Related Activity group in the sidebar with Alerts and Recent Changes in the workspaces that need them, limited to that workspace, with All Workspaces one choice away.
+- [x] WMI-4493 — Tabs in several workspaces hide one by one in Sections, and a page an administrator hid is hidden in all of them.
 - [x] WMI-4318 — The new header can keep the classic workspace menu, All Workspaces folds away, and only what a person may open is offered
 - [x] WMI-4319 — Favourites renamed in the sidebar
 

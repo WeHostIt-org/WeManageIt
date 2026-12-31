@@ -5184,6 +5184,199 @@ impl Client {
         self.call("POST", "/api/delivery-metrics/report", &[], None).await
     }
 
+    /// Read Business.
+    ///
+    /// What the caller may do in the Business workspace: customers and people are empty, read or manage. owners are the people who can look after a company, for callers who may read customers.
+    ///
+    /// `GET /api/business` · requires any role.
+    pub async fn read_business(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business", query, None).await
+    }
+
+    /// List companies.
+    ///
+    /// Needs business.customers.read. By name, a page at a time: limit (1 to 500, 100 by default) and offset. Narrow with q (name, website, email, city or a contact), kind (customer, prospect, supplier or partner), owner (a person's ID) and archived=true. total counts every page.
+    ///
+    /// `GET /api/business/companies` · requires any role.
+    pub async fn list_companies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/companies", query, None).await
+    }
+
+    /// Add a company.
+    ///
+    /// Needs business.customers.manage. 409 when a company has that name. Audited as business.company.create.
+    ///
+    /// `POST /api/business/companies` · requires any role.
+    ///
+    /// Body schema: `BusinessCompanyInput` in the OpenAPI contract.
+    pub async fn add_company<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/companies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import companies from CSV.
+    ///
+    /// Needs business.customers.manage. The first row names the columns; Name is required. A row whose name exists changes that company, and its empty cells change nothing. At most 5000 rows. Without apply it only says what would happen. Audited as business.company.import.
+    ///
+    /// `POST /api/business/companies/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_companies_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/companies/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a company.
+    ///
+    /// Needs business.customers.read. The company with its contacts, the main one first.
+    ///
+    /// `GET /api/business/companies/{id}` · requires any role.
+    pub async fn read_company(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/companies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a company.
+    ///
+    /// Needs business.customers.manage. Current revision required; 409 when someone changed it meanwhile. A new name also renames its organisation in Work. Audited as business.company.update.
+    ///
+    /// `PUT /api/business/companies/{id}` · requires any role.
+    ///
+    /// Body schema: `BusinessCompanyInput` in the OpenAPI contract.
+    pub async fn change_company<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/companies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a company.
+    ///
+    /// Needs business.customers.manage. Removes its contacts too. Refused with 409 for an organisation of Work, which can be archived. Audited as business.company.delete.
+    ///
+    /// `DELETE /api/business/companies/{id}` · requires any role.
+    pub async fn remove_company(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/companies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Archive or restore a company.
+    ///
+    /// Needs business.customers.manage. Changes nothing in Work. Audited as business.company.archive or business.company.restore.
+    ///
+    /// `PUT /api/business/companies/{id}/archived` · requires any role.
+    ///
+    /// Body schema: `BusinessArchiveInput` in the OpenAPI contract.
+    pub async fn archive_or_restore_company<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/companies/{id}/archived", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a contact.
+    ///
+    /// Needs business.customers.manage. A contact needs no account. A new main contact replaces the one before. Audited as business.contact.create.
+    ///
+    /// `POST /api/business/companies/{id}/contacts` · requires any role.
+    ///
+    /// Body schema: `BusinessContactInput` in the OpenAPI contract.
+    pub async fn add_contact<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/contacts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import contacts from CSV.
+    ///
+    /// Needs business.customers.manage. Name and Company are required, and the company must exist. A row fits a contact of the company by email address, else by name. Without apply it only says what would happen. Audited as business.contact.import.
+    ///
+    /// `POST /api/business/contacts/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_contacts_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/contacts/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a contact.
+    ///
+    /// Needs business.customers.manage. Current revision required. The name and address of a contact with an account stay the account's. Audited as business.contact.update.
+    ///
+    /// `PUT /api/business/contacts/{contact}` · requires any role.
+    ///
+    /// Body schema: `BusinessContactInput` in the OpenAPI contract.
+    pub async fn change_contact<B: Serialize + ?Sized>(&self, contact: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/contacts/{contact}", &[("contact", contact)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a contact.
+    ///
+    /// Needs business.customers.manage. Refused with 409 while they are a member of the company's organisation in Work. Audited as business.contact.delete.
+    ///
+    /// `DELETE /api/business/contacts/{contact}` · requires any role.
+    pub async fn remove_contact(&self, contact: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/contacts/{contact}", &[("contact", contact)]), &[], None).await
+    }
+
+    /// List people who work here.
+    ///
+    /// Needs business.people.read. Everyone in the directory by name, with their manager, account and state: starting, working, leaving or left.
+    ///
+    /// `GET /api/business/people` · requires any role.
+    pub async fn list_people_who_work_here(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people", query, None).await
+    }
+
+    /// Add a person.
+    ///
+    /// Needs business.people.manage. They need no account; userId links one. Audited as business.person.create.
+    ///
+    /// `POST /api/business/people` · requires any role.
+    ///
+    /// Body schema: `BusinessPersonInput` in the OpenAPI contract.
+    pub async fn add_person<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import people from CSV.
+    ///
+    /// Needs business.people.manage. Name is required. A row fits a person by email address, else by name. Manager is a name or email address, of anyone in the file or the directory. Without apply it only says what would happen. Audited as business.person.import.
+    ///
+    /// `POST /api/business/people/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_people_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List accounts that are not in the directory.
+    ///
+    /// Needs business.people.manage. Active accounts of people who work here; no customers, guests or service accounts.
+    ///
+    /// `GET /api/business/people/accounts` · requires any role.
+    pub async fn list_accounts_that_are_not_in_directory(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people/accounts", query, None).await
+    }
+
+    /// Add accounts to the directory.
+    ///
+    /// Needs business.people.manage. Makes a person for each account, or links the person who has its email address. Audited as business.person.accounts.
+    ///
+    /// `POST /api/business/people/accounts` · requires any role.
+    ///
+    /// Body schema: `BusinessAccountsInput` in the OpenAPI contract.
+    pub async fn add_accounts_to_directory<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people/accounts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a person.
+    ///
+    /// Needs business.people.manage. Current revision required. 409 when the manager reports to them, directly or through others. Audited as business.person.update.
+    ///
+    /// `PUT /api/business/people/{id}` · requires any role.
+    ///
+    /// Body schema: `BusinessPersonInput` in the OpenAPI contract.
+    pub async fn change_person<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/people/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a person.
+    ///
+    /// Needs business.people.manage. People who reported to them report to nobody, and their account stays. For someone who left, set their last day instead. Audited as business.person.delete.
+    ///
+    /// `DELETE /api/business/people/{id}` · requires any role.
+    pub async fn remove_person(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/people/{id}", &[("id", id)]), &[], None).await
+    }
+
     /// Read Advertising.
     ///
     /// The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
@@ -31744,7 +31937,7 @@ impl Client {
 
     /// Read ChatOps commands and messages.
     ///
-    /// Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+    /// Those who manage connections. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
     ///
     /// `GET /api/chatops/config` · requires any role.
     pub async fn read_chat_ops_commands_and_messages(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -31753,11 +31946,29 @@ impl Client {
 
     /// List published ChatOps versions.
     ///
-    /// Those who manage connections; not served inside a tenant. Newest first.
+    /// Those who manage connections. Newest first.
     ///
     /// `GET /api/chatops/config/versions` · requires any role.
     pub async fn list_published_chat_ops_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/chatops/config/versions", query, None).await
+    }
+
+    /// List Discord roles.
+    ///
+    /// Those who manage connections. The roles of the Discord servers that listed channels are on, for a command's roles. problem says why some could not be read.
+    ///
+    /// `GET /api/chatops/roles` · requires any role.
+    pub async fn list_discord_roles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/roles", query, None).await
+    }
+
+    /// List status boards and reports.
+    ///
+    /// Those who manage connections. What the bot posts by itself. runsAs is whose view a post shows; empty when that person is gone. problem is why the last try did not work.
+    ///
+    /// `GET /api/chatops/posts` · requires any role.
+    pub async fn list_status_boards_and_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/posts", query, None).await
     }
 
     /// Mark a notification read.
@@ -32449,7 +32660,7 @@ impl Client {
 
     /// Triage alerts.
     ///
-    /// The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters). Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
+    /// The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters); workspace (a workspace's ID, such as infrastructure: only the alerts whose type is about a page of it). workspaces counts the matching alerts of each workspace, whichever one is asked for. Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
     ///
     /// `GET /api/alerts/triage` · requires any role.
     pub async fn triage_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {

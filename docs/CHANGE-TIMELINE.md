@@ -19,6 +19,14 @@ A deploy that is both in the ledger and in the audit trail shows once.
 
 Filter by words, time (up to 90 days back), Server, who made it and area. **Load Earlier Changes** goes further back. The page's address keeps the filters, so you can share it.
 
+Infrastructure, Backup & Recovery and Security & Access have a **Recent Changes** tab of their own under **Related Activity** in the sidebar: the same page, opened on the areas that belong to that workspace. **All Workspaces** at the top shows every change, with a **Workspace** column.
+
+| Workspace | Areas |
+|---|---|
+| Infrastructure | Deployments, Restarts, Upgrades, Cloud, Inventory |
+| Backup & Recovery | Backups |
+| Security & Access | Firewall, Secrets, Users and Access |
+
 ## Who Sees What
 
 You see a change when you may read everything it touched, or when you made it. Administrators and people who may read the audit trail see all of them. Changes that name nothing you could have a permission for, such as a changed secret or user, are only for them.

@@ -76,6 +76,25 @@ Below it are **Running Now** and **Learn**, with your team's Docs and this wiki.
 
 Your name and **Account** open your account settings. Beside them are **Accessibility**, the light or dark theme, **Settings** and **Sign Out**. **Accessibility**, here and in your account menu, opens a panel with the display, text, spacing, motion and help settings, which apply at once. **Open Account Settings** at its foot opens the full settings ([Help and accessibility](ACCESSIBILITY.md#accessibility)). Escape closes only the panel.
 
+## Items from other workspaces
+
+A link never takes you out of your workspace. When you follow one to something that lives elsewhere, such as a Server from a Work issue, it opens as a full page where you are: the sidebar and the workspace button stay. The same goes for search results, notifications and plugins.
+
+A bar over the page leads back to where you came from. **Open in Infrastructure** (or the item's own workspace) moves you there; the browser's Back button returns. You also move when you choose a workspace in the switcher, or a page in the sidebar or its **All Workspaces** list.
+
+Reloading the page keeps the workspace it was open in. A link you share, or open in a new tab, opens in the item's own workspace.
+
+### Related Activity
+
+Some workspaces have their own tab of a page that lives in another, in the sidebar's **Related Activity** group. The tab shows what belongs to that workspace, and **All Workspaces** at its top shows the rest:
+
+| Page | Lives in | Also in |
+|---|---|---|
+| [Alerts](ALERTS.md#triage) | Overview | Infrastructure, Backup & Recovery, Security & Access, Observe, Status |
+| [Recent Changes](CHANGE-TIMELINE.md#find-a-change) | Automation | Infrastructure, Backup & Recovery, Security & Access |
+
+Nothing is copied: it is one page and one list, with the same permissions. Each tab can be hidden on its own in [Sections](SECTIONS.md#tabs-in-several-workspaces).
+
 ## Keyboard
 
 | Key | Does |

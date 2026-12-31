@@ -103,6 +103,10 @@ A push page that its device does not confirm in time (Incident Settings, 60 seco
 
 Asking for a swap, its answer and the start of a shift reach people through their own [preferences](NOTIFICATIONS.md#preferences), as `oncall.swap` and `oncall.shift.started`.
 
+### Rooms in chat
+
+[ChatOps](CHATOPS.md#incident-rooms) can open a room for each new incident: a thread or a channel in Discord, Slack or another chat app. The bot posts the changes there, people write notes on the timeline from it, and it ends with a summary.
+
 ## Reviews, metrics and the timeline
 
 - **The timeline** merges the incident's own events and notes with its alerts. It also shows executions, audited changes and deployments, and uptime state changes on the incident's resources, within its window. For audited changes it shows only the action, actor and outcome.
