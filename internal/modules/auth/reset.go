@@ -19,6 +19,9 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT '';
 -- The address a person last typed for themselves. While it is their email,
 -- nobody else vouched for it.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS email_self text NOT NULL DEFAULT '';
+-- The address somebody did vouch for: an administrator entered it, or the
+-- provider said that it checked it. Apps are told so while it is their email.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_vouched text NOT NULL DEFAULT '';
 CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users(lower(email)) WHERE email<>'';
 CREATE TABLE IF NOT EXISTS auth_mail(singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),host text NOT NULL DEFAULT '',port integer NOT NULL DEFAULT 587,
  security text NOT NULL DEFAULT 'starttls',username text NOT NULL DEFAULT '',password text NOT NULL DEFAULT '',sender text NOT NULL DEFAULT '',version integer NOT NULL DEFAULT 1);
@@ -447,7 +450,10 @@ func (m *Module) storeEmail(w http.ResponseWriter, r *http.Request, id, email, a
 	if action == "user.email" && platform.CurrentUser(r).Role != "admin" {
 		self = email
 	}
-	tag, err := m.DB.Exec(r.Context(), `UPDATE users SET email_self=CASE WHEN $3='' THEN '' WHEN lower(email)=lower($3) THEN email_self ELSE $3 END,email=$2 WHERE id::text=$1`, id, email, self)
+	// Their stored role decides whether it is vouched for: someone who is an
+	// administrator for an hour could otherwise vouch for any address.
+	tag, err := m.DB.Exec(r.Context(), `UPDATE users SET email_self=CASE WHEN $3='' THEN '' WHEN lower(email)=lower($3) THEN email_self ELSE $3 END,email=$2,
+ email_vouched=CASE WHEN $4 OR role='admin' THEN $2 ELSE email_vouched END WHERE id::text=$1`, id, email, self, action == "user.email.admin")
 	if err != nil {
 		platform.Error(w, 409, "Another account uses this email address")
 		return

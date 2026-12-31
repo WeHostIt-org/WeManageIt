@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
@@ -46,6 +47,7 @@ CREATE INDEX IF NOT EXISTS auth_app_tokens_expiry ON auth_app_tokens(expires_at)
 ALTER TABLE auth_connected_apps ADD COLUMN IF NOT EXISTS sign_in boolean NOT NULL DEFAULT false;
 ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS nonce text NOT NULL DEFAULT '';
 ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS authenticated_at timestamptz;
+ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS amr text[] NOT NULL DEFAULT '{}';
 CREATE TABLE IF NOT EXISTS auth_app_keys(id uuid PRIMARY KEY,private_key text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 `
 
@@ -119,6 +121,10 @@ type ConnectedAppRequest struct {
 	CodeChallenge       string `json:"codeChallenge"`
 	CodeChallengeMethod string `json:"codeChallengeMethod"`
 	Nonce               string `json:"nonce"`
+	// Prompt and MaxAge are what a client of OpenID Connect may ask of the
+	// sign-in.
+	Prompt string `json:"prompt"`
+	MaxAge string `json:"maxAge"`
 }
 
 // ConnectedAppReview is what the approval page shows.
@@ -167,6 +173,7 @@ func (m *Module) registerConnectedApps(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/iam/connected-apps", m.listApps)
 	private.HandleFunc("POST /api/iam/connected-apps", m.createApp)
 	private.HandleFunc("PUT /api/iam/connected-apps/{id}", m.updateApp)
+	private.HandleFunc("POST /api/iam/connected-app-signing-key", m.replaceAppKey)
 	private.HandleFunc("DELETE /api/iam/connected-apps/{id}", m.removeApp)
 	private.HandleFunc("POST /api/iam/connected-apps/{id}/secret", m.rotateAppSecret)
 	private.HandleFunc("DELETE /api/iam/connected-apps/{id}/connections", m.disconnectEveryone)
@@ -353,6 +360,13 @@ func (m *Module) updateApp(w http.ResponseWriter, r *http.Request) {
 		appSaveError(w, err)
 		return
 	}
+	if before.SignIn && before.RedirectURI != in.RedirectURI {
+		// People said yes to being sent to the old address.
+		if _, err = tx.Exec(ctx, `DELETE FROM auth_app_grants WHERE app_id::text=$1`, id); err != nil {
+			appSaveError(w, err)
+			return
+		}
+	}
 	after, err := m.connectedApp(ctx, tx, id)
 	if err == nil {
 		err = platform.AuditTx(ctx, tx, r, "iam.connected-app.update", id, "success", before, after)
@@ -450,6 +464,10 @@ func (m *Module) readAppRequest(w http.ResponseWriter, r *http.Request) (in Conn
 			platform.Error(w, 400, "This app is registered to sign people in only (it must ask for the scope openid)")
 			return
 		}
+		if wrong := checkSignIn(in); wrong != "" {
+			platform.Error(w, 400, wrong)
+			return
+		}
 		// What is told is what the administrator chose, whatever the app
 		// asks: many apps cannot ask for groups.
 		return in, app, app.Scopes, true
@@ -474,7 +492,8 @@ func (m *Module) reviewApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := url.Parse(in.RedirectURI)
-	known := app.SignIn && m.knownSignIn(r.Context(), app.ID, platform.CurrentUser(r).ID, scopes)
+	// With any prompt the app wants the person to see this page.
+	known := app.SignIn && strings.TrimSpace(in.Prompt) == "" && m.knownSignIn(r.Context(), app.ID, platform.CurrentUser(r).ID, scopes)
 	platform.JSON(w, 200, ConnectedAppReview{SignIn: app.SignIn, Known: known, Name: app.Name, Description: app.Description, Scopes: scopes, ReturnTo: u.Scheme + "://" + u.Host,
 		Username: platform.CurrentUser(r).Username, IdleDays: int(appRefreshLife / (24 * time.Hour))})
 }
@@ -638,6 +657,17 @@ func (m *Module) appToken(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	fault := func() { appError(w, 500, "server_error", "Try again") }
+	// Read before anything is locked, and only for apps that need it.
+	var keys []jose.JSONWebKey
+	var signs bool
+	err := m.DB.QueryRow(ctx, `SELECT sign_in FROM auth_connected_apps WHERE id::text=$1`, app).Scan(&signs)
+	if err == nil && signs {
+		keys, err = m.signingKeys(ctx)
+	}
+	if err != nil {
+		fault()
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		fault()
@@ -690,7 +720,11 @@ func (m *Module) appToken(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if signIn {
-		m.signInTokens(w, r, tx, digest(sent), grant, userID)
+		if len(keys) == 0 {
+			fault()
+			return
+		}
+		m.signInTokens(w, r, tx, keys, digest(sent), grant, userID)
 		return
 	}
 	access, refresh := appTokenPrefix+randomToken(), appRefreshPrefix+randomToken()

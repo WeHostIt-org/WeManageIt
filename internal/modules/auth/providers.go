@@ -666,7 +666,12 @@ func (m *Module) provisionSSO(ctx context.Context, tx pgx.Tx, p Provider, flow o
 			email = invite.Email
 		}
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email,display_name,provisioned_by) VALUES($1,$2,'',$3,$4,$5,$6,$7,$8)`, id, name, role, status, source, email, prof.DisplayName, p.ID); err != nil {
+	// What the provider checked is the claim named email, no other.
+	vouched, checked := "", claims["email_verified"] == true || claims["email_verified"] == "true"
+	if checked && prof.EmailClaim == "email" || invite != nil && invite.Email != "" {
+		vouched = email
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO users(id,username,password_hash,role,status,role_source,email,display_name,provisioned_by,email_vouched) VALUES($1,$2,'',$3,$4,$5,$6,$7,$8,$9)`, id, name, role, status, source, email, prof.DisplayName, p.ID, vouched); err != nil {
 		return "", "failed"
 	}
 	if invite != nil {

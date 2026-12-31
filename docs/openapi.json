@@ -57259,7 +57259,13 @@
           "codeChallengeMethod": {
             "type": "string"
           },
+          "maxAge": {
+            "type": "string"
+          },
           "nonce": {
+            "type": "string"
+          },
+          "prompt": {
             "type": "string"
           },
           "redirectUri": {
@@ -512010,6 +512016,136 @@
         "x-access": "session-admin"
       }
     },
+    "/api/iam/connected-app-signing-key": {
+      "post": {
+        "description": "Recent sign-in required. New ID tokens of apps registered with signIn are signed with a new key at once. The old one is still published for an hour, so nobody is interrupted. Use it when the old key may be known to others.",
+        "operationId": "post_api_iam_connected_app_signing_key",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OK"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the key that signs sign-ins to apps",
+        "tags": [
+          "iam"
+        ],
+        "x-access": "session-admin"
+      }
+    },
     "/api/iam/connected-apps": {
       "get": {
         "description": "Registered apps with their return address, scopes and how many people are connected. Secrets are never returned.",
@@ -512409,7 +512545,7 @@
         "x-access": "session-admin"
       },
       "put": {
-        "description": "Recent sign-in required. Removing a scope takes it from every login at once; adding one reaches a person only when they connect again. Turning the app off stops its logins until it is turned on again. signIn cannot be changed.",
+        "description": "Recent sign-in required. Removing a scope takes it from every login at once; adding one reaches a person only when they connect again. Turning the app off stops its logins until it is turned on again. signIn cannot be changed. A new redirectUri of an app with signIn ends its connections, so everyone is asked again.",
         "operationId": "put_api_iam_connected_apps_id_",
         "parameters": [
           {
@@ -549463,7 +549599,7 @@
     },
     "/api/me/connected-apps/approve": {
       "post": {
-        "description": "From a browser session with a recent sign-in. Returns where to send the browser, with a code that works once within two minutes. The login acts with the viewer role within the approved scopes. A person keeps at most 20 logins with one app; the oldest ends first. For an app registered with signIn any browser session will do, and the code gives an OpenID Connect ID token instead of access.",
+        "description": "From a browser session with a recent sign-in. Returns where to send the browser, with a code that works once within two minutes. The login acts with the viewer role within the approved scopes. A person keeps at most 20 logins with one app; the oldest ends first. For an app registered with signIn any browser session will do that has the second factor the person's role needs and is no older than maxAge, and the code gives an OpenID Connect ID token instead of access.",
         "operationId": "post_api_me_connected_apps_approve",
         "parameters": [
           {
@@ -549743,7 +549879,7 @@
     },
     "/api/me/connected-apps/review": {
       "post": {
-        "description": "What the approval page (/oauth/apps/authorize) shows. Checks the request the app sent: a registered, enabled app, its exact return address, response type code, an S256 code challenge, a state of 1–500 characters and scopes the app is registered for (none asks for all of them). An app registered with signIn has to ask for the scope openid, and is told what the administrator chose; known is true when the person allowed that before.",
+        "description": "What the approval page (/oauth/apps/authorize) shows. Checks the request the app sent: a registered, enabled app, its exact return address, response type code, an S256 code challenge, a state of 1–500 characters and scopes the app is registered for (none asks for all of them). An app registered with signIn has to ask for the scope openid, and is told what the administrator chose; known is true when the person allowed that before and the app sent no prompt. Such an app may send prompt (consent or select_account; others are refused) and maxAge in seconds.",
         "operationId": "post_api_me_connected_apps_review",
         "parameters": [
           {

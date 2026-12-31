@@ -45,6 +45,8 @@ export type AppRequest = {
   codeChallenge: string;
   codeChallengeMethod: string;
   nonce: string;
+  prompt: string;
+  maxAge: string;
 };
 
 /** The approval page's address; the token addresses are beside it. */
@@ -65,6 +67,8 @@ export function requestFrom(search: string): AppRequest {
     codeChallenge: get("code_challenge"),
     codeChallengeMethod: get("code_challenge_method"),
     nonce: get("nonce"),
+    prompt: get("prompt"),
+    maxAge: get("max_age"),
   };
 }
 

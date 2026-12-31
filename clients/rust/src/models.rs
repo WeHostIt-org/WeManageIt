@@ -28618,8 +28618,12 @@ pub struct ConnectedAppRequest {
     pub code_challenge: ::std::string::String,
     #[serde(rename = "codeChallengeMethod")]
     pub code_challenge_method: ::std::string::String,
+    #[serde(rename = "maxAge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_age: ::std::option::Option<::std::string::String>,
     #[serde(rename = "nonce", skip_serializing_if = "::std::option::Option::is_none")]
     pub nonce: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "prompt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt: ::std::option::Option<::std::string::String>,
     #[serde(rename = "redirectUri")]
     pub redirect_uri: ::std::string::String,
     #[serde(rename = "responseType")]

@@ -3,7 +3,7 @@ import { appReturn, requestFrom, scopeWords } from "./appRequest";
 
 test("the approval page reads the app's request from its address", () => {
   const r = requestFrom(
-    "?response_type=code&client_id=app_1&redirect_uri=https%3A%2F%2Fbot.example.org%2Fcb&scope=work%3Aread%20work%3Awrite&state=a%2Bb&code_challenge=x&code_challenge_method=S256&nonce=n",
+    "?response_type=code&client_id=app_1&redirect_uri=https%3A%2F%2Fbot.example.org%2Fcb&scope=work%3Aread%20work%3Awrite&state=a%2Bb&code_challenge=x&code_challenge_method=S256&nonce=n&prompt=consent&max_age=60",
   );
   assert.deepEqual(r, {
     responseType: "code",
@@ -14,6 +14,8 @@ test("the approval page reads the app's request from its address", () => {
     codeChallenge: "x",
     codeChallengeMethod: "S256",
     nonce: "n",
+    prompt: "consent",
+    maxAge: "60",
   });
   assert.equal(requestFrom("").clientId, "");
 });
