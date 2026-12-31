@@ -106,6 +106,7 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   Procedures: "procedures",
   Runbooks: "runbooks",
   "Change calendar": "changes",
+  "CI pipelines": "cipipelines",
   "Delivery metrics": "deliverymetrics",
   "Recent changes": "changes",
   Actions: "actions",

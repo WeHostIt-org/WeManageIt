@@ -679,6 +679,7 @@ var pageSections = map[string]string{
 	"Alerts":                  "overview/alerts",
 	"Change calendar":         "automation/change-calendar",
 	"Delivery metrics":        "automation/delivery-metrics",
+	"CI pipelines":            "automation/ci-pipelines",
 	"Web analytics":           "observe/web-analytics",
 	"Errors":                  "observe/errors",
 	"Advertising overview":    "advertising/advertising-overview",

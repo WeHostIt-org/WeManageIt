@@ -55,6 +55,8 @@ var rightScopes = map[string]Scope{
 	"observability.write":    TenantSafe,
 	"netmesh.manage":         PlatformOnly, // probes between the platform's servers
 	"deliverymetrics.manage": PlatformOnly, // measures the platform's stacks and incidents
+	"cipipelines.read":       PlatformOnly, // the platform's Git accounts
+	"cipipelines.manage":     PlatformOnly, // the platform's Git accounts
 	"errors.read":            TenantSafe,   // the tenant's own projects
 	"errors.manage":          TenantSafe,   // the tenant's own projects, without the platform's Alerters
 	"webanalytics.read":      TenantSafe,   // the tenant's own sites

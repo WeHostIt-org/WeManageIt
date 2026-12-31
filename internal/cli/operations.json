@@ -6988,6 +6988,80 @@
     "Status": 200
   },
   {
+    "Name": "readCIPipelines",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines",
+    "Title": "Read CI pipelines",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIPipelines",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listProjectsWithCIPipelines",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/projects",
+    "Title": "List projects with CI pipelines",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIProjectList",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "chooseYourCIProjects",
+    "Method": "PUT",
+    "Path": "/api/ci-pipelines/preferences",
+    "Title": "Choose your CI projects",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.",
+    "Access": "user",
+    "Input": "CIPreferences",
+    "Output": "CIPreferences",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCIPipeline",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/pipeline",
+    "Title": "Read a CI pipeline",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CIPipelineDetail",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readEndOfCIJobSLog",
+    "Method": "GET",
+    "Path": "/api/ci-pipelines/log",
+    "Title": "Read the end of a CI job's log",
+    "Note": "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.",
+    "Access": "user",
+    "Input": "",
+    "Output": "CILog",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "retryCancelOrApproveCIPipeline",
+    "Method": "POST",
+    "Path": "/api/ci-pipelines/{action}",
+    "Title": "Retry, cancel or approve a CI pipeline",
+    "Note": "Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.",
+    "Access": "user",
+    "Input": "CIAction",
+    "Output": "OK",
+    "Params": [
+      "action"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readDeliveryMetrics",
     "Method": "GET",
     "Path": "/api/delivery-metrics",
@@ -42950,6 +43024,30 @@
     "Access": "user",
     "Input": "",
     "Output": "ChatOpsActivity[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readChatOpsCommandsAndMessages",
+    "Method": "GET",
+    "Path": "/api/chatops/config",
+    "Title": "Read ChatOps commands and messages",
+    "Note": "Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsConfig",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listPublishedChatOpsVersions",
+    "Method": "GET",
+    "Path": "/api/chatops/config/versions",
+    "Title": "List published ChatOps versions",
+    "Note": "Those who manage connections; not served inside a tenant. Newest first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsConfigVersion[]",
     "Params": [],
     "Status": 200
   },

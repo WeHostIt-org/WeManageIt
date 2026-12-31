@@ -415,6 +415,12 @@ export type BehaviourView = { canAdmin: boolean; canManage: boolean; detectors: 
 export type Builder = { aws: { accessKeyId: string; agentImage: string; bootMinutes: number; coreCa: string; coreUrl: string; hasSecret: boolean; imageId: string; instanceProfile: string; instanceType: string; keyName: string; maxInstances: number; maxMinutes: number; onDemandFallback: boolean; region: string; secretAccessKey: string; securityGroupIds: string[] | null; setup: string; spot: boolean; spotMaxPrice: string; subnetId: string; } | null; environmentIds: string[] | null; id: string; instances: ({ detail: string; endedAt: string | null; id: string; instanceId: string; jobId: string; launchedAt: string; spot: boolean; state: string; })[] | null; kind: string; name: string; servers: ({ agent: boolean; busy: number; environmentId: string; name: string; online: boolean | null; })[] | null; slots: number; updatedAt: string; updatedBy: string; version: number; };
 export type BuilderCheck = { message: string; ok: boolean; };
 export type BuilderInput = { aws?: { accessKeyId?: string; agentImage?: string; bootMinutes?: number; coreCa?: string; coreUrl?: string; hasSecret?: boolean; imageId?: string; instanceProfile?: string; instanceType?: string; keyName?: string; maxInstances?: number; maxMinutes?: number; onDemandFallback?: boolean; region?: string; secretAccessKey?: string; securityGroupIds?: string[] | null; setup?: string; spot?: boolean; spotMaxPrice?: string; subnetId?: string; } | null; environmentIds?: string[] | null; id?: string; instances?: ({ detail?: string; endedAt?: string | null; id?: string; instanceId?: string; jobId?: string; launchedAt?: string; spot?: boolean; state?: string; })[] | null; kind: string; name: string; servers?: ({ agent?: boolean; busy?: number; environmentId?: string; name?: string; online?: boolean | null; })[] | null; slots?: number; updatedAt?: string; updatedBy?: string; version?: number; };
+export type CIAction = { id: number; job?: number; project: string; };
+export type CILog = { cut: boolean; text: string; };
+export type CIPipelineDetail = { can: string[] | null; gates: string[] | null; jobs: ({ finishedAt: string | null; id: number; name: string; optional: boolean; stage: string; startedAt: string | null; state: string; url: string; })[] | null; pipeline: { by: string; createdAt: string; finishedAt: string | null; id: number; number: number; project: string; ref: string; seconds: number; stages: ({ name: string; state: string; })[] | null; startedAt: string | null; state: string; title: string; url: string; usual: number; workflow: string; }; };
+export type CIPipelines = { accounts: number; at: string; hidden: number; manage: boolean; pipelines: ({ by: string; createdAt: string; finishedAt: string | null; id: number; number: number; project: string; ref: string; seconds: number; stages: ({ name: string; state: string; })[] | null; startedAt: string | null; state: string; title: string; url: string; usual: number; workflow: string; })[] | null; preferences: { follow: boolean; layout: string; names: string[] | null; projects: string[] | null; }; problems: ({ message: string; name: string; })[] | null; projects: ({ account: string; activeAt: string; key: string; name: string; provider: string; url: string; })[] | null; };
+export type CIPreferences = { follow?: boolean; layout: string; names?: string[] | null; projects: string[] | null; };
+export type CIProjectList = { problems: ({ message: string; name: string; })[] | null; projects: ({ account: string; activeAt: string; key: string; name: string; provider: string; url: string; })[] | null; };
 export type CIRun = { action: string; actionId: string; createdAt: string; finishedAt: string | null; hash: string; jobId: string; kind: string; name: string; number: number; state: string; };
 export type CITest = { action?: string; actionId: string; kind: string; name: string; workspaceId: string; };
 export type CandidateCheck = { artifactId?: string; environmentId?: string; findingId?: string; };
@@ -463,15 +469,22 @@ export type ChangePage = { changes: ({ action: string; actor: string; area: stri
 export type ChangeRequest = { approvalId: string; class: string; createdAt: string; freezeIds: string[] | null; freezes: string[] | null; id: string; jobId: string; kind: string; label: string; number: number; origin: string; passUntil: string | null; reason: string; requestedBy: string; resolvedAt: string | null; resource: string; responder: string; servers: string[] | null; stacks: string[] | null; state: string; };
 export type ChangeRequestInput = { class?: string; kind: string; label?: string; origin?: string; reason: string; resource?: string; servers?: string[] | null; stacks?: string[] | null; };
 export type ChangeTimelineSettings = { depth: number; lookbackMinutes: number; notify: boolean; notifyCount: number; };
-export type ChatOps = { base: string; connections: ({ addresses: string[] | null; allowPrivate: boolean; channels: ({ channel: string; commands: string[] | null; id: string; name: string; runnable: string[] | null; })[] | null; configured: string[] | null; confirmIn: string; createdAt: string; enabled: boolean; endpoint: string; id: string; lastEventAt: string | null; lastRefusedAt: string | null; name: string; provider: string; settings: Record<string, string> | null; version: number; })[] | null; groups: string[] | null; links: ({ chatName: string; chatUser: string; connection: string; createdAt: string; id: string; lastUsedAt: string | null; mine: boolean; provider: string; username: string; })[] | null; manage: boolean; providers: ({ appOnly: boolean; label: string; name: string; secrets: string[] | null; settings: string[] | null; })[] | null; requests: ({ channel: string; command: string; confirmIn: string; connection: string; createdAt: string; expiresAt: string; id: string; provider: string; summary: string; })[] | null; };
+export type ChatOps = { base: string; connections: ({ addresses: string[] | null; allowPrivate: boolean; channels: ({ channel: string; commands: string[] | null; id: string; name: string; runnable: string[] | null; })[] | null; configured: string[] | null; confirmIn: string; createdAt: string; enabled: boolean; endpoint: string; id: string; lastEventAt: string | null; lastRefusedAt: string | null; name: string; provider: string; settings: Record<string, string> | null; version: number; })[] | null; groups: string[] | null; links: ({ chatName: string; chatUser: string; connection: string; createdAt: string; id: string; lastUsedAt: string | null; mine: boolean; provider: string; username: string; })[] | null; manage: boolean; providers: ({ appOnly: boolean; label: string; name: string; secrets: string[] | null; settings: string[] | null; })[] | null; requests: ({ channel: string; command: string; confirmIn: string; connection: string; createdAt: string; expiresAt: string; id: string; provider: string; summary: string; })[] | null; stats: { commands: number; refused: number; } | null; };
 export type ChatOpsActivity = { at: string; channel: string; chatName: string; chatUser: string; command: string; connection: string; detail: string; id: string; outcome: string; provider: string; username: string; };
 export type ChatOpsCode = { code: string; command: string; expiresAt: string; };
 export type ChatOpsCodeInput = { connectionId: string; };
+export type ChatOpsConfig = { builtIn: ({ group: string; help: string; name: string; shared: boolean; usage: string; waits: boolean; })[] | null; changes: ({ id: string; kind: string; name: string; what: string; })[] | null; draft: { builtIn: Record<string, { answer: string; channels: string[] | null; confirm: string; group: string; off: boolean; wait: number; }> | null; commands: ({ answer: string; channels: string[] | null; confirm: string; group: string; help: string; id: string; inputs: ({ choices: string[] | null; default: string; field: string; help: string; name: string; required: boolean; sendId: boolean; type: string; })[] | null; kind: string; name: string; off: boolean; reply: string; target: string; wait: number; })[] | null; defaults: { answer: string; timeZone: string; }; messages: Record<string, { buttons: ({ kind: string; label: string; target: string; })[] | null; color: string; compact: boolean; show: string[] | null; text: string; title: string; }> | null; }; draftAt: string | null; draftBy: string; number: number; published: { builtIn: Record<string, { answer: string; channels: string[] | null; confirm: string; group: string; off: boolean; wait: number; }> | null; commands: ({ answer: string; channels: string[] | null; confirm: string; group: string; help: string; id: string; inputs: ({ choices: string[] | null; default: string; field: string; help: string; name: string; required: boolean; sendId: boolean; type: string; })[] | null; kind: string; name: string; off: boolean; reply: string; target: string; wait: number; })[] | null; defaults: { answer: string; timeZone: string; }; messages: Record<string, { buttons: ({ kind: string; label: string; target: string; })[] | null; color: string; compact: boolean; show: string[] | null; text: string; title: string; }> | null; }; publishedAt: string | null; publishedBy: string; told: ({ connection: string; message: string; ok: boolean; provider: string; })[] | null; version: number; };
+export type ChatOpsConfigInput = { draft: { builtIn?: Record<string, { answer?: string; channels?: string[] | null; confirm?: string; group?: string; off?: boolean; wait?: number; }> | null; commands?: ({ answer?: string; channels?: string[] | null; confirm?: string; group?: string; help?: string; id?: string; inputs?: ({ choices?: string[] | null; default?: string; field?: string; help?: string; name?: string; required?: boolean; sendId?: boolean; type?: string; })[] | null; kind?: string; name?: string; off?: boolean; reply?: string; target?: string; wait?: number; })[] | null; defaults?: { answer?: string; timeZone?: string; }; messages?: Record<string, { buttons?: ({ kind?: string; label?: string; target?: string; })[] | null; color?: string; compact?: boolean; show?: string[] | null; text?: string; title?: string; }> | null; }; version: number; };
+export type ChatOpsConfigVersion = { changes: ({ id: string; kind: string; name: string; what: string; })[] | null; number: number; publishedAt: string; publishedBy: string; };
+export type ChatOpsConfigVersionInput = { version: number; };
 export type ChatOpsConnection = { addresses: string[] | null; allowPrivate: boolean; channels: ({ channel: string; commands: string[] | null; id: string; name: string; runnable: string[] | null; })[] | null; configured: string[] | null; confirmIn: string; createdAt: string; enabled: boolean; endpoint: string; id: string; lastEventAt: string | null; lastRefusedAt: string | null; name: string; provider: string; settings: Record<string, string> | null; version: number; };
 export type ChatOpsConnectionInput = { addresses?: string[] | null; allowPrivate?: boolean; channels?: ({ channel?: string; commands?: string[] | null; id?: string; name?: string; runnable?: string[] | null; })[] | null; confirmIn?: string; enabled: boolean; name: string; provider: string; secrets?: Record<string, string> | null; settings?: Record<string, string> | null; version?: number; };
+export type ChatOpsDesignTest = { channel: string; connectionId: string; design: { buttons?: ({ kind?: string; label?: string; target?: string; })[] | null; color?: string; compact?: boolean; show?: string[] | null; text?: string; title?: string; }; kind: string; };
 export type ChatOpsRegistered = { message: string; };
 export type ChatOpsResult = { result: string; };
 export type ChatOpsTest = { channel: string; };
+export type ChatOpsTry = { channel: string; command: string; link: string; values?: Record<string, string> | null; };
+export type ChatOpsTryResult = { ok: boolean; steps: ({ message: string; ok: boolean; what: string; })[] | null; };
 export type Checkout = { builderId: string; builderName: string; command: string; env: Record<string, string> | null; environmentId: string; id: string; lastCommit: string; name: string; onClone: string; onPull: string; repository: string; repositoryId: string; server: string; syncedAt: string | null; version: number; };
 export type CheckoutInput = { builderId?: string; command?: string; env?: Record<string, unknown>; environmentId?: string; name: string; onClone?: string; onPull?: string; repositoryId: string; version?: number; };
 export type CheckoutRun = { command?: string; };
@@ -5969,6 +5982,42 @@ export interface Operations {
    * `PUT /api/network-quality/settings` · requires administrator.
    */
   changeNetworkQualitySettings(body: NetworkQualitySettings): Promise<NetworkQualitySettings>;
+  /**
+   * Read CI pipelines.
+   * Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.
+   * `GET /api/ci-pipelines` · requires any role.
+   */
+  readCIPipelines(query?: Query): Promise<CIPipelines>;
+  /**
+   * List projects with CI pipelines.
+   * Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.
+   * `GET /api/ci-pipelines/projects` · requires any role.
+   */
+  listProjectsWithCIPipelines(query?: Query): Promise<CIProjectList>;
+  /**
+   * Choose your CI projects.
+   * Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.
+   * `PUT /api/ci-pipelines/preferences` · requires any role.
+   */
+  chooseYourCIProjects(body: CIPreferences): Promise<CIPreferences>;
+  /**
+   * Read a CI pipeline.
+   * Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.
+   * `GET /api/ci-pipelines/pipeline` · requires any role.
+   */
+  readCIPipeline(query?: Query): Promise<CIPipelineDetail>;
+  /**
+   * Read the end of a CI job's log.
+   * Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.
+   * `GET /api/ci-pipelines/log` · requires any role.
+   */
+  readEndOfCIJobSLog(query?: Query): Promise<CILog>;
+  /**
+   * Retry, cancel or approve a CI pipeline.
+   * Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.
+   * `POST /api/ci-pipelines/{action}` · requires any role.
+   */
+  retryCancelOrApproveCIPipeline(action: string, body: CIAction): Promise<OK>;
   /**
    * Read delivery metrics.
    * Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
@@ -22164,6 +22213,18 @@ export interface Operations {
    */
   listCommandsFromChat(query?: Query): Promise<ChatOpsActivity[]>;
   /**
+   * Read ChatOps commands and messages.
+   * Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+   * `GET /api/chatops/config` · requires any role.
+   */
+  readChatOpsCommandsAndMessages(query?: Query): Promise<ChatOpsConfig>;
+  /**
+   * List published ChatOps versions.
+   * Those who manage connections; not served inside a tenant. Newest first.
+   * `GET /api/chatops/config/versions` · requires any role.
+   */
+  listPublishedChatOpsVersions(query?: Query): Promise<ChatOpsConfigVersion[]>;
+  /**
    * Mark a notification read.
    * Yours only; 404 otherwise.
    * `POST /api/notifications/{id}/read` · requires any role.
@@ -24798,6 +24859,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   chooseWorkspaceSDefaultApp: ["PUT","/api/apps/{id}/default",["id"],true],
   chooseWorkspaceSObjectStorage: ["PUT","/api/workspaces/{id}/storage",["id"],true],
   chooseWorkspaceSSharedValues: ["PUT","/api/workspaces/{id}/shared-values",["id"],true],
+  chooseYourCIProjects: ["PUT","/api/ci-pipelines/preferences",[],true],
   cleanUpProxmoxSnapshots: ["POST","/api/proxmox/{id}/snapshots/cleanup",["id"],true],
   cleanUpReviewedOrphans: ["POST","/api/proxmox/{id}/orphans/cleanup",["id"],true],
   clearAIConversation: ["POST","/api/flows/{id}/ai-sessions/clear",["id"],true],
@@ -25788,6 +25850,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProjectSVersions: ["GET","/api/work/projects/{project}/versions",["project"],false],
   listProjectSWebhooks: ["GET","/api/work/projects/{project}/hooks",["project"],false],
   listProjects: ["GET","/api/inventory/projects",[],false],
+  listProjectsWithCIPipelines: ["GET","/api/ci-pipelines/projects",[],false],
   listPromotions: ["GET","/api/promotions",[],false],
   listProposals: ["GET","/api/incidents/{id}/proposals",["id"],false],
   listProtectedContainersAndMachines: ["GET","/api/backup-recovery/items",[],false],
@@ -25819,6 +25882,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   listProxmoxTasks: ["GET","/api/proxmox/{id}/tasks",["id"],false],
   listProxmoxTemplates: ["GET","/api/proxmox/{id}/templates",["id"],false],
   listPublicDashboardLinks: ["GET","/api/observe/public-dashboards",[],false],
+  listPublishedChatOpsVersions: ["GET","/api/chatops/config/versions",[],false],
   listQueryFunctions: ["GET","/api/observe/editor/functions",[],false],
   listReadinessChecksAndLevels: ["GET","/api/readiness/checks",[],false],
   listReadinessExemptions: ["GET","/api/readiness/exemptions",[],false],
@@ -26323,6 +26387,8 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readBoardSCards: ["GET","/api/work/boards/{id}/cards",["id"],false],
   readBootstrapSProgress: ["GET","/api/proxmox-provisioning/bootstrap/{token}",["token"],false],
   readBoundedContainerLogs: ["GET","/api/environments/{id}/containers/{container}/logs",["id","container"],false],
+  readCIPipeline: ["GET","/api/ci-pipelines/pipeline",[],false],
+  readCIPipelines: ["GET","/api/ci-pipelines",[],false],
   readCIResults: ["GET","/api/ci-results",[],false],
   readCampaignDraft: ["GET","/api/advertising/drafts/{id}",["id"],false],
   readCampaignForms: ["GET","/api/advertising/forms",[],false],
@@ -26335,6 +26401,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readChartSDefaultValues: ["GET","/api/kubernetes/helm/repositories/{repo}/charts/{chart}/values",["repo","chart"],false],
   readChatNodeSChat: ["GET","/api/flows/{id}/nodes/{node}/chat",["id","node"],false],
   readChatOps: ["GET","/api/chatops",[],false],
+  readChatOpsCommandsAndMessages: ["GET","/api/chatops/config",[],false],
   readCloudInvoice: ["GET","/api/cloud/invoices/{id}",["id"],false],
   readCloudOverview: ["GET","/api/cloud",[],false],
   readCloudPool: ["GET","/api/cloud/pools/{id}",["id"],false],
@@ -26416,6 +26483,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readEditableContainerDefinition: ["GET","/api/environments/{id}/containers/{container}/definition",["id","container"],false],
   readEmbedPolicy: ["GET","/api/web-views/settings",[],false],
   readEncryptionStatus: ["GET","/api/security/encryption",[],false],
+  readEndOfCIJobSLog: ["GET","/api/ci-pipelines/log",[],false],
   readEngineHostDetails: ["GET","/api/environments/{id}/host",["id"],false],
   readEnvironmentSOutputs: ["GET","/api/iac/environments/{id}/outputs",["id"],false],
   readEnvironmentSState: ["GET","/api/iac/environments/{id}/state",["id"],false],
@@ -27145,6 +27213,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   resumeTenant: ["POST","/api/tenants/{id}/resume",["id"],false],
   retireOrReactivateAgentTrustAnchor: ["POST","/api/agents/trust-anchors/{id}/{action}",["id","action"],false],
   retryAlertDelivery: ["POST","/api/alert-deliveries/{id}/retry",["id"],false],
+  retryCancelOrApproveCIPipeline: ["POST","/api/ci-pipelines/{action}",["action"],true],
   retryPage: ["POST","/api/incident-pages/{id}/retry",["id"],false],
   retryRecoveryStep: ["POST","/api/recovery/runs/{id}/steps/{step}/retry",["id","step"],true],
   returnActiveResponseRuleToDryRun: ["POST","/api/firewall/response/rules/{id}/dry-run",["id"],false],

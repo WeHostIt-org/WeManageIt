@@ -78,6 +78,7 @@ export const pageWidths: Record<Page, PageWidth> = {
   Procedures: "wide",
   Runbooks: "bounded",
   "Change calendar": "wide",
+  "CI pipelines": "wide",
   "Delivery metrics": "wide",
   "Recent changes": "wide",
   Actions: "full",

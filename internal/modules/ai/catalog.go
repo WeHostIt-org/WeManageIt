@@ -91,6 +91,7 @@ var pages = []Node{
 	{"automation/runbooks", "Runbooks"},
 	{"automation/change-calendar", "Change calendar"},
 	{"automation/delivery-metrics", "Delivery metrics"},
+	{"automation/ci-pipelines", "CI pipelines"},
 	{"observe/web-analytics", "Web analytics"},
 	{"observe/errors", "Errors"},
 	{"automation/recent-changes", "Recent changes"},

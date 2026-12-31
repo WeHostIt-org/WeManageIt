@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -94,11 +96,22 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		platform.JSON(w, 200, in.Answer)
 		return
 	}
+	if in.Ask != nil {
+		platform.JSON(w, 200, providers[c.Provider].Suggested(m.suggest(ctx, c, *in.Ask)))
+		return
+	}
 	for _, e := range in.Events {
 		// A delivery already taken (a platform's retry, or a replay) is
 		// acknowledged and does nothing.
 		if !m.admit(ctx, c, e) || !m.firstDelivery(ctx, c.ID, e.ID) {
 			continue
+		}
+		// Some platforms take a form only as the answer to the request.
+		if modal := providers[c.Provider].Modal; modal != nil && mayForm(e) {
+			if f := m.formFor(ctx, c, e); f != nil {
+				platform.JSON(w, 200, modal(*f))
+				return
+			}
 		}
 		m.begin(func(ctx context.Context) { m.handle(ctx, c, e) }, ctx)
 	}
@@ -193,6 +206,13 @@ type session struct {
 	uid string
 	// link is the row that ties the chat account to the person.
 	link string
+	// cfg are the published settings, and public says that the answer is for
+	// the whole channel.
+	cfg    Config
+	public bool
+	// shown are the rules that say who sees the answer, where a shortcut
+	// runs a built-in command.
+	shown *Rules
 }
 
 // source names the chat account in audit entries, next to the person.
@@ -200,10 +220,14 @@ func (s *session) source() string {
 	return "chatops:" + s.c.Provider + ":" + s.e.ChannelID + ":" + s.e.UserID
 }
 
-func (m *Module) reply(ctx context.Context, c Connection, e Event, msg Message) {
-	if err := providers[c.Provider].Reply(ctx, m, c, e, c.clean(msg)); err != nil {
+// reply answers the person; the ID is that of a message that can be changed
+// later, if there is one.
+func (m *Module) reply(ctx context.Context, c Connection, e Event, msg Message) (string, bool) {
+	id, err := providers[c.Provider].Reply(ctx, m, c, e, c.clean(msg))
+	if err != nil {
 		slog.WarnContext(ctx, "ChatOps: an answer could not be sent", "connection", c.ID, "provider", c.Provider, "error", err)
 	}
+	return id, err == nil
 }
 
 // record keeps what happened: the page's list, and the audit trail with the
@@ -238,10 +262,16 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 	if e.Outdated {
 		m.renew(ctx, c)
 	}
-	cmd := parse(e)
 	s := &session{m: m, c: c, e: e}
 	var allowed bool
 	s.ch, allowed = c.channel(e.ChannelID)
+	var err error
+	if s.cfg, err = m.config(ctx); err != nil {
+		slog.ErrorContext(ctx, "ChatOps: the settings could not be read", "error", err)
+		m.reply(ctx, c, e, Message{Title: "Not Done", Lines: []string{"WeManageIt could not do that. Try again, or use the app."}})
+		return
+	}
+	cmd, cmdErr := s.read(e)
 	// Linking and help work in any chat, such as a private one with the bot.
 	switch cmd.name {
 	case "link":
@@ -278,8 +308,74 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		m.reply(ctx, c, e, Message{Title: "Not Allowed Here", Lines: []string{"This channel is not on the connection's list, so commands are not taken from it. Its ID is " + e.ChannelID + "."}})
 		return
 	}
-	msg, err := s.run(ctx, cmd)
+	var msg Message
+	if err = cmdErr; err == nil && cmd.own != nil && len(cmd.args) == 2 && (e.Value != "" || (e.Form != "" && cmd.args[1] != "")) {
+		var known map[string]string
+		if known, err = s.fromAlert(ctx, *cmd.own, cmd.args[1]); err == nil {
+			if cmd.typed == nil {
+				cmd.typed = map[string]string{}
+			}
+			maps.Copy(cmd.typed, known)
+		}
+	}
+	if err == nil && s.openForm(ctx, cmd) {
+		return
+	}
+	if err == nil {
+		msg, err = s.run(ctx, cmd)
+	}
 	s.finish(ctx, cmd, msg, err)
+}
+
+// read reads an event as a command: a built-in one, or one of the
+// administrators' own.
+func (s *session) read(e Event) (parsed, error) {
+	if e.Form != "" {
+		return s.sent(e)
+	}
+	p := parse(e)
+	own := func(x OwnCommand, words []string) (parsed, error) {
+		p.own, p.name = &x, x.Name
+		var err error
+		if p.typed = e.Named; p.typed == nil {
+			p.typed, err = x.typed(words)
+		}
+		return p, err
+	}
+	if s.c.tenant != tenant.Platform {
+		return p, nil
+	}
+	if p.name == "own" && e.Value != "" && len(p.args) == 2 {
+		if x, ok := s.cfg.ownID(p.args[0]); ok {
+			p.own, p.name = &x, x.Name
+			return p, nil
+		}
+		return p, refuse(404, "This button was taken away.")
+	}
+	if e.Value != "" {
+		return p, nil
+	}
+	if e.Slash != "" {
+		if x, ok := s.cfg.own(e.Slash); ok {
+			return own(x, split(clip(e.Text, 2000)))
+		}
+		if s.c.Provider != "slack" {
+			p.name = "unknown"
+			return p, nil
+		}
+	}
+	if y, builtIn := specOf(p.name); !builtIn || (y.later && len(e.Words) == 0) {
+		if x, ok := s.cfg.own(p.name); ok {
+			return own(x, p.args)
+		}
+	}
+	return p, nil
+}
+
+// words are the fields a design of an answer, a confirmation or an error can
+// use.
+func (s *session) words(msg Message, command string) map[string]any {
+	return map[string]any{"title": msg.Title, "body": strings.Join(msg.Lines, "\n"), "user": s.u.Username, "command": command}
 }
 
 // finish records and sends a command's answer.
@@ -302,7 +398,32 @@ func (s *session) finish(ctx context.Context, cmd parsed, msg Message, err error
 		msg = Message{Title: "Not Done", Lines: []string{"WeManageIt could not do that. Try again, or use the app."}}
 	}
 	s.m.record(ctx, s.c, s.e, s.u, cmd.label(), outcome, detail)
-	s.m.reply(ctx, s.c, s.e, msg)
+	kind := map[string]string{"done": "answer", "waiting": "confirm"}[outcome]
+	if kind == "" {
+		kind = "error"
+	}
+	msg = s.cfg.dress(kind, msg, s.words(msg, cmd.word()))
+	if outcome == "done" && s.public && providers[s.c.Provider].Private {
+		// The channel sees the answer with who asked; refusals stay with the
+		// person.
+		said := msg
+		by := "Asked by " + s.u.Username
+		if cmd.name != "confirm" {
+			by += " with " + cmd.word()
+		}
+		said.Lines = append(slices.Clone(msg.Lines), by+".")
+		id, err := s.m.post(ctx, s.c, s.e.ChannelID, "", said)
+		if err == nil {
+			s.m.follow(ctx, s.c, s.e, s.u, id, msg.follow)
+			msg = Message{Title: "Done", Lines: []string{"The answer is in the channel."}}
+		} else {
+			slog.WarnContext(ctx, "ChatOps: an answer could not be shown to the channel", "connection", s.c.ID, "error", err)
+			msg.Lines = append(slices.Clone(msg.Lines), "The bot may not post here, so only you see this.")
+		}
+	}
+	if id, ok := s.m.reply(ctx, s.c, s.e, msg); ok {
+		s.m.follow(ctx, s.c, s.e, s.u, id, msg.follow)
+	}
 }
 
 // renew registers a connection's commands again, after a command came in the

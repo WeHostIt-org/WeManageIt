@@ -127,6 +127,7 @@ export const pageAreas = {
   Procedures: "Automation",
   Runbooks: "Automation",
   "Change calendar": "Automation",
+  "CI pipelines": "Automation",
   "Delivery metrics": "Automation",
   "Recent changes": "Automation",
   Actions: "Automation",
@@ -645,6 +646,9 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "telegram",
     "matrix",
     "mattermost",
+    "slash command",
+    "command builder",
+    "message designer",
   ],
   Deliveries: ["alert deliveries", "retries", "failed notifications"],
   "Right-sizing": [
@@ -1247,6 +1251,14 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
   Incidents: ["outages", "status"],
   Runbooks: ["playbooks", "checklists", "how to"],
   Spaces: ["docs", "pages", "knowledge base", "documentation", "handbook"],
+  "CI pipelines": [
+    "gitlab",
+    "github actions",
+    "workflow runs",
+    "build status",
+    "failed job",
+    "job log",
+  ],
   "Delivery metrics": [
     "deployment frequency",
     "lead time",

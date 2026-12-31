@@ -4795,6 +4795,62 @@ class Operations:
         """
         return self.call("PUT", "/api/network-quality/settings", None, body)
 
+    def read_c_i_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read CI pipelines.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.
+
+        ``GET /api/ci-pipelines`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines", query, None)
+
+    def list_projects_with_c_i_pipelines(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List projects with CI pipelines.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.
+
+        ``GET /api/ci-pipelines/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/projects", query, None)
+
+    def choose_your_c_i_projects(self, body: Any) -> Any:
+        """Choose your CI projects.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.
+
+        ``PUT /api/ci-pipelines/preferences`` · requires any role.
+        Body schema: ``CIPreferences`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/ci-pipelines/preferences", None, body)
+
+    def read_c_i_pipeline(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a CI pipeline.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.
+
+        ``GET /api/ci-pipelines/pipeline`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/pipeline", query, None)
+
+    def read_end_of_c_i_job_s_log(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the end of a CI job's log.
+
+        Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.
+
+        ``GET /api/ci-pipelines/log`` · requires any role.
+        """
+        return self.call("GET", "/api/ci-pipelines/log", query, None)
+
+    def retry_cancel_or_approve_c_i_pipeline(self, action: str, body: Any) -> Any:
+        """Retry, cancel or approve a CI pipeline.
+
+        Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.
+
+        ``POST /api/ci-pipelines/{action}`` · requires any role.
+        Body schema: ``CIAction`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/ci-pipelines/{action}", {"action": action}), None, body)
+
     def read_delivery_metrics(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read delivery metrics.
 
@@ -30341,6 +30397,24 @@ class Operations:
         ``GET /api/chatops/activity`` · requires any role.
         """
         return self.call("GET", "/api/chatops/activity", query, None)
+
+    def read_chat_ops_commands_and_messages(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read ChatOps commands and messages.
+
+        Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+
+        ``GET /api/chatops/config`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops/config", query, None)
+
+    def list_published_chat_ops_versions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List published ChatOps versions.
+
+        Those who manage connections; not served inside a tenant. Newest first.
+
+        ``GET /api/chatops/config/versions`` · requires any role.
+        """
+        return self.call("GET", "/api/chatops/config/versions", query, None)
 
     def mark_notification_read(self, id: str) -> Any:
         """Mark a notification read.

@@ -33,6 +33,10 @@ type Event struct {
 	// Words are the command and its arguments where the platform sends them
 	// apart (Discord's subcommands); Text is empty then.
 	Words []string
+	// Slash is the name of a slash command of its own, without the slash,
+	// and Named its inputs where the platform sends them by name.
+	Slash string
+	Named map[string]string
 	// Outdated says the platform still offers the commands as an earlier
 	// version of Core registered them.
 	Outdated bool
@@ -40,6 +44,11 @@ type Event struct {
 	MessageID string
 	// Token answers the event where the platform gives one (Discord).
 	Token string
+	// Trigger opens a form where the platform needs one for it (Slack,
+	// Mattermost), and Form is the ID of the form that was sent; Named are
+	// then its fields.
+	Trigger string
+	Form    string
 }
 
 // Inbound is a verified request from a platform.
@@ -51,6 +60,8 @@ type Inbound struct {
 	// Ack is what acknowledges the events; answers follow through the
 	// platform's API.
 	Ack any
+	// Ask is a person typing a command who wants suggestions.
+	Ask *Ask
 }
 
 // Button is an action under a message. Platforms without buttons show
@@ -73,6 +84,15 @@ type Message struct {
 	Links   []Link
 	// Code shows the lines in a fixed-width font (charts and tables).
 	Code bool
+	// Color is a bar or an accent beside the message (0 for none), Fields
+	// facts under its text, and Compact puts those on one line.
+	Color   int
+	Fields  []Field
+	Compact bool
+	// Picture is an image under the text.
+	Picture *Picture
+	// follow is the execution the message reports, when it started one.
+	follow *followed
 }
 
 // errUnverified refuses a request whose signature, secret or time is
@@ -89,13 +109,15 @@ type Provider struct {
 	// AppOnly marks a platform whose requests do not prove who sent them:
 	// changes are always confirmed in the app.
 	AppOnly bool
+	// Private marks a platform where Reply reaches only the person who asked.
+	Private bool
 	// Check validates the settings beyond their presence.
 	Check func(c Connection) error
 	// Verify proves a request came from the platform and reads it.
 	Verify func(m *Module, c Connection, r *http.Request, body []byte) (Inbound, error)
 	// Reply answers the person who caused e, only to them where the platform
-	// can.
-	Reply func(ctx context.Context, m *Module, c Connection, e Event, msg Message) error
+	// can. The ID is that of a message Edit can change, "" where there is none.
+	Reply func(ctx context.Context, m *Module, c Connection, e Event, msg Message) (string, error)
 	// Post sends to a channel (in the thread of a message when it names one)
 	// and returns the message's ID.
 	Post func(ctx context.Context, m *Module, c Connection, channel, thread string, msg Message) (string, error)
@@ -104,6 +126,16 @@ type Provider struct {
 	// Register tells the platform where to post, or checks the token where
 	// that is done on the platform; the answer is a sentence for the page.
 	Register func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error)
+	// Announce tells the platform which commands there are, where a bot can.
+	Announce func(ctx context.Context, m *Module, c Connection) error
+	// Suggested writes suggestions as the answer to an Ask.
+	Suggested func(list []Choice) any
+	// Open shows a form to the person who caused e. Modal is for a platform
+	// that takes the form only as the answer to the request itself.
+	Open  func(ctx context.Context, m *Module, c Connection, e Event, f Form) error
+	Modal func(f Form) any
+	// MaxFields is how many fields a form has at most.
+	MaxFields int
 }
 
 var providers = map[string]*Provider{}
@@ -154,15 +186,25 @@ func checkServer(c Connection) error {
 	return nil
 }
 
-// call sends JSON to a platform's API and reads the answer into out. Errors
-// never carry the address or a secret: some platforms put the token in it.
+// call sends JSON to a platform's API and reads the answer into out.
 func (m *Module) call(ctx context.Context, c Connection, method, address string, headers map[string]string, in, out any) error {
-	var body io.Reader
+	var b []byte
+	kind := ""
 	if in != nil {
-		b, err := json.Marshal(in)
-		if err != nil {
+		var err error
+		if b, err = json.Marshal(in); err != nil {
 			return err
 		}
+		kind = "application/json; charset=utf-8"
+	}
+	return m.send(ctx, c, method, address, headers, kind, b, out)
+}
+
+// send sends a body of any kind. Errors never carry the address or a secret:
+// some platforms put the token in it.
+func (m *Module) send(ctx context.Context, c Connection, method, address string, headers map[string]string, kind string, b []byte, out any) error {
+	var body io.Reader
+	if kind != "" {
 		body = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, address, body)
@@ -170,8 +212,8 @@ func (m *Module) call(ctx context.Context, c Connection, method, address string,
 		return errors.New("the chat server's address is not valid")
 	}
 	req.Header.Set("User-Agent", "WeManageIt")
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	if kind != "" {
+		req.Header.Set("Content-Type", kind)
 	}
 	for k, v := range headers {
 		req.Header.Set(k, v)
@@ -188,7 +230,7 @@ func (m *Module) call(ctx context.Context, c Connection, method, address string,
 		return errors.New(c.scrub(err.Error()))
 	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+	b, err = io.ReadAll(io.LimitReader(res.Body, 1<<20))
 	if err != nil {
 		return errors.New("the chat server's answer could not be read")
 	}
@@ -245,6 +287,10 @@ func (c Connection) clean(msg Message) Message {
 	for i, l := range msg.Lines {
 		msg.Lines[i] = c.scrub(l)
 	}
+	msg.Fields = slices.Clone(msg.Fields)
+	for i, f := range msg.Fields {
+		msg.Fields[i].Value = c.scrub(oneLine(f.Value))
+	}
 	return msg
 }
 
@@ -276,6 +322,7 @@ func plain(s string) string {
 // markdown writes a message for the platforms that read Markdown; bold is
 // the platform's mark for it.
 func markdown(msg Message, bold string, max int) string {
+	msg = msg.flat()
 	var b strings.Builder
 	if msg.Title != "" {
 		b.WriteString(bold + strings.ReplaceAll(plain(msg.Title), "*", "\u2217") + bold + "\n")

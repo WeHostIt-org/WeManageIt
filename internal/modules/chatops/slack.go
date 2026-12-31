@@ -7,10 +7,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"mime"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -32,27 +34,26 @@ var _ = provider(&Provider{
 		}
 		return nil
 	},
-	Verify: verifySlack,
-	Reply: func(ctx context.Context, m *Module, c Connection, e Event, msg Message) error {
-		body := slackMessage(msg)
-		body["channel"], body["user"] = e.ChannelID, e.UserID
-		_, err := m.slack(ctx, c, "chat.postEphemeral", body)
-		return err
+	Private: true,
+	Verify:  verifySlack,
+	Reply: func(ctx context.Context, m *Module, c Connection, e Event, msg Message) (string, error) {
+		// What only one person sees cannot be changed later.
+		_, err := m.slackSend(ctx, c, "chat.postEphemeral", msg, map[string]any{"channel": e.ChannelID, "user": e.UserID})
+		return "", err
 	},
 	Post: func(ctx context.Context, m *Module, c Connection, channel, thread string, msg Message) (string, error) {
-		body := slackMessage(msg)
-		body["channel"] = channel
+		more := map[string]any{"channel": channel}
 		if thread != "" {
-			body["thread_ts"] = thread
+			more["thread_ts"] = thread
 		}
-		return m.slack(ctx, c, "chat.postMessage", body)
+		return m.slackSend(ctx, c, "chat.postMessage", msg, more)
 	},
 	Edit: func(ctx context.Context, m *Module, c Connection, channel, message string, msg Message) error {
-		body := slackMessage(msg)
-		body["channel"], body["ts"] = channel, message
-		_, err := m.slack(ctx, c, "chat.update", body)
+		_, err := m.slackSend(ctx, c, "chat.update", msg, map[string]any{"channel": channel, "ts": message})
 		return err
 	},
+	Open:      slackOpen,
+	MaxFields: 20,
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
 		if _, err := m.slack(ctx, c, "auth.test", map[string]any{}); err != nil {
 			return "", err
@@ -81,9 +82,45 @@ func (m *Module) slack(ctx context.Context, c Connection, method string, body ma
 	return out.TS, nil
 }
 
+// slackOpen shows a form.
+func slackOpen(ctx context.Context, m *Module, c Connection, e Event, f Form) error {
+	text := func(s string, most int) map[string]any {
+		return map[string]any{"type": "plain_text", "text": clip(s, most), "emoji": false}
+	}
+	blocks := []map[string]any{}
+	for _, x := range f.Fields {
+		in := map[string]any{"type": "plain_text_input", "action_id": "value", "multiline": x.Long, "max_length": 2000}
+		if x.Value != "" {
+			in["initial_value"] = clip(x.Value, 2000)
+		}
+		if len(x.Choices) > 0 {
+			options := []map[string]any{}
+			in = map[string]any{"type": "static_select", "action_id": "value"}
+			for _, v := range x.Choices {
+				o := map[string]any{"text": text(v.Name, 75), "value": v.Value}
+				if strings.EqualFold(v.Value, x.Value) {
+					in["initial_option"] = o
+				}
+				options = append(options, o)
+			}
+			in["options"] = options
+		}
+		block := map[string]any{"type": "input", "block_id": x.Name, "optional": !x.Required, "label": text(x.Label, 200), "element": in}
+		if x.Help != "" {
+			block["hint"] = text(x.Help, 200)
+		}
+		blocks = append(blocks, block)
+	}
+	_, err := m.slack(ctx, c, "views.open", map[string]any{"trigger_id": e.Trigger, "view": map[string]any{"type": "modal", "callback_id": f.ID, "private_metadata": e.ChannelID,
+		"title": text(oneLine(f.Title), 24), "submit": text("Continue", 24), "close": text("Cancel", 24), "blocks": blocks}})
+	return err
+}
+
 var slackEscape = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;")
 
-func slackMessage(msg Message) map[string]any {
+// slackMessage writes a message; picture is the block of one that was
+// uploaded, or nil.
+func slackMessage(msg Message, picture map[string]any) map[string]any {
 	// Slack reads &, < and > as markup; everything Core writes is escaped,
 	// so text cannot mention a channel or hide a link.
 	esc := msg
@@ -92,9 +129,27 @@ func slackMessage(msg Message) map[string]any {
 	for i, l := range msg.Lines {
 		esc.Lines[i] = slackEscape.Replace(l)
 	}
+	facts := []map[string]any{}
+	if !msg.Compact {
+		for _, f := range msg.Fields {
+			facts = append(facts, map[string]any{"type": "mrkdwn", "text": "*" + f.Name + "*\n" + clip(slackEscape.Replace(plain(f.Value)), 1000), "verbatim": true})
+		}
+		esc.Fields = nil
+	} else {
+		esc.Fields = slices.Clone(msg.Fields)
+		for i := range esc.Fields {
+			esc.Fields[i].Value = slackEscape.Replace(esc.Fields[i].Value)
+		}
+	}
 	text := markdown(esc, "*", 2900)
 	// verbatim and parse stop Slack from making links and mentions itself.
 	blocks := []map[string]any{{"type": "section", "text": map[string]any{"type": "mrkdwn", "text": text, "verbatim": true}}}
+	if len(facts) > 0 {
+		blocks = append(blocks, map[string]any{"type": "section", "fields": facts})
+	}
+	if picture != nil {
+		blocks = append(blocks, picture)
+	}
 	elements := []map[string]any{}
 	for i, b := range msg.Buttons {
 		x := map[string]any{"type": "button", "action_id": "wmi_" + strconv.Itoa(i), "value": b.Value, "text": map[string]string{"type": "plain_text", "text": clip(b.Label, 75)}}
@@ -109,7 +164,12 @@ func slackMessage(msg Message) map[string]any {
 	if len(elements) > 0 {
 		blocks = append(blocks, map[string]any{"type": "actions", "elements": elements})
 	}
-	return map[string]any{"text": text, "blocks": blocks, "parse": "none", "link_names": false, "unfurl_links": false, "unfurl_media": false}
+	if msg.Color != 0 {
+		// Only an attachment has a bar in a color. The title is its fallback,
+		// because a text beside it would be shown too.
+		return map[string]any{"attachments": []map[string]any{{"color": fmt.Sprintf("#%06x", msg.Color), "fallback": clip(text, 300), "blocks": blocks}}, "blocks": []any{}, "text": "", "parse": "none", "link_names": false, "unfurl_links": false, "unfurl_media": false}
+	}
+	return map[string]any{"attachments": []any{}, "text": text, "blocks": blocks, "parse": "none", "link_names": false, "unfurl_links": false, "unfurl_media": false}
 }
 
 func slackSignature(secret, ts string, body []byte) string {
@@ -164,6 +224,21 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 			Actions []struct {
 				Value string `json:"value"`
 			} `json:"actions"`
+			Trigger string `json:"trigger_id"`
+			// View is a form that was sent.
+			View struct {
+				ID       string `json:"id"`
+				Callback string `json:"callback_id"`
+				Private  string `json:"private_metadata"`
+				State    struct {
+					Values map[string]map[string]struct {
+						Value    string `json:"value"`
+						Selected *struct {
+							Value string `json:"value"`
+						} `json:"selected_option"`
+					} `json:"values"`
+				} `json:"state"`
+			} `json:"view"`
 		}
 		if json.Unmarshal([]byte(p), &x) != nil {
 			return Inbound{}, errUnverified
@@ -171,18 +246,35 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 		team = x.Team.ID
 		e.UserID, e.UserName, e.ChannelID, e.MessageID = x.User.ID, x.User.Username, x.Channel.ID, x.Message.TS
 		if x.Type == "block_actions" && len(x.Actions) == 1 {
-			e.Value = x.Actions[0].Value
+			e.Value, e.Trigger = x.Actions[0].Value, x.Trigger
+		}
+		if x.Type == "view_submission" && x.View.Callback != "" {
+			// The channel is where the form was opened; Slack keeps it for the
+			// app and people cannot change it.
+			e.Form, e.ChannelID, e.Named = x.View.Callback, x.View.Private, map[string]string{}
+			for name, part := range x.View.State.Values {
+				for _, v := range part {
+					e.Named[name] = v.Value
+					if v.Selected != nil {
+						e.Named[name] = v.Selected.Value
+					}
+				}
+			}
 		}
 	} else {
 		e.UserID, e.UserName, e.ChannelID, e.Text = f.Get("user_id"), f.Get("user_name"), f.Get("channel_id"), strings.TrimSpace(f.Get("text"))
-		if e.Text == "" {
+		e.Trigger = f.Get("trigger_id")
+		if e.Slash = strings.TrimPrefix(f.Get("command"), "/"); e.Slash == "wmi" {
+			e.Slash = ""
+		}
+		if e.Text == "" && e.Slash == "" {
 			e.Text = "help"
 		}
 	}
 	if team != c.Settings["teamId"] || e.UserID == "" {
 		return Inbound{}, errUnverified
 	}
-	if e.Text == "" && e.Value == "" {
+	if e.Text == "" && e.Value == "" && e.Slash == "" && e.Form == "" {
 		// A link button's press, or an interaction Core does not use.
 		return Inbound{Answer: map[string]any{}}, nil
 	}
