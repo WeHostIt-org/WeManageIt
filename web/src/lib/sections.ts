@@ -12,6 +12,7 @@ import {
   areaCopies,
   areaIds,
   copiedIn,
+  optionalCopy,
   pageAreas,
   workspaceAreas,
   type Page,
@@ -34,6 +35,8 @@ export type SectionLock = {
 };
 export type SectionView = {
   hidden: string[];
+  // The optional tabs of other workspaces' pages they turned on.
+  added?: string[];
   sidebarCollapsed: boolean;
   // Whether lists group their repeats, for each they chose for
   // (lib/grouping.ts).
@@ -85,6 +88,16 @@ const originals = new Map(
   ),
 );
 
+// The copies that are off until someone turns them on.
+const optional = new Set(
+  workspaceAreas.flatMap((a) =>
+    (areaCopies[a] ?? []).filter(optionalCopy).map((p) => copySection(a, p)),
+  ),
+);
+/** Whether a section is a tab that shows only when the person, or an
+ * administrator, turns it on. */
+export const isOptional = (key: string) => optional.has(key);
+
 export type SectionEntry = {
   area: WorkspaceArea;
   key: string;
@@ -130,7 +143,28 @@ export function visible(view: SectionView, key: string): boolean {
   const lock = view.locks[key];
   if (lock) return lock.mode === "shown";
   if (page !== undefined && view.locks[ws]?.mode === "hidden") return false;
+  if (optional.has(key) && !view.added?.includes(key)) return false;
   return !view.hidden.includes(key);
+}
+
+/** Whether an area has a tab of a page that lives in another, for this
+ * person: an optional one they did not turn on is no tab, so the page opens
+ * there as a guest. */
+export const tabIn = (view: SectionView, a: WorkspaceArea, p: Page) =>
+  copiedIn(a, p) && (!optionalCopy(p) || visible(view, copySection(a, p)));
+
+/** The person's choices with a section shown or hidden. */
+export function withSection(
+  view: SectionView,
+  key: string,
+  show: boolean,
+): { hidden: string[]; added: string[] } {
+  const without = (l: string[] = []) => l.filter((k) => k !== key),
+    hidden = without(view.hidden),
+    added = without(view.added);
+  return optional.has(key)
+    ? { hidden, added: show ? [...added, key] : added }
+    : { hidden: show ? hidden : [...hidden, key], added };
 }
 
 /** The lock that decides a section, its own or its workspace's. */
@@ -193,6 +227,7 @@ export const sectionView = () => current;
 export function setSectionView(v: SectionView) {
   current = {
     hidden: v.hidden ?? [],
+    added: v.added ?? [],
     sidebarCollapsed: !!v.sidebarCollapsed,
     grouped: v.grouped ?? {},
     panes: v.panes ?? {},
@@ -207,9 +242,11 @@ export function setSectionView(v: SectionView) {
   window.dispatchEvent(new Event(sectionsEvent));
 }
 
-/** Saves the person's own choices and applies them. */
+/** Saves the person's own choices and applies them. Core keeps the tabs
+ * they added when added is left out. */
 export async function saveSections(prefs: {
   hidden: string[];
+  added?: string[];
   sidebarCollapsed: boolean;
 }) {
   const v = await api<SectionView>("/me/sections", "PUT", prefs);

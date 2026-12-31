@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,8 @@ import (
 // ImportInput is a CSV file and whether to import it or only look.
 type ImportInput struct {
 	CSV string `json:"csv"`
+	// Name is the file's name, for the list of past imports.
+	Name string `json:"name"`
 	// Apply imports the rows that are right. Without it nothing changes.
 	Apply bool `json:"apply"`
 }
@@ -50,9 +53,11 @@ const mostRows = 5000
 // importer is one kind of file: the headers each field goes by, and how a
 // row is written. A row's empty cells change nothing.
 type importer struct {
-	kind   string
+	kind string
+	// table is where its records are.
+	table  string
 	fields []field
-	begin  func(ctx context.Context, m *Module, tx pgx.Tx, by string) (writer, error)
+	begin  func(ctx context.Context, m *Module, tx pgx.Tx, by string, wrote func(id string, before any)) (writer, error)
 }
 
 type field struct {
@@ -70,11 +75,19 @@ func (c cells) over(v *string, name string) {
 }
 
 type writer struct {
-	// row writes a row and says what it did: create, update or same.
+	// row writes a row and says what it did: create, update or same. wrote
+	// tells of a record it made (before is nil) or changed.
 	row func(line int, c cells) (string, error)
 	// end finishes what needs every row. done says what that came to for one
 	// of them: a change, or why not.
 	end func(done func(line int, message string)) error
+}
+
+// imports are the importers by what they import.
+var imports map[string]importer
+
+func init() {
+	imports = map[string]importer{"company": importCompanies, "contact": importContacts, "person": importPeople}
 }
 
 func header(s string) string {
@@ -92,8 +105,15 @@ func (m *Module) importing(kind importer) handler {
 		if !ok {
 			return answered{}, nil
 		}
-		columns, rows, err := readCSV(in.CSV, kind.fields)
+		own, err := fields(r.Context(), m.DB, kind.kind)
 		if err != nil {
+			return nil, err
+		}
+		columns, rows, err := readCSV(in.CSV, append(slices.Clone(kind.fields), columns(own)...))
+		if err != nil {
+			return nil, err
+		}
+		if in.Name, err = line("The file's name", in.Name, 200); err != nil {
 			return nil, err
 		}
 		ctx := r.Context()
@@ -108,7 +128,14 @@ func (m *Module) importing(kind importer) handler {
 			if err := treeLock(ctx, tx); err != nil {
 				return err
 			}
-			write, err := kind.begin(ctx, m, tx, who(r))
+			// What a record was before the import: only the first time counts.
+			was, order := map[string]any{}, []string{}
+			write, err := kind.begin(ctx, m, tx, who(r), func(id string, before any) {
+				if _, known := was[id]; !known {
+					was[id] = before
+					order = append(order, id)
+				}
+			})
 			if err != nil {
 				return err
 			}
@@ -149,6 +176,9 @@ func (m *Module) importing(kind importer) handler {
 			}
 			if !in.Apply {
 				return looked
+			}
+			if err = keepImport(ctx, tx, who(r), kind, in.Name, out, order, was); err != nil {
+				return err
 			}
 			return audit(ctx, tx, r, "business."+kind.kind+".import", kind.kind, nil, map[string]int{"create": out.Create, "update": out.Update, "same": out.Same, "errors": out.Errors})
 		})
@@ -217,6 +247,11 @@ func readCSV(text string, fields []field) ([]ImportColumn, []csvRow, error) {
 		v, some := cells{}, false
 		for i, s := range cols {
 			if i < len(columns) && columns[i].Field != "" {
+				// What a file of ours has in front of text that a spreadsheet
+				// would run.
+				if len(s) > 1 && s[0] == '\'' && strings.ContainsRune("=+-@", rune(s[1])) {
+					s = s[1:]
+				}
 				v[columns[i].Field] = s
 			}
 			some = some || strings.TrimSpace(s) != ""
@@ -257,12 +292,30 @@ func (b book[T]) find(k string) (*T, int) {
 	return nil, len(list)
 }
 
-var importCompanies = importer{kind: "company", fields: []field{
+// staffBook finds people in the directory by name and address.
+func (m *Module) staffBook(ctx context.Context, tx pgx.Tx) (book[Person], error) {
+	people, err := m.people(ctx, tx, "")
+	staff := book[Person]{}
+	for i := range people {
+		staff.add(&people[i], people[i].Name)
+		if key(people[i].Email) != key(people[i].Name) {
+			staff.add(&people[i], people[i].Email)
+		}
+	}
+	return staff, err
+}
+
+var importCompanies = importer{kind: "company", table: "business_companies", fields: []field{
 	{"name", []string{"company", "companyname", "organisation", "organization", "account", "accountname"}},
 	{"kind", []string{"type", "status"}}, {"website", []string{"url", "domain", "web", "site"}}, {"email", []string{"emailaddress", "mail"}},
 	{"phone", []string{"phonenumber", "telephone", "tel"}}, {"address", []string{"street", "streetaddress"}}, {"city", []string{"town"}},
 	{"country", nil}, {"owner", []string{"lookedafterby", "accountmanager", "accountowner"}}, {"since", []string{"customersince", "created"}}, {"notes", []string{"note", "description"}},
-}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string) (writer, error) {
+	{"legal name", nil}, {"tax numbers", []string{"taxnumber", "vatnumber", "taxid"}}, {"payment terms", []string{"terms", "paymenttermsdays"}}, {"invoice email", []string{"billingemail", "invoicesgoto"}},
+}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string, wrote func(string, any)) (writer, error) {
+	own, err := fields(ctx, tx, "company")
+	if err != nil {
+		return writer{}, err
+	}
 	rows, err := tx.Query(ctx, `SELECT `+companyColumns+companyFrom, owner(ctx))
 	if err != nil {
 		return writer{}, err
@@ -275,16 +328,9 @@ var importCompanies = importer{kind: "company", fields: []field{
 	for i := range list {
 		have.add(&list[i], list[i].Name)
 	}
-	people, err := m.people(ctx, tx, "")
+	staff, err := m.staffBook(ctx, tx)
 	if err != nil {
 		return writer{}, err
-	}
-	staff := book[Person]{}
-	for i := range people {
-		staff.add(&people[i], people[i].Name)
-		if key(people[i].Email) != key(people[i].Name) {
-			staff.add(&people[i], people[i].Email)
-		}
 	}
 	return writer{row: func(_ int, c cells) (string, error) {
 		before, n := have.find(c["name"])
@@ -292,8 +338,9 @@ var importCompanies = importer{kind: "company", fields: []field{
 			return "", conflict("%d companies have this name", n)
 		}
 		var v CompanyInput
+		var was Values
 		if before != nil {
-			v = before.CompanyInput
+			v, was = before.CompanyInput, before.Fields
 		}
 		for name, to := range map[string]*string{"name": &v.Name, "website": &v.Website, "email": &v.Email, "phone": &v.Phone, "address": &v.Address, "city": &v.City, "country": &v.Country, "since": &v.Since, "notes": &v.Notes} {
 			c.over(to, name)
@@ -311,10 +358,23 @@ var importCompanies = importer{kind: "company", fields: []field{
 			}
 			v.OwnerID = p.ID
 		}
+		var err error
+		if v.Fields, err = c.take(own, v.Fields, staff); err != nil {
+			return "", err
+		}
+		if v.Fields, err = fit(ctx, tx, "company", was, v.Fields); err != nil {
+			return "", err
+		}
+		if v.Billing, err = c.takeBilling(v.Billing); err != nil {
+			return "", err
+		}
 		if err := v.check(); err != nil {
 			return "", err
 		}
-		if before != nil && v == before.CompanyInput {
+		if before != nil {
+			v.Billing.keepChecks(before.Billing)
+		}
+		if before != nil && same(v, before.CompanyInput) {
 			return "same", nil
 		}
 		out, err := m.putCompany(ctx, tx, by, before, v)
@@ -322,19 +382,29 @@ var importCompanies = importer{kind: "company", fields: []field{
 			return "", err
 		}
 		if before != nil {
+			wrote(before.ID, before.CompanyInput)
 			*before = out
 			return "update", nil
 		}
 		have.add(&out, out.Name)
+		wrote(out.ID, nil)
 		return "create", nil
 	}}, nil
 }}
 
-var importContacts = importer{kind: "contact", fields: []field{
+var importContacts = importer{kind: "contact", table: "business_contacts", fields: []field{
 	{"name", []string{"contact", "contactname", "fullname"}}, {"company", []string{"companyname", "organisation", "organization", "account", "accountname"}},
 	{"title", []string{"role", "jobtitle", "position"}}, {"email", []string{"emailaddress", "mail"}}, {"phone", []string{"phonenumber", "telephone", "tel", "mobile"}},
 	{"main", []string{"maincontact", "primary", "primarycontact"}}, {"notes", []string{"note", "description"}},
-}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string) (writer, error) {
+}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string, wrote func(string, any)) (writer, error) {
+	own, err := fields(ctx, tx, "contact")
+	if err != nil {
+		return writer{}, err
+	}
+	staff, err := m.staffBook(ctx, tx)
+	if err != nil {
+		return writer{}, err
+	}
 	rows, err := tx.Query(ctx, `SELECT id::text,name FROM business_companies WHERE tenant_id=$1`, owner(ctx))
 	if err != nil {
 		return writer{}, err
@@ -364,20 +434,21 @@ var importContacts = importer{kind: "contact", fields: []field{
 			return "", err
 		}
 		var before *Contact
-		same := 0
+		fits := 0
 		for i := range there {
 			mail := key(c["email"])
 			if mail != "" && key(there[i].Email) == mail || (mail == "" || there[i].Email == "") && key(there[i].Name) == key(c["name"]) {
 				before = &there[i]
-				same++
+				fits++
 			}
 		}
-		if same > 1 {
-			return "", conflict("%d contacts of %s fit this row", same, company.Name)
+		if fits > 1 {
+			return "", conflict("%d contacts of %s fit this row", fits, company.Name)
 		}
 		var v ContactInput
+		var was Values
 		if before != nil {
-			v = before.ContactInput
+			v, was = before.ContactInput, before.Fields
 		}
 		for name, to := range map[string]*string{"name": &v.Name, "title": &v.Title, "email": &v.Email, "phone": &v.Phone, "notes": &v.Notes} {
 			c.over(to, name)
@@ -398,24 +469,45 @@ var importContacts = importer{kind: "contact", fields: []field{
 		if err = v.check(); err != nil {
 			return "", err
 		}
-		if before != nil && v == before.ContactInput {
+		if v.Fields, err = c.take(own, v.Fields, staff); err != nil {
+			return "", err
+		}
+		if v.Fields, err = fit(ctx, tx, "contact", was, v.Fields); err != nil {
+			return "", err
+		}
+		if before != nil && same(v, before.ContactInput) {
 			return "same", nil
 		}
-		if _, err = m.putContact(ctx, tx, by, company.ID, before, v); err != nil {
+		if v.Main {
+			// The one who was the main contact changes too.
+			for _, k := range there {
+				if k.Main && (before == nil || k.ID != before.ID) {
+					wrote(k.ID, k.ContactInput)
+				}
+			}
+		}
+		out, err := m.putContact(ctx, tx, by, company.ID, before, v)
+		if err != nil {
 			return "", err
 		}
 		if before != nil {
+			wrote(before.ID, before.ContactInput)
 			return "update", nil
 		}
+		wrote(out.ID, nil)
 		return "create", nil
 	}}, nil
 }}
 
-var importPeople = importer{kind: "person", fields: []field{
+var importPeople = importer{kind: "person", table: "business_people", fields: []field{
 	{"name", []string{"fullname", "employee", "employeename", "displayname"}}, {"title", []string{"role", "jobtitle", "position"}}, {"team", []string{"department", "group"}},
 	{"manager", []string{"reportsto", "managername", "manageremail", "supervisor"}}, {"location", []string{"office", "site", "city"}}, {"email", []string{"emailaddress", "workemail", "mail"}},
 	{"phone", []string{"phonenumber", "workphone", "telephone", "tel", "mobile"}}, {"first day", []string{"startedon", "startdate", "started", "hiredate", "start"}}, {"last day", []string{"lefton", "enddate", "terminationdate", "left", "end"}},
-}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string) (writer, error) {
+}, begin: func(ctx context.Context, m *Module, tx pgx.Tx, by string, wrote func(string, any)) (writer, error) {
+	own, err := fields(ctx, tx, "person")
+	if err != nil {
+		return writer{}, err
+	}
 	list, err := m.people(ctx, tx, "")
 	if err != nil {
 		return writer{}, err
@@ -436,18 +528,19 @@ var importPeople = importer{kind: "person", fields: []field{
 	}
 	var waiting []wait
 	return writer{row: func(at int, c cells) (string, error) {
-		before, same := mails.find(c["email"])
-		if before == nil && same == 0 {
-			if before, same = names.find(c["name"]); before != nil && before.Email != "" && key(c["email"]) != "" {
+		before, fits := mails.find(c["email"])
+		if before == nil && fits == 0 {
+			if before, fits = names.find(c["name"]); before != nil && before.Email != "" && key(c["email"]) != "" {
 				before = nil // another person of that name
 			}
 		}
-		if same > 1 {
-			return "", conflict("%d people in the directory fit this row", same)
+		if fits > 1 {
+			return "", conflict("%d people in the directory fit this row", fits)
 		}
 		var v PersonInput
+		var was Values
 		if before != nil {
-			v = before.PersonInput
+			v, was = before.PersonInput, before.Fields
 		}
 		for name, to := range map[string]*string{"name": &v.Name, "title": &v.Title, "team": &v.Team, "location": &v.Location, "email": &v.Email, "phone": &v.Phone, "first day": &v.StartedOn, "last day": &v.LeftOn} {
 			c.over(to, name)
@@ -455,17 +548,26 @@ var importPeople = importer{kind: "person", fields: []field{
 		if err := v.check(); err != nil {
 			return "", err
 		}
+		var err error
+		if v.Fields, err = c.take(own, v.Fields, names); err != nil {
+			return "", err
+		}
+		if v.Fields, err = fit(ctx, tx, "person", was, v.Fields); err != nil {
+			return "", err
+		}
 		did := "same"
 		p := before
-		if before == nil || v != before.PersonInput {
+		if before == nil || !same(v, before.PersonInput) {
 			out, err := m.putPerson(ctx, tx, by, before, v)
 			if err != nil {
 				return "", err
 			}
 			if did = "create"; before != nil {
 				did = "update"
+				wrote(before.ID, before.PersonInput)
 				*before = out
 			} else {
+				wrote(out.ID, nil)
 				p = &out
 				add(p)
 			}
@@ -498,6 +600,7 @@ var importPeople = importer{kind: "person", fields: []field{
 			if err != nil {
 				return err
 			}
+			wrote(x.person.ID, x.person.PersonInput)
 			*x.person = out
 			done(x.line, "")
 		}

@@ -32,7 +32,7 @@
     "test:network-quality": "node tests/network-quality.mjs",
     "test:delivery-metrics": "node tests/delivery-metrics.mjs",
     "test:web-analytics": "node tests/web-analytics.mjs",
-    "test:business": "node tests/business.mjs",
+    "test:business": "node tests/business.mjs && node tests/business-people.mjs && node tests/business-money.mjs && node tests/business-invoices.mjs",
     "test:advertising": "node tests/advertising.mjs && node tests/advertising-pages.mjs",
     "test:errors": "node tests/errors.mjs",
     "test:update-proposals": "node tests/update-proposals.mjs",

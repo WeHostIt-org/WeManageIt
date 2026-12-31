@@ -75,11 +75,32 @@ import {
   SpaceIcon,
   VisibilityTag,
 } from "./ui";
+import {
+  NoneInWorkspace,
+  WorkspaceScope,
+  useWorkspace,
+} from "../../components/WorkspaceScope";
+import {
+  areaById,
+  areaIds,
+  areaTitle,
+  copyHash,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
+import { routeEvent } from "../../lib/workroute";
 import "./docs.css";
 
 /** Spaces is the Docs workspace's browse page: every space the person may
  * read, and a space's page tree with the page open beside it. */
-export default function Spaces({ user }: { user: User }) {
+export default function Spaces({
+  user,
+  area,
+}: {
+  user: User;
+  /** The workspace whose own tab this is; its spaces come first. */
+  area?: WorkspaceArea;
+}) {
+  const list = area ? copyHash(area, "Spaces") : "#docs/";
   const [route, setRoute] = useState(() => routeFromHash(location.hash));
   const [settings, setSettings] = useState<DocsSettings | null>(null);
   const [error, setError] = useState("");
@@ -87,9 +108,11 @@ export default function Spaces({ user }: { user: User }) {
     const on = () => setRoute(routeFromHash(location.hash));
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
+    window.addEventListener(routeEvent, on);
     return () => {
       window.removeEventListener("hashchange", on);
       window.removeEventListener("popstate", on);
+      window.removeEventListener(routeEvent, on);
     };
   }, []);
   useEffect(() => {
@@ -106,7 +129,8 @@ export default function Spaces({ user }: { user: User }) {
   }, []);
   if (error) return <ErrorBox error={error} />;
   if (!settings) return <LoadingPlaceholder label="Loading Docs" kind="card" />;
-  if (route.kind === "spaces") return <SpaceList settings={settings} go={go} />;
+  if (route.kind === "spaces")
+    return <SpaceList settings={settings} go={go} area={area} />;
   return (
     <SpaceView
       key={route.space}
@@ -115,6 +139,7 @@ export default function Spaces({ user }: { user: User }) {
       heading={route.heading}
       settings={settings}
       user={user}
+      list={list}
       go={go}
     />
   );
@@ -124,12 +149,18 @@ export default function Spaces({ user }: { user: User }) {
 
 function SpaceList({
   settings,
+  area,
   go,
 }: {
   settings: DocsSettings;
+  area?: WorkspaceArea;
   go: (hash: string) => void;
 }) {
-  const [spaces, setSpaces] = useState<Space[] | null>(null);
+  const scope = useWorkspace(area, /^#(Spaces(\?|$)|docs\/$)/);
+  const [every, setSpaces] = useState<Space[] | null>(null);
+  const inside = (id: string) =>
+    (every ?? []).filter((s) => s.workspaces?.includes(id));
+  const spaces = every && scope.id ? inside(scope.id) : every;
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const [q, setQ] = useState("");
@@ -142,8 +173,8 @@ function SpaceList({
     <div className="docs-page">
       <SectionTitle
         helpDoc="docs-workspace"
-        eyebrow="DOCS"
-        title="Spaces"
+        eyebrow={area ? areaTitle(area) : "DOCS"}
+        title={area ? "Docs" : "Spaces"}
         description="Your team's own pages, grouped in spaces with their own rights. Write them in Markdown, keep every version, and restore anything from the trash."
         action={
           settings.canCreateSpaces ? (
@@ -158,7 +189,19 @@ function SpaceList({
         }
       />
       <ErrorBox error={error} />
-      {!settings.tenant && (
+      {scope.own && (
+        <WorkspaceScope
+          area={scope.own}
+          all={scope.all}
+          counts={
+            every
+              ? [inside(areaIds[scope.own]).length, every.length]
+              : undefined
+          }
+          onChange={scope.show}
+        />
+      )}
+      {!settings.tenant && !area && (
         <aside className="docs-guide-card" aria-label="Built-in guide">
           <BookMarked size={20} aria-hidden="true" />
           <div>
@@ -177,6 +220,11 @@ function SpaceList({
       {q.trim().length < 2 &&
         (!spaces ? (
           <LoadingPlaceholder label="Loading spaces" kind="card" />
+        ) : spaces.length === 0 && !!every?.length ? (
+          <NoneInWorkspace of="Spaces" view={scope}>
+            A space shows here when its settings name this workspace, or when it
+            was made here.
+          </NoneInWorkspace>
         ) : spaces.length === 0 ? (
           <Empty
             title="No Spaces Yet"
@@ -214,6 +262,13 @@ function SpaceList({
                       {s.pages} {s.pages === 1 ? "page" : "pages"}
                     </span>
                     <AccessTag access={s.access} />
+                    {scope.all && !!s.workspaces?.length && (
+                      <span>
+                        {s.workspaces
+                          .map((id) => areaTitle(areaById(id)))
+                          .join(", ")}
+                      </span>
+                    )}
                   </span>
                 </a>
               </li>
@@ -223,6 +278,7 @@ function SpaceList({
       {creating && (
         <SpaceForm
           settings={settings}
+          workspace={area && areaIds[area]}
           onClose={() => setCreating(false)}
           onSaved={(s) => {
             setCreating(false);
@@ -323,6 +379,7 @@ function SpaceView({
   heading,
   settings,
   user,
+  list,
   go,
 }: {
   spaceKey: string;
@@ -330,6 +387,8 @@ function SpaceView({
   heading: string;
   settings: DocsSettings;
   user: User;
+  /** The address of the list it was opened from. */
+  list: string;
   go: (hash: string, replace?: boolean) => void;
 }) {
   const [space, setSpace] = useState<Space | null>(null);
@@ -502,7 +561,7 @@ function SpaceView({
         <Empty
           title="Space Not Found"
           action={
-            <a className="button" href="#docs/">
+            <a className="button" href={list}>
               All Spaces
             </a>
           }
@@ -519,7 +578,7 @@ function SpaceView({
   const canCreate =
     canEdit(space.access) || tree.some((n) => canEdit(n.access));
   const crumbs = [
-    { label: "Spaces", onClick: () => go("#docs/") },
+    { label: list === "#docs/" ? "Spaces" : "Docs", onClick: () => go(list) },
     { label: space.name, onClick: () => go(docsHash(space.key)) },
     ...(page?.breadcrumbs ?? []).map((c) => ({
       label: c.title,
@@ -818,7 +877,7 @@ function SpaceView({
             settings.canManage || user.id === space.ownerId
               ? () => {
                   setDialog(null);
-                  go("#docs/");
+                  go(list);
                 }
               : undefined
           }

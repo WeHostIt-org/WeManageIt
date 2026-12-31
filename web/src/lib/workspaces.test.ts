@@ -5,6 +5,7 @@ import {
   areaIds,
   areaOfHash,
   copyHash,
+  withWorkspace,
   homeOf,
   livesIn,
   pageAreas,
@@ -52,6 +53,18 @@ test("a plugin is placed in its area when the person can open it", () => {
   assert.equal(pluginArea({ area: "integrations" }, all), "Integrations");
   // An area the person cannot open leaves the plugin under Integrations.
   assert.equal(pluginArea({ area: "websites" }, noWebsites), "Integrations");
+});
+
+test("an address is narrowed to a workspace and widened again", () => {
+  const one = withWorkspace("#Executions?q=state%3Afailed&run=a", "status");
+  assert.equal(one, "#Executions?workspace=status&q=state%3Afailed&run=a");
+  assert.equal(areaOfHash(one), "Status");
+  assert.equal(withWorkspace(one), "#Executions?q=state%3Afailed&run=a");
+  assert.equal(
+    withWorkspace("#Incidents", "status"),
+    "#Incidents?workspace=status",
+  );
+  assert.equal(withWorkspace("#Incidents?workspace=status"), "#Incidents");
 });
 
 test("a copied tab belongs to its workspace, by its address", () => {

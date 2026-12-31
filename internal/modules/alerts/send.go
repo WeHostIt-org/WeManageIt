@@ -459,7 +459,15 @@ func ntfyActions(links []Link) string {
 // SendMail sends a plain-text message through an SMTP server described as
 // an email Alerter's destination, for other modules' account email.
 func (m *Module) SendMail(ctx context.Context, d Destination, subject, body string) error {
-	return m.email(ctx, d, subject, body)
+	files, _ := ctx.Value(filesKey{}).([]Attachment)
+	return m.emailWith(ctx, d, subject, body, files)
+}
+
+type filesKey struct{}
+
+// WithFiles has the emails SendMail sends under ctx carry files.
+func WithFiles(ctx context.Context, files ...Attachment) context.Context {
+	return context.WithValue(ctx, filesKey{}, files)
 }
 
 // email sends a plain-text message over SMTP, with STARTTLS, implicit TLS,

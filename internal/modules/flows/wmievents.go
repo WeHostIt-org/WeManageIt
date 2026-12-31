@@ -53,6 +53,7 @@ var EventTypes = []string{
 	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",
 	"work.code.branch_created", "work.code.commit_pushed", "work.code.merge_request_opened", "work.code.merge_request_merged",
 	"work.code.build_succeeded", "work.code.build_failed", "work.code.deployment_succeeded", "work.code.deployment_failed",
+	"business.customer.added", "business.health.dropped", "business.customer.no_contact", "business.playbook.started",
 }
 
 // FlowOnlyEventTypes are the EventTypes that start Flows only and are
@@ -65,7 +66,8 @@ var EventTypes = []string{
 //
 // Errors' texts come from whoever holds the key of a public web page, and
 // Errors sends its own alerts (docs/ERROR-TRACKING.md), so its events start
-// Flows only too.
+// Flows only too. Business's events name customers, whom not everyone may
+// read about.
 var FlowOnlyEventTypes = []string{
 	"error.new", "error.returned",
 	"work.issue.created", "work.issue.updated", "work.issue.transitioned", "work.issue.resolved", "work.issue.commented",
@@ -73,6 +75,7 @@ var FlowOnlyEventTypes = []string{
 	"work.sprint.started", "work.sprint.ended", "work.version.created", "work.version.released",
 	"work.code.branch_created", "work.code.commit_pushed", "work.code.merge_request_opened", "work.code.merge_request_merged",
 	"work.code.build_succeeded", "work.code.build_failed", "work.code.deployment_succeeded", "work.code.deployment_failed",
+	"business.customer.added", "business.health.dropped", "business.customer.no_contact", "business.playbook.started",
 }
 
 // maxEventChain is how many Flow runs an event chain may pass through.

@@ -91,6 +91,8 @@ export type Incident = {
   suppressed: "" | "maintenance" | "rule";
   workspaceId?: string;
   signalCount: number;
+  /** The ids of the workspaces it belongs to, in lists. */
+  workspaces?: string[];
   triggeredAt: string;
   acknowledgedAt: string | null;
   mitigatedAt: string | null;

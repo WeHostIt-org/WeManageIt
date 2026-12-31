@@ -51,6 +51,9 @@ var ErrKey = errors.New("Name sections as workspace or workspace/page, in lowerc
 type Prefs struct {
 	// Hidden lists the sections they hid.
 	Hidden []string `json:"hidden"`
+	// Added lists the tabs of other workspaces' pages they turned on, such
+	// as infrastructure/issues: the web shows those only when asked to.
+	Added []string `json:"added,omitempty"`
 	// SidebarCollapsed keeps the sidebar as a rail of icons.
 	SidebarCollapsed bool `json:"sidebarCollapsed"`
 	// Grouped says, for each list that can group its repeats (alerts,
@@ -141,6 +144,21 @@ func (p Prefs) Normalize() (Prefs, error) {
 			out.Hidden = append(out.Hidden, k)
 		}
 	}
+	if p.Added != nil {
+		out.Added = []string{}
+	}
+	for _, k := range p.Added {
+		if !ValidKey(k) || !strings.Contains(k, "/") {
+			return Prefs{Hidden: []string{}}, ErrKey
+		}
+		if !slices.Contains(out.Added, k) {
+			out.Added = append(out.Added, k)
+		}
+	}
+	if len(out.Added) > 500 {
+		return Prefs{Hidden: []string{}}, errors.New("Add at most 500 tabs")
+	}
+	sort.Strings(out.Added)
 	if len(out.Hidden) > 500 {
 		return Prefs{Hidden: []string{}}, errors.New("Hide at most 500 sections")
 	}
@@ -316,6 +334,11 @@ func LoadPrefs(ctx context.Context, q Querier, userID string) Prefs {
 		for _, k := range p.Hidden {
 			if ValidKey(k) {
 				out.Hidden = append(out.Hidden, k)
+			}
+		}
+		for _, k := range p.Added {
+			if ValidKey(k) {
+				out.Added = append(out.Added, k)
 			}
 		}
 		for _, k := range GroupedLists {
@@ -494,7 +517,7 @@ var eventSections = map[string]string{
 }
 
 // eventPrefixes map the other families of event types by their prefix.
-var eventPrefixes = []struct{ prefix, section string }{
+var eventPrefixes = []prefixed{
 	// Proxmox Backup Server's alerts keep the retired plugin's names; it is
 	// built in now.
 	{"alert.plugin:wemanageit.pbs:", "backup-recovery/proxmox-backup-server"},
@@ -639,105 +662,128 @@ func ForSearchType(name string) string {
 // pageSections names the section of each page Core's summaries point to
 // (Page in attention items), as the web app names them (pageAreas).
 var pageSections = map[string]string{
-	"Monitoring":              "infrastructure/monitoring",
-	"Servers":                 "infrastructure/servers",
-	"Environments":            "infrastructure/environments",
-	"Containers":              "infrastructure/containers",
-	"Compose stacks":          "infrastructure/compose-stacks",
-	"Docker Swarm":            "infrastructure/docker-swarm",
-	"Kubernetes":              "infrastructure/kubernetes",
-	"Proxmox":                 "infrastructure/proxmox",
-	"Cloud":                   "infrastructure/cloud",
-	"Databases":               "infrastructure/databases",
-	"Image updates":           "infrastructure/image-updates",
-	"Update proposals":        "infrastructure/update-proposals",
-	"Executions":              "automation/executions",
-	"Approvals":               "automation/approvals",
-	"Vulnerabilities":         "security-access/vulnerabilities",
-	"Compliance":              "security-access/compliance",
-	"Deploy Policies":         "security-access/deploy-policies",
-	"Fail2ban":                "security-access/fail2ban",
-	"Firewall":                "security-access/firewall",
-	"Detections":              "security-access/detections",
-	"File Integrity":          "security-access/file-integrity",
-	"Cases":                   "security-access/cases",
-	"Assessments":             "security-access/assessments",
-	"Hunt":                    "security-access/hunt",
-	"Secret Scanning":         "security-access/secret-scanning",
-	"Security Reports":        "security-access/security-reports",
-	"Secrets":                 "security-access/secrets",
-	"Backups":                 "backup-recovery/backups",
-	"Proxmox Backup Server":   "backup-recovery/proxmox-backup-server",
-	"Monitors":                "status/monitors",
-	"Incidents":               "incidents/incidents",
-	"Alert rules":             "observe/alert-rules",
-	"Data sources":            "observe/data-sources",
-	"Query Library":           "observe/query-library",
-	"Network quality":         "observe/network-quality",
-	"SLOs":                    "observe/slos",
-	"Cost":                    "overview/cost",
-	"Alerts":                  "overview/alerts",
-	"Change calendar":         "automation/change-calendar",
-	"Delivery metrics":        "automation/delivery-metrics",
-	"CI pipelines":            "automation/ci-pipelines",
-	"Web analytics":           "observe/web-analytics",
-	"Errors":                  "observe/errors",
-	"Advertising overview":    "advertising/advertising-overview",
-	"Advertising campaigns":   "advertising/advertising-campaigns",
-	"Advertising create":      "advertising/advertising-create",
-	"Advertising library":     "advertising/advertising-library",
-	"Advertising research":    "advertising/advertising-research",
-	"Advertising brands":      "advertising/advertising-brands",
-	"Advertising queue":       "advertising/advertising-queue",
-	"Advertising reports":     "advertising/advertising-reports",
-	"Advertising insights":    "advertising/advertising-insights",
-	"Advertising rules":       "advertising/advertising-rules",
-	"Advertising connections": "advertising/advertising-connections",
-	"Business companies":      "business/business-companies",
-	"Business directory":      "business/business-directory",
-	"Recent changes":          "automation/recent-changes",
-	"CrowdSec":                "security-access/crowdsec",
-	"Intrusion protection":    "security-access/intrusion-protection",
-	"Readiness":               "infrastructure/readiness",
-	"Recovery":                "backup-recovery/recovery",
-	"Recovery objectives":     "backup-recovery/recovery-objectives",
-	"Recovery plans":          "backup-recovery/recovery-plans",
-	"Recovery runs":           "backup-recovery/recovery-runs",
-	"Recovery drills":         "backup-recovery/recovery-drills",
-	"Recovery reports":        "backup-recovery/recovery-reports",
-	"Remote connections":      "remote-access/remote-connections",
-	"Remote sessions":         "remote-access/remote-sessions",
-	"Session recordings":      "remote-access/session-recordings",
-	"Access requests":         "remote-access/access-requests",
-	"Access policies":         "remote-access/access-policies",
-	"Access reviews":          "remote-access/access-reviews",
-	"IaC overview":            "iac/iac-overview",
-	"IaC projects":            "iac/iac-projects",
-	"IaC runs":                "iac/iac-runs",
-	"IaC runners":             "iac/iac-runners",
-	"IaC drift":               "iac/iac-drift",
-	"IaC resources":           "iac/iac-resources",
-	"IaC policies":            "iac/iac-policies",
-	"Your work":               "work/your-work",
-	"Work projects":           "work/work-projects",
-	"Issues":                  "work/issues",
-	"Work boards":             "work/work-boards",
-	"Backlog":                 "work/backlog",
-	"Work reports":            "work/work-reports",
-	"Work forms":              "work/work-forms",
-	"Work development":        "work/work-development",
-	"Work filters":            "work/work-filters",
-	"Work dashboards":         "work/work-dashboards",
-	"Work queues":             "work/work-queues",
-	"Work timeline":           "work/work-timeline",
-	"Work plans":              "work/work-plans",
-	"Work calendar":           "work/work-calendar",
-	"Work goals":              "work/work-goals",
-	"Work teams":              "work/work-teams",
-	"Work summary":            "work/work-summary",
-	"Work project settings":   "work/work-project-settings",
-	"Work automation":         "work/work-automation",
-	"Work settings":           "work/work-settings",
+	"Monitoring":                   "infrastructure/monitoring",
+	"Servers":                      "infrastructure/servers",
+	"Environments":                 "infrastructure/environments",
+	"Containers":                   "infrastructure/containers",
+	"Compose stacks":               "infrastructure/compose-stacks",
+	"Docker Swarm":                 "infrastructure/docker-swarm",
+	"Kubernetes":                   "infrastructure/kubernetes",
+	"Proxmox":                      "infrastructure/proxmox",
+	"Cloud":                        "infrastructure/cloud",
+	"Databases":                    "infrastructure/databases",
+	"Image updates":                "infrastructure/image-updates",
+	"Update proposals":             "infrastructure/update-proposals",
+	"Executions":                   "automation/executions",
+	"Approvals":                    "automation/approvals",
+	"Vulnerabilities":              "security-access/vulnerabilities",
+	"Compliance":                   "security-access/compliance",
+	"Deploy Policies":              "security-access/deploy-policies",
+	"Fail2ban":                     "security-access/fail2ban",
+	"Firewall":                     "security-access/firewall",
+	"Detections":                   "security-access/detections",
+	"File Integrity":               "security-access/file-integrity",
+	"Cases":                        "security-access/cases",
+	"Assessments":                  "security-access/assessments",
+	"Hunt":                         "security-access/hunt",
+	"Secret Scanning":              "security-access/secret-scanning",
+	"Security Reports":             "security-access/security-reports",
+	"Secrets":                      "security-access/secrets",
+	"Backups":                      "backup-recovery/backups",
+	"Proxmox Backup Server":        "backup-recovery/proxmox-backup-server",
+	"Monitors":                     "status/monitors",
+	"Incidents":                    "incidents/incidents",
+	"Alert rules":                  "observe/alert-rules",
+	"Data sources":                 "observe/data-sources",
+	"Query Library":                "observe/query-library",
+	"Network quality":              "observe/network-quality",
+	"SLOs":                         "observe/slos",
+	"Cost":                         "overview/cost",
+	"Alerts":                       "overview/alerts",
+	"Change calendar":              "automation/change-calendar",
+	"Delivery metrics":             "automation/delivery-metrics",
+	"CI pipelines":                 "automation/ci-pipelines",
+	"Web analytics":                "observe/web-analytics",
+	"Errors":                       "observe/errors",
+	"Advertising overview":         "advertising/advertising-overview",
+	"Advertising campaigns":        "advertising/advertising-campaigns",
+	"Advertising create":           "advertising/advertising-create",
+	"Advertising library":          "advertising/advertising-library",
+	"Advertising research":         "advertising/advertising-research",
+	"Advertising brands":           "advertising/advertising-brands",
+	"Advertising queue":            "advertising/advertising-queue",
+	"Advertising reports":          "advertising/advertising-reports",
+	"Advertising insights":         "advertising/advertising-insights",
+	"Advertising rules":            "advertising/advertising-rules",
+	"Advertising connections":      "advertising/advertising-connections",
+	"Business companies":           "business/business-companies",
+	"Business requests":            "business/business-requests",
+	"Business servers":             "business/business-servers",
+	"Business incidents":           "business/business-incidents",
+	"Business deals":               "business/business-deals",
+	"Business follow-ups":          "business/business-follow-ups",
+	"Business playbooks":           "business/business-playbooks",
+	"Business reports":             "business/business-reports",
+	"Business contracts":           "business/business-contracts",
+	"Business quotes":              "business/business-quotes",
+	"Business service catalogue":   "business/business-service-catalogue",
+	"Business purchasing":          "business/business-purchasing",
+	"Business stock":               "business/business-stock",
+	"Business expenses":            "business/business-expenses",
+	"Business invoices":            "business/business-invoices",
+	"Business margin":              "business/business-margin",
+	"Business budgets":             "business/business-budgets",
+	"Business directory":           "business/business-directory",
+	"Business my page":             "business/business-my-page",
+	"Business leave":               "business/business-leave",
+	"Business joining and leaving": "business/business-joining-and-leaving",
+	"Business time sheets":         "business/business-time-sheets",
+	"Business equipment":           "business/business-equipment",
+	"Business policies and news":   "business/business-policies-and-news",
+	"Business personal data":       "business/business-personal-data",
+	"Recent changes":               "automation/recent-changes",
+	"CrowdSec":                     "security-access/crowdsec",
+	"Intrusion protection":         "security-access/intrusion-protection",
+	"Readiness":                    "infrastructure/readiness",
+	"Recovery":                     "backup-recovery/recovery",
+	"Recovery objectives":          "backup-recovery/recovery-objectives",
+	"Recovery plans":               "backup-recovery/recovery-plans",
+	"Recovery runs":                "backup-recovery/recovery-runs",
+	"Recovery drills":              "backup-recovery/recovery-drills",
+	"Recovery reports":             "backup-recovery/recovery-reports",
+	"Remote connections":           "remote-access/remote-connections",
+	"Remote sessions":              "remote-access/remote-sessions",
+	"Session recordings":           "remote-access/session-recordings",
+	"Access requests":              "remote-access/access-requests",
+	"Access policies":              "remote-access/access-policies",
+	"Access reviews":               "remote-access/access-reviews",
+	"IaC overview":                 "iac/iac-overview",
+	"IaC projects":                 "iac/iac-projects",
+	"IaC runs":                     "iac/iac-runs",
+	"IaC runners":                  "iac/iac-runners",
+	"IaC drift":                    "iac/iac-drift",
+	"IaC resources":                "iac/iac-resources",
+	"IaC policies":                 "iac/iac-policies",
+	"Your work":                    "work/your-work",
+	"Work projects":                "work/work-projects",
+	"Issues":                       "work/issues",
+	"Work boards":                  "work/work-boards",
+	"Backlog":                      "work/backlog",
+	"Work reports":                 "work/work-reports",
+	"Work forms":                   "work/work-forms",
+	"Work development":             "work/work-development",
+	"Work filters":                 "work/work-filters",
+	"Work dashboards":              "work/work-dashboards",
+	"Work queues":                  "work/work-queues",
+	"Work timeline":                "work/work-timeline",
+	"Work plans":                   "work/work-plans",
+	"Work calendar":                "work/work-calendar",
+	"Work goals":                   "work/work-goals",
+	"Work teams":                   "work/work-teams",
+	"Work summary":                 "work/work-summary",
+	"Work project settings":        "work/work-project-settings",
+	"Work automation":              "work/work-automation",
+	"Work settings":                "work/work-settings",
 }
 
 // ForPage is the section of a page Core links to by name, or "" for

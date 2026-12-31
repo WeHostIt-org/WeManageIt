@@ -13,6 +13,10 @@
 // Only commits that change shipped files (the server, agent, CLI, web app
 // or images) count. Documentation, tests, CI and deployment examples alone
 // do not produce a release. [skip release] leaves a commit out entirely.
+//
+// A commit that holds several changes brings a file in changelog/ that lists
+// them (see ParseNotes). Its lines then stand in the changelog in place of the
+// commit's subject.
 package release
 
 import (
@@ -97,6 +101,8 @@ type Commit struct {
 	Subject string
 	Body    string
 	Files   []string
+	// Notes are the commit's own changelog lines, when it has any.
+	Notes []Note
 }
 
 // Kind groups a commit in the changelog.
@@ -108,6 +114,63 @@ const (
 	Feature
 	Breaking
 )
+
+// groups are the changelog's headings, in their order.
+var groups = []struct {
+	kind  Kind
+	title string
+}{{Breaking, "Breaking changes"}, {Feature, "Features"}, {Fix, "Fixes and improvements"}, {Other, "Documentation, tests and tooling"}}
+
+// Note is one line of a changelog file. Area, which may be empty, is the part
+// of the product it belongs to.
+type Note struct {
+	Kind Kind
+	Area string
+	Text string
+}
+
+// ParseNotes reads a changelog file: the changelog's own headings (###), an
+// area below one where that helps (####), and a list item for every change. An
+// item may go on over indented lines.
+//
+//	### Features
+//
+//	#### Cloud
+//
+//	- Import a provider's invoices from a CSV file.
+func ParseNotes(text string) ([]Note, error) {
+	var out []Note
+	kind, area, known, item := Other, "", false, false
+	for i, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "":
+			item = false
+		case strings.HasPrefix(line, "### "):
+			known, item, area = false, false, ""
+			for _, g := range groups {
+				if strings.EqualFold(g.title, strings.TrimSpace(line[4:])) {
+					kind, known = g.kind, true
+				}
+			}
+			if !known {
+				return nil, fmt.Errorf("line %d: %q is not a heading of the changelog", i+1, trimmed)
+			}
+		case strings.HasPrefix(line, "#### ") && known:
+			area, item = strings.TrimSpace(line[5:]), false
+		case strings.HasPrefix(line, "- ") && known && len(trimmed) > 2:
+			out, item = append(out, Note{Kind: kind, Area: area, Text: strings.TrimSpace(line[2:])}), true
+		case item && strings.HasPrefix(line, "  "):
+			out[len(out)-1].Text += " " + trimmed
+		default:
+			return nil, fmt.Errorf("line %d: %q is neither a heading nor a list item below one", i+1, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("it lists no changes")
+	}
+	return out, nil
+}
 
 var (
 	conventional = regexp.MustCompile(`^([a-zA-Z]+)(\([^)]*\))?(!)?:\s*`)
@@ -145,8 +208,10 @@ func Classify(c Commit) (Kind, Bump) {
 	if !Shipped(c.Files) {
 		return Other, None
 	}
-	return kind, map[Kind]Bump{Other: Patch, Fix: Patch, Feature: Minor, Breaking: Major}[kind]
+	return kind, bumps[kind]
 }
+
+var bumps = map[Kind]Bump{Other: Patch, Fix: Patch, Feature: Minor, Breaking: Major}
 
 // Shipped reports whether any file ends up in a released binary or image.
 func Shipped(files []string) bool {
@@ -170,6 +235,7 @@ func Shipped(files []string) bool {
 // Entry is one changelog line.
 type Entry struct {
 	Kind    Kind
+	Area    string
 	SHA     string
 	Subject string
 }
@@ -196,8 +262,18 @@ func Plan(previous *Version, commits []Commit, force Bump) Release {
 			continue
 		}
 		kind, bump := Classify(c)
-		if bump > r.Bump {
-			r.Bump = bump
+		// A file's features and breaking changes count, whatever the subject says.
+		if bump != None {
+			for _, n := range c.Notes {
+				bump = max(bump, bumps[n.Kind])
+			}
+		}
+		r.Bump = max(r.Bump, bump)
+		if len(c.Notes) > 0 {
+			for _, n := range c.Notes {
+				r.Entries = append(r.Entries, Entry{Kind: n.Kind, Area: n.Area, SHA: c.SHA, Subject: n.Text})
+			}
+			continue
 		}
 		r.Entries = append(r.Entries, Entry{Kind: kind, SHA: c.SHA, Subject: strings.TrimSpace(conventional.ReplaceAllString(c.Subject, ""))})
 	}
@@ -270,13 +346,10 @@ func (r Release) Summary() string {
 func (r Release) Section(date, commitURL string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## %s — %s\n\n", r.Version, date)
-	groups := []struct {
-		kind  Kind
-		title string
-	}{{Breaking, "Breaking changes"}, {Feature, "Features"}, {Fix, "Fixes and improvements"}, {Other, "Documentation, tests and tooling"}}
 	any := false
 	for _, g := range groups {
-		lines := []string{}
+		// Lines without an area come first, then each area in the order it appears.
+		areas, lines := []string{""}, map[string][]string{}
 		for _, e := range r.Entries {
 			if e.Kind != g.kind {
 				continue
@@ -289,13 +362,25 @@ func (r Release) Section(date, commitURL string) string {
 			if commitURL != "" {
 				ref = "[`" + short + "`](" + commitURL + e.SHA + ")"
 			}
-			lines = append(lines, "- "+e.Subject+" ("+ref+")")
+			if e.Area != "" && lines[e.Area] == nil {
+				areas = append(areas, e.Area)
+			}
+			lines[e.Area] = append(lines[e.Area], "- "+e.Subject+" ("+ref+")")
 		}
 		if len(lines) == 0 {
 			continue
 		}
 		any = true
-		fmt.Fprintf(&b, "### %s\n\n%s\n\n", g.title, strings.Join(lines, "\n"))
+		fmt.Fprintf(&b, "### %s\n\n", g.title)
+		for _, area := range areas {
+			if len(lines[area]) == 0 {
+				continue
+			}
+			if area != "" {
+				fmt.Fprintf(&b, "#### %s\n\n", area)
+			}
+			b.WriteString(strings.Join(lines[area], "\n") + "\n\n")
+		}
 	}
 	if !any {
 		b.WriteString("No recorded changes.\n\n")

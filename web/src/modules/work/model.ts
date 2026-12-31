@@ -276,6 +276,8 @@ export type Project = {
   /** The person's own star, and when they last opened the project. */
   starred: boolean;
   viewedAt: string | null;
+  /** The ids of the workspaces its issues also show in. */
+  workspaces?: string[];
 };
 
 /** What a new project can start from: built in, or saved from a project. */

@@ -1,6 +1,13 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   below,
+  cents,
+  money,
+  mood,
+  timeline,
+  why,
+  worth,
+  wqlText,
   matches,
   orgTree,
   pageHash,
@@ -62,4 +69,64 @@ test("a page reads only its own address", () => {
   assert.equal(hash, "#Business%20companies?company=a+b");
   assert.equal(queryIn(hash, "companies").get("company"), "a b");
   assert.equal(queryIn(hash, "directory").get("company"), null);
+});
+
+test("deals add up exactly, and a year counts for twelve months", () => {
+  assert.equal(cents("1200.5"), 120050n);
+  assert.deepEqual(
+    worth([
+      { value: "0.10", per: "month" },
+      { value: "0.20", per: "month" },
+      { value: "6000.00", per: "year" },
+      { value: "3500.50", per: "once" },
+    ]),
+    { monthly: 50030n, once: 350050n },
+  );
+  assert.equal(money(50000n, "USD").replace(/^US/, ""), "$500");
+});
+
+test("a score says what it means and what it was made from", () => {
+  assert.deepEqual(
+    [null, 59, 60, 80].map((s) => mood(s)[1]),
+    ["Not Scored Yet", "At Risk", "Watch", "Healthy"],
+  );
+  const part = { measured: true, points: 0, most: 20, value: 0, count: 5 };
+  assert.equal(why({ ...part, part: "requests" }), "5 open");
+  assert.equal(
+    why({ ...part, part: "requests", measured: false }),
+    "Nothing measured yet",
+  );
+});
+
+test("a timeline is newest first, whatever the time is written like", () => {
+  const list = timeline(
+    [
+      {
+        id: "a",
+        kind: "call",
+        contactId: "",
+        contact: "Maria",
+        body: "",
+        at: "2026-12-30T12:00:00.5Z",
+        by: "dana",
+        revision: 1,
+      },
+    ],
+    [],
+    [
+      {
+        number: 7,
+        title: "Down",
+        severity: 1,
+        state: "open",
+        triggeredAt: "2026-12-30T12:00:00Z",
+        resolvedAt: null,
+      },
+    ],
+  );
+  assert.deepEqual(
+    list.map((e) => e.title),
+    ["Call with Maria", "Incident"],
+  );
+  assert.equal(wqlText('a "b"'), '"a \\"b\\""');
 });

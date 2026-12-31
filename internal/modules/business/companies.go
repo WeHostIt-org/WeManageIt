@@ -31,6 +31,10 @@ type CompanyInput struct {
 	// Since is the day it became one, as 2027-01-31, or empty.
 	Since string `json:"since"`
 	Notes string `json:"notes"`
+	// Fields are the workspace's own fields. Left out, they stay.
+	Fields Values `json:"fields"`
+	// Billing is what quotes and invoices need. Left out, it stays.
+	Billing *Billing `json:"billing"`
 	// Revision is the one a change was made from; 0 for a new company.
 	Revision int `json:"revision"`
 }
@@ -67,13 +71,13 @@ type ArchiveInput struct {
 }
 
 const companyColumns = `c.id::text,c.name,c.kind,c.website,c.email,c.phone,c.address,c.city,c.country,COALESCE(c.owner_id::text,''),COALESCE(p.name,''),
- COALESCE(c.since::text,''),c.notes,COALESCE(c.org_id::text,''),c.archived_at IS NOT NULL,(SELECT count(*) FROM business_contacts x WHERE x.company_id=c.id),c.revision,c.updated_by,c.updated_at`
+ COALESCE(c.since::text,''),c.notes,COALESCE(c.org_id::text,''),c.archived_at IS NOT NULL,(SELECT count(*) FROM business_contacts x WHERE x.company_id=c.id),c.revision,c.updated_by,c.updated_at,c.fields,c.billing`
 const companyFrom = ` FROM business_companies c LEFT JOIN business_people p ON p.id=c.owner_id WHERE c.tenant_id=$1`
 
 func scanCompany(row pgx.CollectableRow) (Company, error) {
-	var c Company
+	c := Company{CompanyInput: CompanyInput{Billing: usualBilling()}}
 	return c, row.Scan(&c.ID, &c.Name, &c.Kind, &c.Website, &c.Email, &c.Phone, &c.Address, &c.City, &c.Country, &c.OwnerID, &c.Owner,
-		&c.Since, &c.Notes, &c.OrgID, &c.Archived, &c.Contacts, &c.Revision, &c.UpdatedBy, &c.UpdatedAt)
+		&c.Since, &c.Notes, &c.OrgID, &c.Archived, &c.Contacts, &c.Revision, &c.UpdatedBy, &c.UpdatedAt, &c.Fields, c.Billing)
 }
 
 func companyByID(ctx context.Context, q querier, id string) (Company, error) {
@@ -89,11 +93,7 @@ func companyByID(ctx context.Context, q querier, id string) (Company, error) {
 }
 
 func (m *Module) listCompanies(_ http.ResponseWriter, r *http.Request) (any, error) {
-	ctx, q := r.Context(), r.URL.Query()
-	kind, looks := q.Get("kind"), q.Get("owner")
-	if kind != "" && !slices.Contains(Kinds, kind) {
-		return nil, bad("kind is customer, prospect, supplier or partner")
-	}
+	ctx := r.Context()
 	limit, err := number(r, "limit", 100, 1, 500)
 	if err != nil {
 		return nil, err
@@ -102,21 +102,15 @@ func (m *Module) listCompanies(_ http.ResponseWriter, r *http.Request) (any, err
 	if err != nil {
 		return nil, err
 	}
-	const where = ` AND (c.archived_at IS NOT NULL)=$2 AND ($3='' OR c.kind=$3) AND ($4='' OR c.owner_id::text=$4)
- AND ($5='' OR c.name ILIKE $5 OR c.website ILIKE $5 OR c.email ILIKE $5 OR c.city ILIKE $5 OR EXISTS(SELECT 1 FROM business_contacts x WHERE x.company_id=c.id AND (x.name ILIKE $5 OR x.email ILIKE $5)))`
-	args := []any{owner(ctx), q.Get("archived") == "true", kind, looks, pattern(q.Get("q"))}
-	out := CompanyList{Companies: []Company{}}
-	if err = m.DB.QueryRow(ctx, `SELECT count(*)`+companyFrom+where, args...).Scan(&out.Total); err != nil {
-		return nil, err
-	}
-	rows, err := m.DB.Query(ctx, `SELECT `+companyColumns+companyFrom+where+` ORDER BY lower(c.name),c.id LIMIT $6 OFFSET $7`, append(args, limit, offset)...)
+	q, err := companyQuestion(ctx, m.DB, r.URL.Query())
 	if err != nil {
 		return nil, err
 	}
-	list, err := pgx.CollectRows(rows, scanCompany)
-	if list != nil {
-		out.Companies = list
+	var out CompanyList
+	if out.Total, err = q.count(ctx, m.DB); err != nil {
+		return nil, err
 	}
+	out.Companies, err = q.read(ctx, m.DB, limit, offset)
 	return out, err
 }
 
@@ -156,8 +150,10 @@ func (c *CompanyInput) check() error {
 	if c.Address, err = block("The address", c.Address, 500); err != nil {
 		return err
 	}
-	c.Notes, err = block("Notes", c.Notes, 10_000)
-	return err
+	if c.Notes, err = block("Notes", c.Notes, 10_000); err != nil || c.Billing == nil {
+		return err
+	}
+	return c.Billing.check()
 }
 
 // namesLock keeps two people from adding the same name at once.
@@ -176,11 +172,11 @@ func (m *Module) saveCompany(w http.ResponseWriter, r *http.Request) (any, error
 	}
 	ctx, id := r.Context(), r.PathValue("id")
 	var out Company
+	var before *Company
 	err := pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if err := namesLock(ctx, tx); err != nil {
 			return err
 		}
-		var before *Company
 		if id != "" {
 			old, err := companyByID(ctx, tx, id)
 			if err != nil {
@@ -188,7 +184,10 @@ func (m *Module) saveCompany(w http.ResponseWriter, r *http.Request) (any, error
 			}
 			before = &old
 		}
-		var err error
+		err := filled(ctx, tx, "company", in.Fields)
+		if err != nil {
+			return err
+		}
 		if out, err = m.putCompany(ctx, tx, who(r), before, in); err != nil {
 			return err
 		}
@@ -197,6 +196,9 @@ func (m *Module) saveCompany(w http.ResponseWriter, r *http.Request) (any, error
 		}
 		return audit(ctx, tx, r, "business.company.update", out.Name, before, out)
 	})
+	if err == nil {
+		m.becameCustomer(ctx, before, out)
+	}
 	return out, err
 }
 
@@ -229,13 +231,26 @@ func (m *Module) putCompany(ctx context.Context, tx pgx.Tx, by string, before *C
 			return Company{}, conflict("There is already a company named %s", in.Name)
 		}
 	}
+	was, bill := Values(nil), usualBilling()
+	if before != nil {
+		was, bill = before.Fields, before.Billing
+	}
 	var err error
-	if before == nil {
-		_, err = tx.Exec(ctx, `INSERT INTO business_companies(tenant_id,id,name,kind,website,email,phone,address,city,country,owner_id,since,notes,created_by,updated_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,'')::uuid,NULLIF($12,'')::date,$13,$14,$14)`, owner(ctx), id, in.Name, in.Kind, in.Website, in.Email, in.Phone, in.Address, in.City, in.Country, in.OwnerID, in.Since, in.Notes, by)
+	if in.Fields, err = fit(ctx, tx, "company", was, in.Fields); err != nil {
+		return Company{}, err
+	}
+	if in.Billing == nil {
+		in.Billing = bill
 	} else {
-		tag, e := tx.Exec(ctx, `UPDATE business_companies SET name=$4,kind=$5,website=$6,email=$7,phone=$8,address=$9,city=$10,country=$11,owner_id=NULLIF($12,'')::uuid,since=NULLIF($13,'')::date,notes=$14,
- updated_by=$15,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`, owner(ctx), id, in.Revision, in.Name, in.Kind, in.Website, in.Email, in.Phone, in.Address, in.City, in.Country, in.OwnerID, in.Since, in.Notes, by)
+		in.Billing = in.Billing.copy()
+		in.Billing.keepChecks(bill)
+	}
+	if before == nil {
+		_, err = tx.Exec(ctx, `INSERT INTO business_companies(tenant_id,id,name,kind,website,email,phone,address,city,country,owner_id,since,notes,created_by,updated_by,fields,billing)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,NULLIF($11,'')::uuid,NULLIF($12,'')::date,$13,$14,$14,$15,$16)`, owner(ctx), id, in.Name, in.Kind, in.Website, in.Email, in.Phone, in.Address, in.City, in.Country, in.OwnerID, in.Since, in.Notes, by, in.Fields, in.Billing)
+	} else {
+		tag, e := tx.Exec(ctx, `UPDATE business_companies SET name=$4,kind=$5,website=$6,email=$7,phone=$8,address=$9,city=$10,country=$11,owner_id=NULLIF($12,'')::uuid,since=NULLIF($13,'')::date,notes=$14,fields=$16,billing=$17,
+ updated_by=$15,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`, owner(ctx), id, in.Revision, in.Name, in.Kind, in.Website, in.Email, in.Phone, in.Address, in.City, in.Country, in.OwnerID, in.Since, in.Notes, by, in.Fields, in.Billing)
 		if err = e; err == nil && tag.RowsAffected() == 0 {
 			err = errChanged
 		}
@@ -290,6 +305,13 @@ func (m *Module) deleteCompany(_ http.ResponseWriter, r *http.Request) (any, err
 		}
 		if c.OrgID != "" && m.work {
 			return conflict("%s is an organisation in Work, with requests that name it. Archive it instead", c.Name)
+		}
+		var trade bool
+		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM business_contracts WHERE company_id=$1) OR EXISTS(SELECT 1 FROM business_invoices WHERE company_id=$1) OR EXISTS(SELECT 1 FROM business_quotes WHERE company_id=$1) OR EXISTS(SELECT 1 FROM business_orders WHERE supplier_id=$1) OR EXISTS(SELECT 1 FROM business_bills WHERE supplier_id=$1)`, c.ID).Scan(&trade); err != nil {
+			return err
+		}
+		if trade {
+			return conflict("%s has contracts, quotes, purchases or bills, which are kept. Archive it instead", c.Name)
 		}
 		if _, err = tx.Exec(ctx, `DELETE FROM business_companies WHERE tenant_id=$1 AND id=$2`, owner(ctx), c.ID); err != nil {
 			return err

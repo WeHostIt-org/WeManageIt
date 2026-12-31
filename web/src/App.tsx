@@ -1,5 +1,6 @@
 import { LoadingPlaceholder } from "./components/Skeleton";
 import {
+  Fragment,
   lazy,
   Suspense,
   useEffect,
@@ -16,6 +17,8 @@ import {
   FlaskConical,
   FileChartColumn,
   Building2,
+  Handshake,
+  Ticket,
   OctagonX,
   Brain,
   GitBranch,
@@ -87,6 +90,9 @@ import {
   Zap,
   PackageOpen,
   Laptop,
+  Receipt,
+  ShoppingCart,
+  FilePenLine,
   Waypoints,
   BookMarked,
   Flame,
@@ -127,6 +133,9 @@ import {
   GitMerge,
   Settings2,
   ScrollText,
+  ReceiptText,
+  ChartPie,
+  PiggyBank,
   Search as SearchIcon,
   Telescope,
   BellOff,
@@ -148,6 +157,9 @@ import {
   Lightbulb,
   ListTodo,
   Palette,
+  CircleUserRound,
+  Clock,
+  TreePalm,
 } from "lucide-react";
 import {
   api,
@@ -174,14 +186,17 @@ import AppHeader, {
 import { switcherOf } from "./components/switcher/areas";
 import {
   areaIds,
+  areaCopies,
   areaOfHash,
   areaTitle,
   copiedIn,
   copyHash,
+  copyTitle,
   homeOf,
   livesIn,
   pageAreas,
   pageHash,
+  pageGroup,
   pageKeywords,
   pageTitle,
   navTitle,
@@ -329,6 +344,9 @@ import { loadDateTimePrefs, useDateTimePrefs } from "./lib/datetime-sync";
 import {
   adminHidden,
   copySection,
+  isOptional,
+  tabIn,
+  withSection,
   pageSection,
   pageVisible,
   saveSections,
@@ -502,6 +520,11 @@ const WorkDashboards = lazy(() =>
 const WorkPlans = lazy(() => withChoices(import("./modules/work/Plans")));
 const WorkProject = lazy(() =>
   withChoices(import("./modules/work/ProjectShell")),
+);
+const WorkIssues = lazy(() =>
+  withChoices(
+    import("./modules/work/Issues").then((m) => ({ default: m.IssueList })),
+  ),
 );
 const WorkTeams = lazy(() => withChoices(import("./modules/work/TeamsPage")));
 const WorkCreate = lazy(() => withChoices(import("./modules/work/Create")));
@@ -752,7 +775,30 @@ const CIPipelines = lazy(() => import("./modules/cipipelines/CIPipelines"));
 const Errors = lazy(() => import("./modules/errors/Errors"));
 const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
 const BusinessCompanies = lazy(() => import("./modules/business/Companies"));
+const BusinessDeals = lazy(() => import("./modules/business/Deals"));
+const BusinessFollowUps = lazy(() => import("./modules/business/FollowUps"));
+const BusinessPlaybooks = lazy(() => import("./modules/business/Playbooks"));
+const BusinessReports = lazy(() => import("./modules/business/Reports"));
+const BusinessRelated = lazy(() => import("./modules/business/Related"));
 const BusinessDirectory = lazy(() => import("./modules/business/Directory"));
+const BusinessMyPage = lazy(() => import("./modules/business/MyPage"));
+const BusinessLeave = lazy(() => import("./modules/business/Leave"));
+const BusinessJoining = lazy(() => import("./modules/business/Joining"));
+const BusinessTimeSheets = lazy(() => import("./modules/business/TimeSheets"));
+const BusinessEquipment = lazy(() => import("./modules/business/Equipment"));
+const BusinessPapers = lazy(() => import("./modules/business/Papers"));
+const BusinessContracts = lazy(() => import("./modules/business/Contracts"));
+const BusinessQuotes = lazy(() => import("./modules/business/Quotes"));
+const BusinessServices = lazy(() => import("./modules/business/Services"));
+const BusinessPurchasing = lazy(() => import("./modules/business/Purchasing"));
+const BusinessStock = lazy(() => import("./modules/business/Stock"));
+const BusinessExpenses = lazy(() => import("./modules/business/Expenses"));
+const BusinessInvoices = lazy(() => import("./modules/business/Invoices"));
+const BusinessMargin = lazy(() => import("./modules/business/Margin"));
+const BusinessBudgets = lazy(() => import("./modules/business/Budgets"));
+const BusinessPersonalData = lazy(
+  () => import("./modules/business/PersonalData"),
+);
 const AdvertisingOverview = lazy(
   () => import("./modules/advertising/Overview"),
 );
@@ -2484,7 +2530,30 @@ export default function App() {
     // Business: hidden until an administrator shows it; rights decide what
     // each person sees.
     ["Business companies", Building2],
+    ["Business requests", Ticket],
+    ["Business servers", Server],
+    ["Business incidents", Siren],
+    ["Business deals", Handshake],
+    ["Business follow-ups", BellRing],
+    ["Business playbooks", ListChecks],
+    ["Business reports", FileChartColumn],
+    ["Business contracts", ScrollText],
+    ["Business quotes", FilePenLine],
+    ["Business service catalogue", Tags],
+    ["Business purchasing", ShoppingCart],
+    ["Business stock", Boxes],
+    ["Business expenses", Receipt],
+    ["Business invoices", ReceiptText],
+    ["Business margin", ChartPie],
+    ["Business budgets", PiggyBank],
+    ["Business my page", CircleUserRound],
     ["Business directory", Users],
+    ["Business leave", TreePalm],
+    ["Business joining and leaving", ClipboardCheck],
+    ["Business time sheets", Clock],
+    ["Business equipment", Laptop],
+    ["Business policies and news", BookOpenCheck],
+    ["Business personal data", ShieldCheck],
     // Advertising: everyone sees the ad accounts shared with them.
     ["Advertising overview", LayoutDashboard],
     ["Advertising campaigns", Megaphone],
@@ -2708,9 +2777,13 @@ export default function App() {
     !!started?.setup &&
     started.checklist.finished < started.checklist.total;
   // An area's own tab of a page is a section of its own.
-  const shownSection = copiedIn(area, page)
-    ? copySection(area, page)
-    : pageSection(page);
+  // An address of a project or an issue is Work's, not the tab of issues.
+  const tabArea =
+    tabIn(sectionView, area, page) &&
+    (page !== "Issues" || /^#Issues(\?|$)/.test(location.hash))
+      ? area
+      : undefined;
+  const shownSection = tabArea ? copySection(area, page) : pageSection(page);
   const hiddenByAdmin =
     !detail && !wiki && !settingUp && adminHidden(sectionView, shownSection);
   // What tours, the checklist and What's New may mention: the pages this
@@ -2850,7 +2923,12 @@ export default function App() {
               ? [{ label: detailName || "Stack" }]
               : []),
           ]
-        : [{ label: pluginTitle ?? pageTitle(page) }];
+        : [
+            {
+              label:
+                pluginTitle ?? (tabArea ? copyTitle(page) : pageTitle(page)),
+            },
+          ];
   // What is on screen may live in another workspace than the one it is open
   // in: a bar leads back, and to its own workspace.
   const livesAt: WorkspaceArea | undefined =
@@ -2862,7 +2940,10 @@ export default function App() {
           ? navArea === "Integrations" || !openedPlugin
             ? undefined
             : pluginArea(openedPlugin, available)
-          : page === "Settings" || page === "Search" || livesIn(page, navArea)
+          : page === "Settings" ||
+              page === "Search" ||
+              pageAreas[page] === navArea ||
+              tabArea
             ? undefined
             : pageAreas[page];
   const guestOf = livesAt !== navArea ? livesAt : undefined,
@@ -2887,10 +2968,11 @@ export default function App() {
   }
   // An area's own tabs of pages that live in another (areaCopies): those
   // the person may open and has not hidden there.
+  // In the order areaCopies lists them.
   const copiesIn = (a: WorkspaceArea) =>
-    servedNav.filter(
-      ([p]) => copiedIn(a, p) && visible(sectionView, copySection(a, p)),
-    );
+    (areaCopies[a] ?? [])
+      .filter((p) => visible(sectionView, copySection(a, p)))
+      .flatMap((p) => servedNav.filter(([x]) => x === p));
   // Every workspace with its pages and plugins, for the sidebar's map.
   const navMap: NavMapGroup[] = available.map((a) => ({
     key: areaIds[a],
@@ -2910,7 +2992,7 @@ export default function App() {
         })),
       ...copiesIn(a).map(([p, icon]) => ({
         key: "copy-" + p,
-        title: navTitle(p),
+        title: copyTitle(p),
         words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
         icon,
         current: page === p && a === navArea,
@@ -2929,6 +3011,16 @@ export default function App() {
     ],
   }));
   const areaCopied = copiesIn(navArea);
+  // Tabs this workspace could also have, that they did not turn on.
+  const moreTabs = servedNav.some(([p]) => {
+    const key = copySection(navArea, p);
+    return (
+      copiedIn(navArea, p) &&
+      isOptional(key) &&
+      !visible(sectionView, key) &&
+      !adminHidden(sectionView, key)
+    );
+  });
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
     const offered = [
@@ -3107,28 +3199,32 @@ export default function App() {
           />
         ) : (
           <nav aria-label="Main navigation">
-            {areaNav.map(([label, Icon]) => (
-              <button
-                key={label}
-                title={collapsed ? navTitle(label) : undefined}
-                aria-current={page === label ? "page" : undefined}
-                className={page === label ? "active" : ""}
-                onClick={() => openFromNav(label)}
-              >
-                <Icon size={19} aria-hidden />
-                <span className="nav-text">{navTitle(label)}</span>
-                {label === "Environments" && (
-                  <span className="nav-count">{environments.length}</span>
+            {areaNav.map(([label, Icon], i) => (
+              <Fragment key={label}>
+                {pageGroup(label) !== pageGroup(areaNav[i - 1]?.[0]) && (
+                  <div className="nav-label lower">{pageGroup(label)}</div>
                 )}
-                {label === "Workspace home" && invitations.length > 0 && (
-                  <span
-                    className="nav-count"
-                    aria-label={invitations.length + " invitations"}
-                  >
-                    {invitations.length}
-                  </span>
-                )}
-              </button>
+                <button
+                  title={collapsed ? navTitle(label) : undefined}
+                  aria-current={page === label ? "page" : undefined}
+                  className={page === label ? "active" : ""}
+                  onClick={() => openFromNav(label)}
+                >
+                  <Icon size={19} aria-hidden />
+                  <span className="nav-text">{navTitle(label)}</span>
+                  {label === "Environments" && (
+                    <span className="nav-count">{environments.length}</span>
+                  )}
+                  {label === "Workspace home" && invitations.length > 0 && (
+                    <span
+                      className="nav-count"
+                      aria-label={invitations.length + " invitations"}
+                    >
+                      {invitations.length}
+                    </span>
+                  )}
+                </button>
+              </Fragment>
             ))}
             {area === "Integrations" &&
               pagePlugins.map((p) => {
@@ -3172,14 +3268,24 @@ export default function App() {
                     key={p}
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
-                    title={collapsed ? navTitle(p) : undefined}
+                    title={collapsed ? copyTitle(p) : undefined}
                     onClick={() => openFromNav(p, navArea)}
                   >
                     <Icon size={19} aria-hidden />
-                    <span className="nav-text">{navTitle(p)}</span>
+                    <span className="nav-text">{copyTitle(p)}</span>
                   </button>
                 );
               })}
+              {moreTabs && (
+                <button
+                  className="nav-more"
+                  title={collapsed ? "Choose Tabs" : undefined}
+                  onClick={() => openSettings("account", "sections")}
+                >
+                  <SlidersHorizontal size={19} aria-hidden />
+                  <span className="nav-text">Choose Tabs</span>
+                </button>
+              )}
             </nav>
           </>
         )}
@@ -3344,11 +3450,11 @@ export default function App() {
                   type="button"
                   onClick={() =>
                     void saveSections({
-                      hidden: sectionView.hidden.filter(
-                        (k) =>
-                          k !== shownSection &&
-                          k !== shownSection.split("/")[0],
-                      ),
+                      hidden: withSection(
+                        sectionView,
+                        shownSection,
+                        true,
+                      ).hidden.filter((k) => k !== shownSection.split("/")[0]),
                       sidebarCollapsed: sectionView.sidebarCollapsed,
                     }).catch((e) => setError(message(e)))
                   }
@@ -3596,7 +3702,9 @@ export default function App() {
                 )}
                 {page === "Executions" && admin && (
                   <Executions
+                    key={area}
                     username={user.username}
+                    area={tabArea}
                     onOpenSource={(s) => {
                       if (s.kind === "action") setOpenAction(s.id);
                       go(
@@ -3757,7 +3865,7 @@ export default function App() {
                       key={area}
                       role={user.role}
                       servers={environments}
-                      area={copiedIn(area, page) ? area : undefined}
+                      area={tabArea}
                     />
                   </Suspense>
                 )}
@@ -3765,7 +3873,11 @@ export default function App() {
                   <Suspense
                     fallback={<RouteLoading label="Loading Runbooks…" />}
                   >
-                    <Runbooks workspace={workspaceId || undefined} />
+                    <Runbooks
+                      key={area}
+                      workspace={workspaceId || undefined}
+                      area={tabArea}
+                    />
                   </Suspense>
                 )}
                 {page === "Actions" && admin && (
@@ -3946,11 +4058,7 @@ export default function App() {
                 )}
                 {page === "Monitoring" && <Monitoring admin={admin} />}
                 {page === "Alerts" && (
-                  <Alerts
-                    key={area}
-                    user={user}
-                    area={copiedIn(area, page) ? area : undefined}
-                  />
+                  <Alerts key={area} user={user} area={tabArea} />
                 )}
                 {page === "Notifications overview" && (
                   <NotificationsOverview user={user} />
@@ -4114,7 +4222,9 @@ export default function App() {
                   />
                 )}
                 {page === "Shares" && <Shares user={user} />}
-                {page === "Spaces" && <DocsSpaces user={user} />}
+                {page === "Spaces" && (
+                  <DocsSpaces key={area} user={user} area={tabArea} />
+                )}
                 {page === "Docs search" && <DocsSearchPage />}
                 {page === "Docs trash" && <DocsTrash />}
                 {page === "Docs settings" && <DocsSettings />}
@@ -4122,7 +4232,11 @@ export default function App() {
                   <WorkYourWork user={user.id} pages={search.pages} />
                 )}
                 {page === "Work projects" && <WorkProjects />}
-                {isProjectPage(page) && <WorkProject page={page} />}
+                {page === "Issues" && tabArea ? (
+                  <WorkIssues key={area} area={tabArea} />
+                ) : (
+                  isProjectPage(page) && <WorkProject page={page} />
+                )}
                 {page === "Work filters" && <WorkFilters />}
                 {page === "Work dashboards" && <WorkDashboards />}
                 {page === "Work plans" && <WorkPlans />}
@@ -4142,11 +4256,160 @@ export default function App() {
                     <BusinessCompanies />
                   </Suspense>
                 )}
+                {(page === "Business requests" ||
+                  page === "Business servers" ||
+                  page === "Business incidents") && (
+                  <Suspense fallback={<RouteLoading label="Loading…" />}>
+                    <BusinessRelated
+                      key={page}
+                      page={
+                        page.slice("Business ".length) as
+                          "requests" | "servers" | "incidents"
+                      }
+                    />
+                  </Suspense>
+                )}
+                {page === "Business deals" && (
+                  <Suspense fallback={<RouteLoading label="Loading Deals…" />}>
+                    <BusinessDeals />
+                  </Suspense>
+                )}
+                {page === "Business follow-ups" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Follow-Ups…" />}
+                  >
+                    <BusinessFollowUps />
+                  </Suspense>
+                )}
+                {page === "Business playbooks" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Playbooks…" />}
+                  >
+                    <BusinessPlaybooks />
+                  </Suspense>
+                )}
+                {page === "Business reports" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Reports…" />}
+                  >
+                    <BusinessReports />
+                  </Suspense>
+                )}
                 {page === "Business directory" && (
                   <Suspense
                     fallback={<RouteLoading label="Loading Directory…" />}
                   >
                     <BusinessDirectory />
+                  </Suspense>
+                )}
+                {page === "Business my page" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading My Page…" />}
+                  >
+                    <BusinessMyPage />
+                  </Suspense>
+                )}
+                {page === "Business leave" && (
+                  <Suspense fallback={<RouteLoading label="Loading Leave…" />}>
+                    <BusinessLeave />
+                  </Suspense>
+                )}
+                {page === "Business joining and leaving" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Joining and Leaving…" />
+                    }
+                  >
+                    <BusinessJoining />
+                  </Suspense>
+                )}
+                {page === "Business time sheets" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Time Sheets…" />}
+                  >
+                    <BusinessTimeSheets />
+                  </Suspense>
+                )}
+                {page === "Business equipment" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Equipment…" />}
+                  >
+                    <BusinessEquipment />
+                  </Suspense>
+                )}
+                {page === "Business policies and news" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Policies and News…" />
+                    }
+                  >
+                    <BusinessPapers />
+                  </Suspense>
+                )}
+                {page === "Business personal data" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Personal Data…" />}
+                  >
+                    <BusinessPersonalData />
+                  </Suspense>
+                )}
+                {page === "Business contracts" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Contracts…" />}
+                  >
+                    <BusinessContracts />
+                  </Suspense>
+                )}
+                {page === "Business quotes" && (
+                  <Suspense fallback={<RouteLoading label="Loading Quotes…" />}>
+                    <BusinessQuotes />
+                  </Suspense>
+                )}
+                {page === "Business service catalogue" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Service Catalogue…" />
+                    }
+                  >
+                    <BusinessServices />
+                  </Suspense>
+                )}
+                {page === "Business purchasing" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Purchasing…" />}
+                  >
+                    <BusinessPurchasing />
+                  </Suspense>
+                )}
+                {page === "Business stock" && (
+                  <Suspense fallback={<RouteLoading label="Loading Stock…" />}>
+                    <BusinessStock />
+                  </Suspense>
+                )}
+                {page === "Business expenses" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Expenses…" />}
+                  >
+                    <BusinessExpenses />
+                  </Suspense>
+                )}
+                {page === "Business invoices" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Invoices…" />}
+                  >
+                    <BusinessInvoices />
+                  </Suspense>
+                )}
+                {page === "Business margin" && (
+                  <Suspense fallback={<RouteLoading label="Loading Margin…" />}>
+                    <BusinessMargin />
+                  </Suspense>
+                )}
+                {page === "Business budgets" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Budgets…" />}
+                  >
+                    <BusinessBudgets />
                   </Suspense>
                 )}
                 {page === "Advertising overview" && (
@@ -4260,7 +4523,9 @@ export default function App() {
                 {page === "Incidents overview" && (
                   <IncidentsOverview role={user.role} />
                 )}
-                {page === "Incidents" && <IncidentsRoute role={user.role} />}
+                {page === "Incidents" && (
+                  <IncidentsRoute key={area} role={user.role} area={tabArea} />
+                )}
                 {page === "On-call" && (
                   <OnCall role={user.role} userId={user.id} />
                 )}

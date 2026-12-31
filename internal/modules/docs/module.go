@@ -433,6 +433,10 @@ ALTER TABLE docs_import_items ADD COLUMN IF NOT EXISTS history_bytes integer NOT
 UPDATE docs_import_items SET history=meta->'history', history_bytes=octet_length((meta->'history')::text), meta=meta-'history' WHERE meta ? 'history';
 INSERT INTO module_migrations VALUES('docs',11) ON CONFLICT DO NOTHING;`
 
+// schemaV14 lets a space name the workspaces it lists in besides Docs.
+const schemaV14 = `ALTER TABLE docs_spaces ADD COLUMN IF NOT EXISTS workspaces text[] NOT NULL DEFAULT '{}';
+INSERT INTO module_migrations VALUES('docs',14) ON CONFLICT DO NOTHING;`
+
 // schemaV10 adds the sign-in gate of public sites (WMI-2307).
 const schemaV10 = `ALTER TABLE docs_public_sites DROP CONSTRAINT IF EXISTS docs_public_sites_gate_check;
 ALTER TABLE docs_public_sites ADD CONSTRAINT docs_public_sites_gate_check CHECK(gate IN ('none','password','signin'));
@@ -772,6 +776,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if err = migrateRouteOptions(ctx, tx); err != nil {
 		return nil, err
+	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='docs' AND version=14)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, schemaV14); err != nil {
+			return nil, err
+		}
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err

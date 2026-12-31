@@ -1,7 +1,14 @@
 // Business's Directory (#Business%20directory): everyone who works here, as
 // a list, as an org chart, and one person (docs/BUSINESS.md).
 import { useState } from "react";
-import { Plus, Upload, UserPlus } from "lucide-react";
+import {
+  FileDown,
+  History,
+  Plus,
+  TableProperties,
+  Upload,
+  UserPlus,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useList } from "../../lib/liststate";
 import { Choice, SuggestInput } from "../../components/Combobox";
@@ -20,8 +27,17 @@ import {
   Panel,
   ResourceHeader,
   Status,
+  Tabs,
 } from "../../components/workspace";
+import { ExportDialog } from "./Export";
+import { FieldsDialog, OwnInputs, Value, ownFacts, useFields } from "./Fields";
+import { sent } from "./ownfields";
+import { EquipmentPanel } from "./Equipment";
+import { LeavePanel } from "./Leave";
+import { LeavingDialog } from "./Joining";
+import { DocumentsTab, JobsTab, PrivateTab } from "./PersonTabs";
 import ImportDialog from "./ImportDialog";
+import PastImports from "./PastImports";
 import {
   below,
   day,
@@ -57,6 +73,7 @@ const newPerson: PersonInput = {
   startedOn: "",
   leftOn: "",
   userId: "",
+  fields: {},
   revision: 0,
 };
 
@@ -70,14 +87,18 @@ function State({ person }: { person: Person }) {
 export default function BusinessDirectory() {
   const at = useAddress("directory"),
     me = useMe(),
-    may = me.data?.people === "manage";
+    may = me.data?.people === "manage",
+    fields = useFields("person");
   const read = useList<{ people: Person[] }>(
     me.data?.people === "" ? null : "/business/people",
     { maxAge, isEmpty: (d) => d.people.length === 0 },
   );
-  const [dialog, setDialog] = useState<"" | "add" | "accounts" | "import">(""),
+  const [dialog, setDialog] = useState<
+      "" | "add" | "accounts" | "import" | "past" | "fields" | "export"
+    >(""),
     [notice, setNotice] = useState("");
   const people = read.data?.people ?? [],
+    columns = fields?.filter((f) => f.inTable) ?? [],
     chart = at.get("view") === "chart",
     search = at.get("q"),
     team = at.get("team"),
@@ -101,6 +122,9 @@ export default function BusinessDirectory() {
             person={people.find((p) => p.id === one)!}
             people={people}
             may={may}
+            hr={!!me.data?.hr}
+            tab={at.get("tab")}
+            onTab={(tab) => at.set({ tab })}
             onList={() => at.go({})}
           />
         ) : (
@@ -119,8 +143,13 @@ export default function BusinessDirectory() {
           may && (
             <div className="bz-actions">
               <RowMenu
-                label="Add several people"
+                label="More for people"
                 actions={[
+                  {
+                    label: "Own Fields",
+                    icon: TableProperties,
+                    onSelect: () => setDialog("fields"),
+                  },
                   {
                     label: "Add from Accounts",
                     icon: UserPlus,
@@ -130,6 +159,16 @@ export default function BusinessDirectory() {
                     label: "Import People",
                     icon: Upload,
                     onSelect: () => setDialog("import"),
+                  },
+                  {
+                    label: "Past Imports",
+                    icon: History,
+                    onSelect: () => setDialog("past"),
+                  },
+                  {
+                    label: "Export Everything",
+                    icon: FileDown,
+                    onSelect: () => setDialog("export"),
                   },
                 ]}
               />
@@ -253,6 +292,15 @@ export default function BusinessDirectory() {
                       <th scope="col">Team</th>
                       <th scope="col">Reports To</th>
                       <th scope="col">Location</th>
+                      {columns.map((f) => (
+                        <th
+                          key={f.id}
+                          scope="col"
+                          className={f.kind === "number" ? "num" : undefined}
+                        >
+                          {f.name}
+                        </th>
+                      ))}
                       <th scope="col">State</th>
                     </tr>
                   </thead>
@@ -266,6 +314,18 @@ export default function BusinessDirectory() {
                         <td>{p.team || "—"}</td>
                         <td>{p.manager || "Nobody"}</td>
                         <td>{p.location || "—"}</td>
+                        {columns.map((f) => (
+                          <td
+                            key={f.id}
+                            className={f.kind === "number" ? "num" : undefined}
+                          >
+                            <Value
+                              field={f}
+                              value={p.fields[f.id]}
+                              people={people}
+                            />
+                          </td>
+                        ))}
                         <td>
                           <State person={p} />
                         </td>
@@ -283,6 +343,23 @@ export default function BusinessDirectory() {
       )}
       {dialog === "accounts" && (
         <AccountsDialog onDone={setNotice} onClose={() => setDialog("")} />
+      )}
+      {dialog === "fields" && (
+        <FieldsDialog on={["person"]} onClose={() => setDialog("")} />
+      )}
+      {dialog === "export" && (
+        <ExportDialog
+          me={me.data}
+          onDone={setNotice}
+          onClose={() => setDialog("")}
+        />
+      )}
+      {dialog === "past" && (
+        <PastImports
+          kinds={["person"]}
+          onDone={setNotice}
+          onClose={() => setDialog("")}
+        />
       )}
       {dialog === "import" && (
         <ImportDialog
@@ -327,14 +404,34 @@ function OnePerson({
   person: p,
   people,
   may,
+  hr,
+  tab,
+  onTab,
   onList,
 }: {
   person: Person;
   people: Person[];
   may: boolean;
+  hr: boolean;
+  tab: string;
+  onTab: (tab: string) => void;
   onList: () => void;
 }) {
-  const [editing, setEditing] = useState(false);
+  const own = useFields("person"),
+    [editing, setEditing] = useState(false),
+    [leaving, setLeaving] = useState(false),
+    [year, setYear] = useState("");
+  const tabs = [
+      { id: "overview", label: "Overview" },
+      { id: "jobs", label: "Jobs" },
+      ...(hr
+        ? [
+            { id: "documents", label: "Documents" },
+            { id: "private", label: "Private Details" },
+          ]
+        : []),
+    ],
+    active = tabs.find((t) => t.id === tab)?.id ?? "overview";
   const reports = people.filter(
     (x) => x.managerId === p.id && x.state !== "left",
   );
@@ -356,48 +453,91 @@ function OnePerson({
         }
         actions={
           may && (
-            <button type="button" onClick={() => setEditing(true)}>
-              Edit
-            </button>
+            <>
+              {p.state !== "left" && (
+                <button type="button" onClick={() => setLeaving(true)}>
+                  Start Leaving
+                </button>
+              )}
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit
+              </button>
+            </>
           )
         }
       />
-      <div className="bz-two even">
-        <Panel title="Work">
-          <Facts
-            items={[
-              [
-                "Reports To",
-                p.managerId ? (
-                  <a href={personHash(p.managerId)}>{p.manager}</a>
+      <Tabs
+        label={"About " + p.name}
+        tabs={tabs}
+        active={active}
+        onChange={(t) => onTab(t === "overview" ? "" : t)}
+      >
+        {active === "jobs" && (
+          <JobsTab person={p} people={people} may={may} hr={hr} />
+        )}
+        {active === "documents" && <DocumentsTab person={p} />}
+        {active === "private" && <PrivateTab person={p} />}
+        {active === "overview" && (
+          <div className="bz-stack">
+            <div className="bz-two even">
+              <Panel title="Work">
+                <Facts
+                  items={[
+                    [
+                      "Reports To",
+                      p.managerId ? (
+                        <a href={personHash(p.managerId)}>{p.manager}</a>
+                      ) : (
+                        "Nobody"
+                      ),
+                    ],
+                    ["Location", p.location],
+                    [
+                      "Email",
+                      p.email && <a href={"mailto:" + p.email}>{p.email}</a>,
+                    ],
+                    [
+                      "Phone",
+                      p.phone && <a href={telHref(p.phone)}>{p.phone}</a>,
+                    ],
+                    ["First Day", day(p.startedOn)],
+                    ["Last Day", p.leftOn ? day(p.leftOn) : undefined],
+                    ["WeManageIt Account", p.account || "None"],
+                    ...ownFacts(own, p.fields, people),
+                  ]}
+                />
+              </Panel>
+              <Panel title="Reports" meta={reports.length || undefined}>
+                {reports.length === 0 ? (
+                  <p className="muted">Nobody reports to {p.name}.</p>
                 ) : (
-                  "Nobody"
-                ),
-              ],
-              ["Location", p.location],
-              ["Email", p.email && <a href={"mailto:" + p.email}>{p.email}</a>],
-              ["Phone", p.phone && <a href={telHref(p.phone)}>{p.phone}</a>],
-              ["First Day", day(p.startedOn)],
-              ["Last Day", p.leftOn ? day(p.leftOn) : undefined],
-              ["WeManageIt Account", p.account || "None"],
-            ]}
-          />
-        </Panel>
-        <Panel title="Reports" meta={reports.length || undefined}>
-          {reports.length === 0 ? (
-            <p className="muted">Nobody reports to {p.name}.</p>
-          ) : (
-            <ul className="bz-reports">
-              {reports.map((x) => (
-                <li key={x.id}>
-                  <a href={personHash(x.id)}>{x.name}</a>
-                  <small>{x.title}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Panel>
-      </div>
+                  <ul className="bz-reports">
+                    {reports.map((x) => (
+                      <li key={x.id}>
+                        <a href={personHash(x.id)}>{x.name}</a>
+                        <small>{x.title}</small>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Panel>
+            </div>
+            {may && (
+              <div className="bz-two">
+                <LeavePanel person={p} year={year} onYear={setYear} />
+                <EquipmentPanel person={p} />
+              </div>
+            )}
+          </div>
+        )}
+      </Tabs>
+      {leaving && (
+        <LeavingDialog
+          who={p}
+          people={people}
+          onClose={() => setLeaving(false)}
+        />
+      )}
       {editing && (
         <PersonDialog
           person={p}
@@ -434,9 +574,11 @@ function PersonDialog({
         startedOn: p.startedOn,
         leftOn: p.leftOn,
         userId: p.userId,
+        fields: p.fields,
         revision: p.revision,
       }
     : newPerson;
+  const own = useFields("person");
   const under = p ? below(people, p.id) : new Set<string>(),
     bosses = people.filter(
       (x) => !under.has(x.id) && (x.state !== "left" || x.id === p?.managerId),
@@ -448,11 +590,12 @@ function PersonDialog({
     <EditDialog
       title={p ? "Edit " + p.name : "Add Person"}
       start={start}
-      save={(v) =>
-        p
+      save={(input) => {
+        const v = { ...input, fields: sent(own, input.fields) };
+        return p
           ? api("/business/people/" + p.id, "PUT", v)
-          : api("/business/people", "POST", v)
-      }
+          : api("/business/people", "POST", v);
+      }}
       remove={
         p && {
           label: "Delete Person",
@@ -554,6 +697,12 @@ function PersonDialog({
               onChange={(userId) => set({ userId })}
             />
           </Field>
+          <OwnInputs
+            fields={own}
+            values={v.fields}
+            people={people}
+            onChange={(fields) => set({ fields })}
+          />
           <ErrorBox error={accounts.error ? message(accounts.error) : ""} />
         </>
       )}

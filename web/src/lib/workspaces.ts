@@ -289,7 +289,30 @@ export const pageAreas = {
   "IaC runners": "Infrastructure as code",
   // Business (docs/BUSINESS.md).
   "Business companies": "Business",
+  "Business requests": "Business",
+  "Business servers": "Business",
+  "Business incidents": "Business",
+  "Business deals": "Business",
+  "Business follow-ups": "Business",
+  "Business playbooks": "Business",
+  "Business reports": "Business",
   "Business directory": "Business",
+  "Business contracts": "Business",
+  "Business quotes": "Business",
+  "Business service catalogue": "Business",
+  "Business purchasing": "Business",
+  "Business stock": "Business",
+  "Business expenses": "Business",
+  "Business invoices": "Business",
+  "Business margin": "Business",
+  "Business budgets": "Business",
+  "Business my page": "Business",
+  "Business leave": "Business",
+  "Business joining and leaving": "Business",
+  "Business time sheets": "Business",
+  "Business equipment": "Business",
+  "Business policies and news": "Business",
+  "Business personal data": "Business",
   // Advertising (docs/ADVERTISING.md).
   "Advertising overview": "Advertising",
   "Advertising campaigns": "Advertising",
@@ -335,12 +358,39 @@ export type Page = keyof typeof pageAreas | "Settings";
 export const areaCopies: Partial<
   Record<WorkspaceArea, readonly Exclude<Page, "Settings">[]>
 > = {
-  Infrastructure: ["Alerts", "Recent changes"],
-  "Backup & recovery": ["Alerts", "Recent changes"],
-  "Security & access": ["Alerts", "Recent changes"],
-  Status: ["Alerts"],
-  Observe: ["Alerts"],
+  Infrastructure: [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Incidents",
+    "Issues",
+    "Spaces",
+    "Runbooks",
+  ],
+  "Backup & recovery": [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Spaces",
+    "Runbooks",
+  ],
+  "Security & access": [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Incidents",
+    "Issues",
+    "Spaces",
+  ],
+  Status: ["Alerts", "Incidents"],
+  Observe: ["Alerts", "Incidents", "Issues"],
+  Incidents: ["Runbooks"],
 };
+/** Copied tabs that show without being asked for. The others are off until
+ * the person turns them on (Your Account, Sections) or an administrator
+ * always shows them, so a sidebar grows only by choice. */
+const copiesOn: readonly Page[] = ["Alerts", "Recent changes"];
+export const optionalCopy = (p: Page) => !copiesOn.includes(p);
 /** Whether an area has its own tab of a page that lives in another. */
 export const copiedIn = (a: WorkspaceArea, p: Page): boolean =>
   p !== "Settings" && !!areaCopies[a]?.includes(p);
@@ -357,6 +407,18 @@ export function homeOf(p: Page, hash = ""): WorkspaceArea {
 /** The address of an area's own tab of a page. */
 export const copyHash = (a: WorkspaceArea, p: Page) =>
   "#" + encodeURIComponent(p) + "?workspace=" + areaIds[a];
+/** An address with the workspace it narrows its page to, or without one. */
+export function withWorkspace(hash: string, id = ""): string {
+  const [path, rest = ""] = hash.split("?"),
+    params = new URLSearchParams(rest);
+  params.delete("workspace");
+  const others = params.toString();
+  return (
+    path +
+    (id || others ? "?" : "") +
+    [id && "workspace=" + id, others].filter(Boolean).join("&")
+  );
+}
 /** The area an address narrows a page to (workspace=<id>), if it names one. */
 export function areaOfHash(hash: string): WorkspaceArea | undefined {
   const id = new URLSearchParams(hash.split("?")[1] ?? "").get("workspace");
@@ -423,7 +485,30 @@ const navNames: Partial<Record<Page, string>> = {
   "AI local models": "Local Models",
   "AI knowledge": "Knowledge",
   "Business companies": "Companies",
+  "Business requests": "Requests",
+  "Business servers": "Servers",
+  "Business incidents": "Incidents",
+  "Business deals": "Deals",
+  "Business follow-ups": "Follow-Ups",
+  "Business playbooks": "Playbooks",
+  "Business reports": "Reports",
   "Business directory": "Directory",
+  "Business contracts": "Contracts",
+  "Business quotes": "Quotes",
+  "Business service catalogue": "Service Catalogue",
+  "Business purchasing": "Purchasing",
+  "Business stock": "Stock",
+  "Business expenses": "Expenses",
+  "Business invoices": "Invoices",
+  "Business margin": "Margin",
+  "Business budgets": "Budgets",
+  "Business my page": "My Page",
+  "Business leave": "Leave",
+  "Business joining and leaving": "Joining and Leaving",
+  "Business time sheets": "Time Sheets",
+  "Business equipment": "Equipment",
+  "Business policies and news": "Policies and News",
+  "Business personal data": "Personal Data",
   "Advertising overview": "Overview",
   "Advertising campaigns": "Campaigns",
   "Advertising create": "Create Ads",
@@ -459,6 +544,9 @@ const navNames: Partial<Record<Page, string>> = {
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
+/** The name of an area's own tab of a page: "Spaces" says what it lists only
+ * beside the other pages of Docs. */
+export const copyTitle = (p: Page) => (p === "Spaces" ? "Docs" : navTitle(p));
 /** A workspace area's name as the sidebar and the area menu show it. */
 export const areaTitle = (a: WorkspaceArea) =>
   a === "Infrastructure as code" ? "Infrastructure as Code" : titleCase(a);
@@ -876,6 +964,31 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "suppliers",
     "prospects",
   ],
+  "Business requests": [
+    "customer requests",
+    "tickets",
+    "service desk",
+    "support",
+  ],
+  "Business servers": ["customer servers", "linked servers", "assets"],
+  "Business incidents": ["customer incidents", "outages"],
+  "Business deals": [
+    "sales",
+    "pipeline",
+    "quotes",
+    "opportunities",
+    "crm",
+    "leads",
+    "forecast",
+  ],
+  "Business follow-ups": ["reminders", "calls", "meetings", "promises"],
+  "Business playbooks": ["onboarding", "customer success", "churn"],
+  "Business reports": [
+    "sales report",
+    "customer report",
+    "headcount",
+    "win rate",
+  ],
   "Business directory": [
     "people",
     "employees",
@@ -884,6 +997,59 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "hr",
     "managers",
   ],
+  "Business contracts": [
+    "agreements",
+    "renewals",
+    "service levels",
+    "recurring revenue",
+  ],
+  "Business quotes": ["offers", "proposals", "estimates", "accept online"],
+  "Business service catalogue": ["prices", "products", "price list", "margins"],
+  "Business purchasing": [
+    "purchase orders",
+    "suppliers",
+    "bills",
+    "price requests",
+    "approvals",
+  ],
+  "Business stock": ["spare parts", "warehouse", "disks", "inventory count"],
+  "Business expenses": ["claims", "receipts", "travel", "reimbursement"],
+  "Business invoices": [
+    "billing",
+    "quickbooks",
+    "xero",
+    "accounting",
+    "payments",
+    "overdue",
+    "reminders",
+  ],
+  "Business margin": ["profit", "project cost", "cost centres", "hour rates"],
+  "Business budgets": ["spending plan", "forecast", "limits"],
+  "Business my page": ["my leave", "my documents", "self service", "profile"],
+  "Business leave": [
+    "vacation",
+    "holidays",
+    "time off",
+    "sick",
+    "absence",
+    "pto",
+  ],
+  "Business joining and leaving": [
+    "onboarding",
+    "offboarding",
+    "new hire",
+    "starters",
+    "leavers",
+  ],
+  "Business time sheets": ["hours", "payroll", "work logs"],
+  "Business equipment": ["laptops", "phones", "keys", "hand out"],
+  "Business policies and news": [
+    "handbook",
+    "announcements",
+    "letters",
+    "read and accept",
+  ],
+  "Business personal data": ["gdpr", "privacy", "retention", "data requests"],
   "Advertising overview": [
     "ads",
     "ad spend",
@@ -1618,3 +1784,39 @@ export function detailHash(d: Detail) {
               : [d.kind, d.environment, d.namespace, d.pod, d.tab];
   return "#" + parts.map(encodeURIComponent).join("/");
 }
+
+// The parts of a workspace whose sidebar is long. A page's part is named
+// above the first page of it.
+const groups: readonly (readonly [string, readonly Page[]])[] = [
+  [
+    "Operations",
+    [
+      "Business contracts",
+      "Business quotes",
+      "Business service catalogue",
+      "Business purchasing",
+      "Business stock",
+      "Business expenses",
+      "Business invoices",
+      "Business margin",
+      "Business budgets",
+    ],
+  ],
+  [
+    "People",
+    [
+      "Business my page",
+      "Business directory",
+      "Business leave",
+      "Business joining and leaving",
+      "Business time sheets",
+      "Business equipment",
+      "Business policies and news",
+      "Business personal data",
+    ],
+  ],
+];
+
+/** pageGroup names the part of its workspace a page is in, or "". */
+export const pageGroup = (page: Page | undefined) =>
+  (page && groups.find(([, pages]) => pages.includes(page))?.[0]) ?? "";

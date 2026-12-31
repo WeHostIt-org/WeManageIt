@@ -62,6 +62,7 @@ func newBench(t *testing.T) *bench {
 	b.exec(`ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check,ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'person',ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active',
  ADD COLUMN IF NOT EXISTS display_name text NOT NULL DEFAULT '',ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT ''`)
 	b.exec(`CREATE TABLE work_orgs(id uuid PRIMARY KEY,tenant_id bigint NOT NULL DEFAULT 1,name text NOT NULL);
+ CREATE TABLE work_issues(id uuid,tenant_id bigint NOT NULL DEFAULT 1,org_id uuid,summary text,assignee_id text,created_at timestamptz,resolved_at timestamptz,deleted_at timestamptz);
  CREATE TABLE work_org_members(id bigserial PRIMARY KEY,tenant_id bigint NOT NULL DEFAULT 1,org_id uuid NOT NULL,user_id text NOT NULL)`)
 	b.exec(`INSERT INTO users(id,username,password_hash,role,kind,display_name,email) VALUES($1,'ada','x','admin','person','Ada Park','ada@example.com'),($2,'ben','x','viewer','person','','ben@example.com'),($3,'riley','x','viewer','customer','Riley Stone','riley@tallpine.example')`, adaID, benID, cusID)
 	for range 2 { // the schema is repeatable

@@ -107,10 +107,17 @@ var rightScopes = map[string]Scope{
 	"databases.sensitive": TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
 
 	// The platform's own customers and staff.
-	"business.customers.read":   PlatformOnly,
-	"business.customers.manage": PlatformOnly,
-	"business.people.read":      PlatformOnly,
-	"business.people.manage":    PlatformOnly,
+	"business.customers.read":    PlatformOnly,
+	"business.customers.manage":  PlatformOnly,
+	"business.people.read":       PlatformOnly,
+	"business.people.manage":     PlatformOnly,
+	"business.hr":                PlatformOnly,
+	"business.contracts.read":    PlatformOnly,
+	"business.contracts.manage":  PlatformOnly,
+	"business.purchasing.read":   PlatformOnly,
+	"business.purchasing.manage": PlatformOnly,
+	"business.money.read":        PlatformOnly,
+	"business.money.manage":      PlatformOnly,
 }
 
 // TenantRoleRights are the rights each tenant role holds inside its

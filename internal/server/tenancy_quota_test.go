@@ -247,8 +247,10 @@ func TestTenancyQuotas(t *testing.T) {
 	for i := 0; i < 5; i++ {
 		f.expect(ann, "GET", "/api/environments", nil, nil, 404, "")
 	}
-	limited := 0
-	for i := 0; i < 6; i++ {
+	// The limit is by the minute. When the six fall into two minutes, three
+	// in each, none is refused, and the next ones then are.
+	limited, sent := 0, 0
+	for ; sent < 6 || limited == 0 && sent < 12; sent++ {
 		req, _ := http.NewRequest("GET", f.srv.URL+"/api/tenant", nil)
 		res, err := ann.Do(req)
 		if err != nil {
@@ -263,7 +265,7 @@ func TestTenancyQuotas(t *testing.T) {
 		}
 	}
 	if limited == 0 || limited > 3 {
-		t.Fatalf("%d of 6 requests limited", limited)
+		t.Fatalf("%d of %d requests limited", limited, sent)
 	}
 	f.expect(ann, "GET", "/api/tenancy/me", nil, nil, 200, "")
 	// Platform staff's support access to the tenant is never limited (it

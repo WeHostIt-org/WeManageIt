@@ -151,6 +151,8 @@
 /* This workspace or all of them (WorkspaceScope). */
 .workspace-scope {
   display: inline-flex;
+  /* A page laid out as a grid would stretch it. */
+  justify-self: start;
   max-width: 100%;
   margin-bottom: var(--space-12);
   border: 1px solid var(--control-edge);
@@ -184,4 +186,29 @@
   .workspace-scope button {
     flex: 1;
   }
+}
+/* Under a workspace's own tabs: where to turn more of them on. */
+.sidebar nav button.nav-more {
+  color: var(--secondary);
+}
+/* A workspace's tabs of pages that live in another, in Sections. */
+.sections-related {
+  margin: var(--space-8) 0 0;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+}
+/* The workspaces something also shows in. */
+.workspaces-field {
+  margin: 0 0 var(--space-12);
+  padding: 0;
+  border: 0;
+}
+.workspaces-field legend {
+  margin-bottom: var(--space-6);
+  font-weight: 600;
+}
+.workspaces-field > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-4) var(--space-12);
 }

@@ -24,6 +24,9 @@ export type Filters = {
   before: string;
   /** Words to find in output and labels. */
   text: string;
+  /** The id of the workspace whose runs show, or "". The scope switch sets
+   * it, not the line. */
+  workspace: string;
 };
 
 export const none: Filters = {
@@ -36,6 +39,7 @@ export const none: Filters = {
   after: "",
   before: "",
   text: "",
+  workspace: "",
 };
 
 /** The keys a token may have, with what each one filters, for hints. */
@@ -178,6 +182,7 @@ function params(f: Filters) {
   if (after) q.set("from", after.toISOString());
   if (before) q.set("to", before.toISOString());
   if (f.text) q.set("q", f.text);
+  if (f.workspace) q.set("workspace", f.workspace);
   return q;
 }
 
@@ -286,9 +291,10 @@ export function fromLocation() {
   return { line: params.get("q") ?? "", run: params.get("run") ?? "" };
 }
 
-/** The address for a filter line and open run. */
-export function toLocation(line: string, run: string) {
+/** The address for a filter line and open run, and the workspace shown. */
+export function toLocation(line: string, run: string, workspace = "") {
   const params = new URLSearchParams();
+  if (workspace) params.set("workspace", workspace);
   if (line) params.set("q", line);
   if (run) params.set("run", run);
   const rest = params.toString();

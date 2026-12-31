@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
+import { WorkspacesField } from "../../components/WorkspaceScope";
+import { InTenant } from "../../lib/in-tenant";
 import { api, message } from "../../lib/api";
 import { projectSettingsHash } from "../../lib/workroute";
 import { Button } from "../../components/Button";
@@ -200,6 +202,7 @@ function ProjectForm({
   types: IssueType[];
   onSaved: (p: Project) => void;
 }) {
+  const inTenant = useContext(InTenant);
   const [form, setForm] = useState(project);
   const [people, setPeople] = useState<Principals>({
     people: [],
@@ -226,6 +229,7 @@ function ProjectForm({
         icon: form.icon,
         leadId: form.leadId,
         issueTypeIds: form.issueTypeIds,
+        workspaces: form.workspaces,
         version: project.version,
       });
       setForm(p);
@@ -256,6 +260,7 @@ function ProjectForm({
           "icon",
           "leadId",
           "issueTypeIds",
+          "workspaces",
         ])}
       />
       <Facts
@@ -326,6 +331,16 @@ function ProjectForm({
             ))}
         </div>
       </fieldset>
+      {!inTenant && (
+        <WorkspacesField
+          page="Issues"
+          value={form.workspaces ?? []}
+          onChange={(workspaces) => setForm({ ...form, workspaces })}
+        >
+          This project's issues show in these workspaces' Issues tabs too, for
+          people who may see them.
+        </WorkspacesField>
+      )}
       <ErrorBox error={error} />
       <p className="work-note" role="status">
         {saved}

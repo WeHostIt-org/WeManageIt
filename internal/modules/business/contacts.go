@@ -3,6 +3,7 @@ package business
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -18,6 +19,8 @@ type ContactInput struct {
 	// Main is the one to ask first; a company has at most one.
 	Main  bool   `json:"main"`
 	Notes string `json:"notes"`
+	// Fields are the workspace's own fields. Left out, they stay.
+	Fields Values `json:"fields"`
 	// Revision is the one a change was made from; 0 for a new contact.
 	Revision int `json:"revision"`
 }
@@ -33,6 +36,8 @@ type Contact struct {
 	Account string `json:"account"`
 	// Member says they are in the company's organisation in Work.
 	Member bool `json:"member"`
+	// NewsAt is when they agreed to news and offers by email, or null.
+	NewsAt *time.Time `json:"newsAt"`
 }
 
 // liveAccount is the contact's account while it exists.
@@ -43,7 +48,7 @@ func (m *Module) contactColumns() string {
 	if m.work {
 		member = `EXISTS(SELECT 1 FROM work_org_members x WHERE x.tenant_id=k.tenant_id AND x.org_id=c.org_id AND x.user_id=k.user_id)`
 	}
-	return `k.id::text,c.id::text,c.name,` + contactName + `,k.title,` + contactEmail + `,k.phone,k.main,k.notes,k.revision,COALESCE(u.username,''),` + member
+	return `k.id::text,c.id::text,c.name,` + contactName + `,k.title,` + contactEmail + `,k.phone,k.main,k.notes,k.revision,COALESCE(u.username,''),` + member + `,k.news_at,k.fields`
 }
 
 const (
@@ -54,7 +59,7 @@ const (
 
 func scanContact(row pgx.CollectableRow) (Contact, error) {
 	var k Contact
-	return k, row.Scan(&k.ID, &k.CompanyID, &k.Company, &k.Name, &k.Title, &k.Email, &k.Phone, &k.Main, &k.Notes, &k.Revision, &k.Account, &k.Member)
+	return k, row.Scan(&k.ID, &k.CompanyID, &k.Company, &k.Name, &k.Title, &k.Email, &k.Phone, &k.Main, &k.Notes, &k.Revision, &k.Account, &k.Member, &k.NewsAt, &k.Fields)
 }
 
 // contacts are a company's, or the one with id; the main one is first.
@@ -123,6 +128,9 @@ func (m *Module) saveContact(w http.ResponseWriter, r *http.Request) (any, error
 		if err != nil {
 			return err
 		}
+		if err = filled(ctx, tx, "contact", in.Fields); err != nil {
+			return err
+		}
 		if out, err = m.putContact(ctx, tx, who(r), c.ID, before, in); err != nil {
 			return err
 		}
@@ -143,20 +151,28 @@ func (m *Module) putContact(ctx context.Context, tx pgx.Tx, by, company string, 
 			return Contact{}, errChanged
 		}
 	}
+	var was Values
+	if before != nil {
+		was = before.Fields
+	}
+	var err error
+	if in.Fields, err = fit(ctx, tx, "contact", was, in.Fields); err != nil {
+		return Contact{}, err
+	}
 	if in.Main {
 		if _, err := tx.Exec(ctx, `UPDATE business_contacts SET main=false,revision=revision+1 WHERE tenant_id=$1 AND company_id=$2 AND main AND id<>$3`, owner(ctx), company, id); err != nil {
 			return Contact{}, err
 		}
 	}
 	if before == nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO business_contacts(tenant_id,id,company_id,name,title,email,phone,main,notes,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10)`,
-			owner(ctx), id, company, in.Name, in.Title, in.Email, in.Phone, in.Main, in.Notes, by); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO business_contacts(tenant_id,id,company_id,name,title,email,phone,main,notes,created_by,updated_by,fields) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10,$11)`,
+			owner(ctx), id, company, in.Name, in.Title, in.Email, in.Phone, in.Main, in.Notes, by, in.Fields); err != nil {
 			return Contact{}, err
 		}
 		return m.contactByID(ctx, tx, id)
 	}
-	tag, err := tx.Exec(ctx, `UPDATE business_contacts SET name=$4,title=$5,email=$6,phone=$7,main=$8,notes=$9,updated_by=$10,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`,
-		owner(ctx), id, in.Revision, in.Name, in.Title, in.Email, in.Phone, in.Main, in.Notes, by)
+	tag, err := tx.Exec(ctx, `UPDATE business_contacts SET name=$4,title=$5,email=$6,phone=$7,main=$8,notes=$9,fields=$11,updated_by=$10,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`,
+		owner(ctx), id, in.Revision, in.Name, in.Title, in.Email, in.Phone, in.Main, in.Notes, by, in.Fields)
 	if err != nil {
 		return Contact{}, err
 	}

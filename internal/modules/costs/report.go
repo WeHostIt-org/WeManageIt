@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -121,6 +122,48 @@ func (m *Module) Forecasts(ctx context.Context) (map[string]float64, string, err
 		}
 	}
 	return out, s.Currency, nil
+}
+
+// ServerSpend is what a Server, or without an ID everything that belongs to
+// none, came to in a month, in hundredths of a currency.
+type ServerSpend struct {
+	ServerID        string
+	Spend, Forecast int64
+}
+
+// ByServer returns a month's costs by Server, in any currency there is a rate
+// for (docs/BUSINESS.md). missing are currencies that were left out.
+func (m *Module) ByServer(ctx context.Context, month time.Time, currency string) (list []ServerSpend, missing []string, err error) {
+	s, err := m.settings(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	lg, err := m.month(ctx, monthStart(month), s)
+	if err != nil {
+		return nil, nil, err
+	}
+	missing = slices.Clone(lg.Missing)
+	at, sums := map[string]int{}, []ServerSpend{}
+	for _, e := range lg.Entries {
+		i, ok := at[e.ServerID]
+		if !ok {
+			i = len(sums)
+			at[e.ServerID] = i
+			sums = append(sums, ServerSpend{ServerID: e.ServerID})
+		}
+		sums[i].Spend += e.Spend
+		sums[i].Forecast += e.Forecast
+	}
+	for _, x := range sums {
+		var ok bool
+		if x.Spend, ok = lg.Rates.convert(x.Spend, s.Currency, currency); !ok {
+			return nil, append(missing, s.Currency), nil
+		}
+		x.Forecast, _ = lg.Rates.convert(x.Forecast, s.Currency, currency)
+		x.Spend, x.Forecast = (x.Spend+5000)/10000, (x.Forecast+5000)/10000
+		list = append(list, x)
+	}
+	return list, missing, nil
 }
 
 // servers are Server names and tags; stacks saved Stacks' IDs by

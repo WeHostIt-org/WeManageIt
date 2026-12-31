@@ -38,6 +38,7 @@ export function useAddress(page: Page) {
   }, [page]);
   return {
     get: (key: string) => q.get(key) ?? "",
+    all: () => Object.fromEntries(q) as Record<string, string>,
     set: (change: Record<string, string>) => {
       history.replaceState(
         null,
@@ -50,6 +51,31 @@ export function useAddress(page: Page) {
       location.hash = pageHash(page, query);
     },
   };
+}
+
+/** saveFile asks for a file and gives it to the browser to keep. */
+export async function saveFile(path: string, body?: unknown) {
+  const response = await fetch("/api" + path, {
+    method: body === undefined ? "GET" : "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "X-WMI-Request": "1" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const no = await response.json().catch(() => ({}));
+    throw new Error(no.error || `The file was not made (${response.status})`);
+  }
+  const url = URL.createObjectURL(await response.blob()),
+    a = document.createElement("a");
+  a.href = url;
+  a.download =
+    /filename="([^"]+)"/.exec(
+      response.headers.get("Content-Disposition") ?? "",
+    )?.[1] ?? "business.csv";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 /** EditDialog edits a copy of something and saves it whole. */

@@ -2,6 +2,9 @@ import { assert, test } from "../modules/observe/lib/testing";
 import {
   adminHidden,
   copySection,
+  isOptional,
+  tabIn,
+  withSection,
   lockReason,
   pageSection,
   pageSlug,
@@ -152,6 +155,33 @@ test("Recovery pages hide like any other", () => {
     ),
     false,
   );
+});
+
+test("a tab of issues, docs and the like shows once it is turned on", () => {
+  const key = copySection("Infrastructure", "Issues"),
+    view: SectionView = { hidden: [], sidebarCollapsed: false, locks: {} };
+  assert.ok(isOptional(key) && !isOptional("infrastructure/alerts"));
+  assert.ok(!visible(view, key) && !tabIn(view, "Infrastructure", "Issues"));
+  assert.ok(tabIn(view, "Infrastructure", "Alerts"));
+  // Turning it on names it, and off leaves nothing behind.
+  const on = { ...view, ...withSection(view, key, true) };
+  assert.deepEqual([on.hidden, on.added], [[], [key]]);
+  assert.ok(visible(on, key) && tabIn(on, "Infrastructure", "Issues"));
+  assert.ok(!visible(on, copySection("Observe", "Issues")));
+  assert.deepEqual(withSection(on, key, false), { hidden: [], added: [] });
+  assert.deepEqual(withSection(on, "infrastructure/alerts", false), {
+    hidden: ["infrastructure/alerts"],
+    added: [key],
+  });
+  // An administrator turns it on for people, or takes it away.
+  const lock = (mode: "shown" | "hidden", of = key): SectionView => ({
+    ...on,
+    added: mode === "shown" ? [] : [key],
+    locks: { [of]: { mode, source: "instance" } },
+  });
+  assert.ok(visible(lock("shown"), key));
+  assert.ok(!visible(lock("hidden"), key));
+  assert.ok(!visible(lock("hidden", "work/issues"), key));
 });
 
 test("a workspace's own tab of a page hides on its own, and with an administrator's lock", () => {

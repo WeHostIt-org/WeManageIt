@@ -29,6 +29,8 @@ export type Job = {
   resolution?: string;
   progress?: { percent?: number; message?: string; events: number };
   scrubbed?: boolean;
+  // The id of the workspace its kind belongs to, in lists.
+  workspace?: string;
   // Why a pending run waits, when Core reports it on the run itself.
   waiting?: Waiting;
 };

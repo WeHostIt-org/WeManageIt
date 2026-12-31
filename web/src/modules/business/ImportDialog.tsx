@@ -11,7 +11,7 @@ const about: Record<ImportKind, { title: string; hint: string; head: string }> =
   {
     companies: {
       title: "Import Companies",
-      hint: "One company a row. A row with a name you already have changes that company.",
+      hint: "One company a row. A row with a name you already have changes that company. Columns named like your own fields fill them.",
       head: "Name,Kind,Website,Email,Phone,Address,City,Country,Owner,Since,Notes",
     },
     contacts: {
@@ -44,15 +44,17 @@ export default function ImportDialog({
   onDone: (said: string) => void;
 }) {
   const [csv, setCsv] = useState(""),
+    [name, setName] = useState(""),
     [plan, setPlan] = useState<ImportResult | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const send = async (text: string, apply: boolean) => {
+  const send = async (text: string, name: string, apply: boolean) => {
     setBusy(true);
     setError("");
     try {
       const out = await api<ImportResult>(`/business/${kind}/import`, "POST", {
         csv: text,
+        name,
         apply,
       });
       if (!apply) return setPlan(out);
@@ -75,7 +77,8 @@ export default function ImportDialog({
       return setError("The file is over 2 MB. Split it into smaller ones.");
     const text = await file.text();
     setCsv(text);
-    await send(text, false);
+    setName(file.name);
+    await send(text, file.name, false);
   };
   // Rows that need a look come first.
   const rows = plan
@@ -160,7 +163,7 @@ export default function ImportDialog({
           type="button"
           className="primary"
           disabled={busy || !does}
-          onClick={() => void send(csv, true)}
+          onClick={() => void send(csv, name, true)}
         >
           {does ? `Import ${does} ${does === 1 ? "Row" : "Rows"}` : "Import"}
         </button>

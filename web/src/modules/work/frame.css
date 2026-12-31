@@ -195,13 +195,17 @@
   border-radius: var(--work-radius);
   background: var(--panel);
 }
-.app-shell[data-area="Work"] > .main-shell > main:has(.work-frame) {
+/* While a guide or a server is open over the project, the project is hidden
+   and has no say in how that page is laid out. */
+.app-shell[data-area="Work"]
+  > .main-shell
+  > main:has(> :not([hidden]) > .work-frame) {
   display: flex;
   padding: 0;
   border-radius: 0;
   background: none;
 }
-main > :has(> .work-frame) {
+main > :not([hidden]):has(> .work-frame) {
   display: flex;
 }
 main > :has(> .work-frame),

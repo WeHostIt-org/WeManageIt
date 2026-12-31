@@ -87,13 +87,6 @@ type AlertWorkspace struct {
 	Count int    `json:"count"`
 }
 
-// workspaceOf is the id of the workspace a type of alert belongs to, such
-// as infrastructure, or "".
-func workspaceOf(alertType string) string {
-	ws, _, _ := strings.Cut(sections.ForEvent("alert."+alertType), "/")
-	return ws
-}
-
 // alertGroup is the SQL key of the group of alert a: its rule (the type,
 // and the Observe, database, detection or response rule within it) and the
 // resource it is about. An alert about no named resource groups with those
@@ -115,7 +108,7 @@ func scanAlert(row pgx.CollectableRow) (Alert, error) {
 	if err == nil {
 		err = json.Unmarshal(deliveries, &a.Deliveries)
 	}
-	a.Workspace = workspaceOf(a.Type)
+	a.Workspace = sections.WorkspaceOfAlert(a.Type)
 	return a, err
 }
 
@@ -278,7 +271,7 @@ func (m *Module) readTriage(r *http.Request, tx pgx.Tx, state, workspace string,
 		return err
 	}
 	if workspace != "" {
-		scopes = slices.DeleteFunc(scopes, func(a Alert) bool { return workspaceOf(a.Type) != workspace })
+		scopes = slices.DeleteFunc(scopes, func(a Alert) bool { return sections.WorkspaceOfAlert(a.Type) != workspace })
 	}
 	base := scopeArgs(r, state, scopes)
 	args := append(slices.Clone(base), filters...)
@@ -386,7 +379,7 @@ func triageWorkspaces(ctx context.Context, tx pgx.Tx, query string, args []any) 
 	counts := map[string]int{}
 	var kind string
 	var n int
-	if _, err = pgx.ForEachRow(rows, []any{&kind, &n}, func() error { counts[workspaceOf(kind)] += n; return nil }); err != nil {
+	if _, err = pgx.ForEachRow(rows, []any{&kind, &n}, func() error { counts[sections.WorkspaceOfAlert(kind)] += n; return nil }); err != nil {
 		return nil, err
 	}
 	out := []AlertWorkspace{}

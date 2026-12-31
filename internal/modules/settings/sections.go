@@ -41,8 +41,8 @@ func (m *Module) mySections(w http.ResponseWriter, r *http.Request) {
 
 // saveMySections stores the person's own choices. Locked sections may be
 // listed; the lock still decides them. Lists that grouped leaves out, and
-// panes that panes leaves out, keep their saved choice, and so do switcher and
-// pinnedAreas when left out, so a client that does not know them changes
+// panes that panes leaves out, keep their saved choice, and so do switcher,
+// pinnedAreas and added when left out, so a client that does not know them changes
 // nothing.
 func (m *Module) saveMySections(w http.ResponseWriter, r *http.Request) {
 	var in sections.Prefs
@@ -70,7 +70,10 @@ func (m *Module) saveMySections(w http.ResponseWriter, r *http.Request) {
 	if p.PinnedAreas != nil {
 		own["pinnedAreas"] = p.PinnedAreas
 	}
-	p.Grouped, p.Panes, p.Switcher, p.PinnedAreas = nil, nil, "", nil
+	if p.Added != nil {
+		own["added"] = p.Added
+	}
+	p.Grouped, p.Panes, p.Switcher, p.PinnedAreas, p.Added = nil, nil, "", nil, nil
 	b, _ := json.Marshal(p)
 	g, _ := json.Marshal(grouped)
 	s, _ := json.Marshal(panes)

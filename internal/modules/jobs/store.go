@@ -20,9 +20,12 @@ var ErrBusy = errors.New("An execution is already pending or running for this re
 var ErrFinished = errors.New("This execution has already finished")
 
 type Job struct {
-	ID              string     `json:"id"`
-	Sequence        int64      `json:"sequence"`
-	Kind            string     `json:"kind"`
+	ID       string `json:"id"`
+	Sequence int64  `json:"sequence"`
+	Kind     string `json:"kind"`
+	// Workspace is the id of the workspace the kind belongs to, such as
+	// infrastructure; only lists of executions say it.
+	Workspace       string     `json:"workspace,omitempty"`
 	Resource        string     `json:"resource"`
 	Label           string     `json:"label"`
 	Actor           string     `json:"actor"`

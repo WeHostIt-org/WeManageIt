@@ -26,6 +26,8 @@ type PersonInput struct {
 	LeftOn    string `json:"leftOn"`
 	// UserID is their account, empty for none.
 	UserID string `json:"userId"`
+	// Fields are the workspace's own fields. Left out, they stay.
+	Fields Values `json:"fields"`
 	// Revision is the one a change was made from; 0 for a new person.
 	Revision int `json:"revision"`
 }
@@ -61,7 +63,7 @@ const mostPeople = 5000
 // people are everyone, or the one with id.
 func (m *Module) people(ctx context.Context, q querier, id string) ([]Person, error) {
 	rows, err := q.Query(ctx, `SELECT p.id::text,p.name,p.title,p.team,COALESCE(p.manager_id::text,''),COALESCE(b.name,''),p.location,p.email,p.phone,COALESCE(p.started_on::text,''),COALESCE(p.left_on::text,''),
- COALESCE(u.id::text,''),COALESCE(u.username,''),p.revision,CASE WHEN p.left_on<$2::date THEN 'left' WHEN p.started_on>$2::date THEN 'starting' WHEN p.left_on IS NOT NULL THEN 'leaving' ELSE 'working' END
+ COALESCE(u.id::text,''),COALESCE(u.username,''),p.revision,CASE WHEN p.left_on<$2::date THEN 'left' WHEN p.started_on>$2::date THEN 'starting' WHEN p.left_on IS NOT NULL THEN 'leaving' ELSE 'working' END,p.fields
  FROM business_people p LEFT JOIN business_people b ON b.id=p.manager_id LEFT JOIN users u ON u.id::text=p.user_id AND u.status<>'deleted'
  WHERE p.tenant_id=$1 AND ($3='' OR p.id::text=$3) ORDER BY lower(p.name),p.id`, owner(ctx), m.today(), id)
 	if err != nil {
@@ -69,7 +71,7 @@ func (m *Module) people(ctx context.Context, q querier, id string) ([]Person, er
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (Person, error) {
 		var p Person
-		return p, row.Scan(&p.ID, &p.Name, &p.Title, &p.Team, &p.ManagerID, &p.Manager, &p.Location, &p.Email, &p.Phone, &p.StartedOn, &p.LeftOn, &p.UserID, &p.Account, &p.Revision, &p.State)
+		return p, row.Scan(&p.ID, &p.Name, &p.Title, &p.Team, &p.ManagerID, &p.Manager, &p.Location, &p.Email, &p.Phone, &p.StartedOn, &p.LeftOn, &p.UserID, &p.Account, &p.Revision, &p.State, &p.Fields)
 	})
 	if list == nil {
 		list = []Person{}
@@ -154,7 +156,10 @@ func (m *Module) savePerson(w http.ResponseWriter, r *http.Request) (any, error)
 		if in.UserID != "" && (before == nil || before.UserID != in.UserID) && !slices.ContainsFunc(staff, func(a Account) bool { return a.ID == in.UserID }) {
 			return bad("That account was not found")
 		}
-		var err error
+		err := filled(ctx, tx, "person", in.Fields)
+		if err != nil {
+			return err
+		}
 		if out, err = m.putPerson(ctx, tx, who(r), before, in); err != nil {
 			return err
 		}
@@ -198,20 +203,31 @@ func (m *Module) putPerson(ctx context.Context, tx pgx.Tx, by string, before *Pe
 			return Person{}, err
 		}
 	}
+	var was Values
+	if before != nil {
+		was = before.Fields
+	}
+	var err error
+	if in.Fields, err = fit(ctx, tx, "person", was, in.Fields); err != nil {
+		return Person{}, err
+	}
 	if before == nil {
-		if _, err := tx.Exec(ctx, `INSERT INTO business_people(tenant_id,id,name,title,team,manager_id,location,email,phone,started_on,left_on,user_id,created_by,updated_by)
- VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7,$8,$9,NULLIF($10,'')::date,NULLIF($11,'')::date,NULLIF($12,''),$13,$13)`, owner(ctx), id, in.Name, in.Title, in.Team, in.ManagerID, in.Location, in.Email, in.Phone, in.StartedOn, in.LeftOn, in.UserID, by); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO business_people(tenant_id,id,name,title,team,manager_id,location,email,phone,started_on,left_on,user_id,created_by,updated_by,fields)
+ VALUES($1,$2,$3,$4,$5,NULLIF($6,'')::uuid,$7,$8,$9,NULLIF($10,'')::date,NULLIF($11,'')::date,NULLIF($12,''),$13,$13,$14)`, owner(ctx), id, in.Name, in.Title, in.Team, in.ManagerID, in.Location, in.Email, in.Phone, in.StartedOn, in.LeftOn, in.UserID, by, in.Fields); err != nil {
 			return Person{}, err
 		}
 		return m.personByID(ctx, tx, id)
 	}
-	tag, err := tx.Exec(ctx, `UPDATE business_people SET name=$4,title=$5,team=$6,manager_id=NULLIF($7,'')::uuid,location=$8,email=$9,phone=$10,started_on=NULLIF($11,'')::date,left_on=NULLIF($12,'')::date,user_id=NULLIF($13,''),
- updated_by=$14,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`, owner(ctx), id, in.Revision, in.Name, in.Title, in.Team, in.ManagerID, in.Location, in.Email, in.Phone, in.StartedOn, in.LeftOn, in.UserID, by)
+	tag, err := tx.Exec(ctx, `UPDATE business_people SET name=$4,title=$5,team=$6,manager_id=NULLIF($7,'')::uuid,location=$8,email=$9,phone=$10,started_on=NULLIF($11,'')::date,left_on=NULLIF($12,'')::date,user_id=NULLIF($13,''),fields=$15,
+ updated_by=$14,updated_at=now(),revision=revision+1 WHERE tenant_id=$1 AND id=$2 AND revision=$3`, owner(ctx), id, in.Revision, in.Name, in.Title, in.Team, in.ManagerID, in.Location, in.Email, in.Phone, in.StartedOn, in.LeftOn, in.UserID, by, in.Fields)
 	if err != nil {
 		return Person{}, err
 	}
 	if tag.RowsAffected() == 0 {
 		return Person{}, errChanged
+	}
+	if err = m.recorded(ctx, tx, *before, in, by); err != nil {
+		return Person{}, err
 	}
 	return m.personByID(ctx, tx, id)
 }
@@ -248,6 +264,9 @@ func (m *Module) deletePerson(_ http.ResponseWriter, r *http.Request) (any, erro
 			return err
 		}
 		if _, err = tx.Exec(ctx, `DELETE FROM business_people WHERE tenant_id=$1 AND id=$2`, owner(ctx), p.ID); err != nil {
+			return err
+		}
+		if err = forget(ctx, tx, p.ID); err != nil {
 			return err
 		}
 		return audit(ctx, tx, r, "business.person.delete", p.Name, p, nil)

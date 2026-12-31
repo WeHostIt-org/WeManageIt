@@ -86,7 +86,27 @@ func TestGroups(t *testing.T) {
 	if len(page.Items) != 4 || page.Items[3].Resource != "action:a" {
 		t.Fatalf("expanded %+v", page.Items)
 	}
-	for _, q := range []string{"?state=lost", "?from=yesterday", "?resolved=maybe", "?limit=0", "?offset=x"} {
+	// A workspace has its own kinds: backups of a Proxmox cluster are not
+	// Infrastructure's, whatever family they come from.
+	add("proxmox.guest", "guest:1", "Start guest", "succeeded", "5 minutes", false)
+	add("proxmox.backup", "guest:1", "Back up guest", "succeeded", "4 minutes", false)
+	add("compose.up", "stack:s", "Start shop", "succeeded", "3 minutes", false)
+	get("/api/jobs/groups?workspace=infrastructure", u, &p)
+	if got := names(p); got != "Start shop|Start guest" || p.Total != 2 || p.Groups[0].Latest.Workspace != "infrastructure" {
+		t.Fatalf("workspace groups %s %+v", got, p)
+	}
+	get("/api/jobs?workspace=backup-recovery", u, &page)
+	if len(page.Items) != 1 || page.Items[0].Label != "Back up guest" || page.Items[0].Workspace != "backup-recovery" {
+		t.Fatalf("workspace %+v", page.Items)
+	}
+	get("/api/jobs?workspace=observe", u, &page)
+	if len(page.Items) != 0 {
+		t.Fatalf("empty workspace %+v", page.Items)
+	}
+	if code := get("/api/jobs?workspace=nowhere", u, nil); code != 400 {
+		t.Fatalf("unknown workspace %d", code)
+	}
+	for _, q := range []string{"?workspace=nowhere", "?state=lost", "?from=yesterday", "?resolved=maybe", "?limit=0", "?offset=x"} {
 		if code := get("/api/jobs/groups"+q, u, nil); code != 400 {
 			t.Fatalf("%s: %d", q, code)
 		}

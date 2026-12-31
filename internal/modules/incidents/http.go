@@ -13,6 +13,7 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 )
 
 // Register adds the module's routes.
@@ -85,6 +86,9 @@ type IncidentPage struct {
 	Next int64 `json:"next"`
 }
 
+// List answers GET /api/incidents, also for another module.
+func (m *Module) List(w http.ResponseWriter, r *http.Request) { m.list(w, r) }
+
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	state := q.Get("state")
@@ -120,6 +124,12 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			*dst = &t
 		}
 	}
+	workspace := q.Get("workspace")
+	if workspace != "" && !pluginkit.ValidArea(workspace) {
+		platform.Error(w, 400, "workspace must be a workspace's ID, such as infrastructure")
+		return
+	}
+	placed := m.placedIn(r.Context())
 	u := platform.CurrentUser(r)
 	v := m.viewerOf(r)
 	out := IncidentPage{Items: []*Incident{}}
@@ -135,7 +145,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
  AND ($7='' OR EXISTS(SELECT 1 FROM incident_responders x WHERE x.incident_id=i.id AND x.user_id::text=$7))
  AND ($8='' OR EXISTS(SELECT 1 FROM incident_resources x WHERE x.incident_id=i.id AND x.asset_id::text=$8))
  AND ($9='' OR EXISTS(SELECT 1 FROM escalation_policies p WHERE p.id=i.escalation_policy_id AND p.team_id::text=$9))
- ORDER BY i.number DESC LIMIT $10`, state, cursor, severity, q.Get("q"), from, to, mineOf(q.Get("mine"), u.ID), q.Get("asset"), q.Get("team"), limit*2)
+ AND ($18='' OR EXISTS(SELECT 1 FROM incident_resources x WHERE x.incident_id=i.id AND (x.asset_id::text=ANY(string_to_array($18,','))
+  OR x.environment_id::text IN (SELECT a.source_ref FROM inventory_assets a WHERE a.id::text=ANY(string_to_array($18,',')) AND a.kind IN ('server','cluster')))))
+ AND `+placed+`
+ ORDER BY i.number DESC LIMIT $10`, append([]any{state, cursor, severity, q.Get("q"), from, to, mineOf(q.Get("mine"), u.ID), q.Get("asset"), q.Get("team"), limit * 2}, append(placeArgs(workspace), q.Get("on"))...)...)
 		if err != nil {
 			platform.Error(w, 500, "Could not load incidents")
 			return
@@ -169,6 +182,10 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			cursor = 0
 			break
 		}
+	}
+	if err := m.place(r.Context(), out.Items); err != nil {
+		platform.Error(w, 500, "Could not read incidents")
+		return
 	}
 	if len(out.Items) == limit {
 		out.Next = out.Items[len(out.Items)-1].Number
@@ -210,6 +227,9 @@ type IncidentInput struct {
 	AssetIDs           []string         `json:"assetIds"`
 	EscalationPolicyID string           `json:"escalationPolicyId"`
 	Responders         []ResponderInput `json:"responders"`
+	// Workspace is the id of the workspace it is declared in, when that is
+	// not Incidents: it lists there too.
+	Workspace string `json:"workspace"`
 }
 
 func (m *Module) create(w http.ResponseWriter, r *http.Request) {
@@ -223,6 +243,10 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	in.Title = strings.TrimSpace(in.Title)
 	if in.Title == "" || len(in.Title) > 200 || in.Severity < 1 || in.Severity > 4 {
 		platform.Error(w, 400, "An incident needs a title of up to 200 characters and a severity of 1–4")
+		return
+	}
+	if in.Workspace != "" && !pluginkit.ValidArea(in.Workspace) {
+		platform.Error(w, 400, "workspace must be a workspace's ID, such as infrastructure")
 		return
 	}
 	if inTenant(r.Context()) && len(in.Resources)+len(in.AssetIDs) > 0 {
@@ -254,7 +278,7 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 	req := Request{Title: in.Title, Summary: in.Summary, Severity: in.Severity, Source: "manual", Resources: in.Resources, EscalationPolicyID: in.EscalationPolicyID, Actor: actorOf(u)}
 	id, err := m.insert(ctx, tx, req, Rule{}, "", "")
 	if err == nil {
-		_, err = tx.Exec(ctx, `UPDATE incidents SET signal_count=0 WHERE id=$1`, id)
+		_, err = tx.Exec(ctx, `UPDATE incidents SET signal_count=0,made_in=$2 WHERE id=$1`, id, in.Workspace)
 	}
 	for _, rp := range in.Responders {
 		if err == nil {

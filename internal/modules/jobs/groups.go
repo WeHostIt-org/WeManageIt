@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
+	"wemanageit/internal/sections"
 )
 
 // groupDays is how far back groups look when from is not given.
@@ -54,6 +56,21 @@ type jobFilter struct {
 	states   []string
 	from, to *time.Time
 	resolved string
+	// in is the kinds of the workspace asked for, those of every one when nil.
+	in *sections.Match
+}
+
+// inWorkspace is the condition on a workspace's kinds and its parameters,
+// numbered from first: always the same five, so queries do not change shape.
+func (f jobFilter) inWorkspace(first int) string {
+	return "(NOT $" + strconv.Itoa(first) + "::boolean OR " + sections.Match{}.SQL("kind", first+1) + ")"
+}
+
+func (f jobFilter) workspaceArgs() []any {
+	if f.in == nil {
+		return append([]any{false}, sections.JobsIn("").Args()...)
+	}
+	return append([]any{true}, f.in.Args()...)
 }
 
 func parseFilter(w http.ResponseWriter, r *http.Request) (jobFilter, bool) {
@@ -87,6 +104,14 @@ func parseFilter(w http.ResponseWriter, r *http.Request) (jobFilter, bool) {
 	if f.resolved != "" && f.resolved != "true" && f.resolved != "false" {
 		platform.Error(w, 400, "resolved is true or false")
 		return f, false
+	}
+	if id := q.Get("workspace"); id != "" {
+		if !pluginkit.ValidArea(id) {
+			platform.Error(w, 400, "workspace must be a workspace's ID, such as infrastructure")
+			return f, false
+		}
+		in := sections.JobsIn(id)
+		f.in = &in
 	}
 	return f, true
 }
@@ -123,22 +148,23 @@ func (m *Module) groups(w http.ResponseWriter, r *http.Request) {
 	}
 	// Whether a job fails now is read from all its runs since from, so a
 	// filter such as state=failed does not make every job look failing.
-	const grouped = `WITH g AS (SELECT key,count(*) FILTER(WHERE m) AS runs,count(*) FILTER(WHERE m AND state='failed') AS failed,
+	grouped := `WITH g AS (SELECT key,count(*) FILTER(WHERE m) AS runs,count(*) FILTER(WHERE m AND state='failed') AS failed,
   count(*) FILTER(WHERE m AND state='failed' AND resolved_at IS NULL) AS unresolved,min(created_at) FILTER(WHERE m) AS first,max(created_at) FILTER(WHERE m) AS last,
   max(COALESCE(finished_at,created_at)) FILTER(WHERE m AND state='failed') AS failed_at,(array_agg(id ORDER BY sequence DESC) FILTER(WHERE m))[1] AS latest,max(sequence) FILTER(WHERE m) AS top,
   COALESCE((array_agg(state='failed' AND resolved_at IS NULL ORDER BY sequence DESC) FILTER(WHERE state IN ('succeeded','failed')))[1],false) AS current
  FROM (SELECT id,sequence,state,resolved_at,created_at,finished_at,` + jobGroup + ` AS key,
   ((cardinality($2::text[])=0 OR state=ANY($2)) AND ($3='' OR kind=$3) AND ($4='' OR resource=$4) AND ($5='-' OR tag=$5) AND ($6='' OR actor=$6)
-   AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at<$8) AND ($9='' OR strpos(lower(label||' '||resource),lower($9))>0)) AS m
+   AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at<$8) AND ($9='' OR strpos(lower(label||' '||resource),lower($9))>0) AND ` + f.inWorkspace(11) + `) AS m
   FROM jobs WHERE created_at>=$1 AND kind<>ALL($10::text[])) j GROUP BY key HAVING bool_or(m)) `
 	args := []any{page.From, f.states, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), f.resolved, f.to, strings.TrimSpace(q.Get("q")), hiddenKinds(r.Context())}
+	args = append(args, f.workspaceArgs()...)
 	err := pgx.BeginTxFunc(r.Context(), m.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(r.Context(), grouped+`SELECT count(*),count(*) FILTER(WHERE current),count(*) FILTER(WHERE failed>0 AND NOT current) FROM g`, args...).
 			Scan(&page.Total, &page.Failing, &page.Recovered); err != nil {
 			return err
 		}
 		rows, err := tx.Query(r.Context(), grouped+`SELECT key,current,runs,failed,unresolved,first,last,failed_at,latest::text FROM g
- ORDER BY current DESC,(failed>0) DESC,top DESC LIMIT $11 OFFSET $12`, append(args, page.Limit, page.Offset)...)
+ ORDER BY current DESC,(failed>0) DESC,top DESC LIMIT $16 OFFSET $17`, append(args, page.Limit, page.Offset)...)
 		if err != nil {
 			return err
 		}
@@ -160,6 +186,7 @@ func (m *Module) groups(w http.ResponseWriter, r *http.Request) {
 		}
 		found := map[string]Job{}
 		for _, j := range list {
+			j.Workspace = sections.WorkspaceOfJob(j.Kind)
 			found[j.ID] = j
 		}
 		for i := range page.Groups {

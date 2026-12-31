@@ -158,11 +158,18 @@ func TestWK4Review(t *testing.T) {
 	}
 
 	// 2. Per-person search limits, stored in the database.
-	if _, err := h.m.DB.Exec(ctxP, `UPDATE work_rate SET count=$2 WHERE user_id=$1 AND kind='search'`, op.id, searchesPerMinute); err != nil {
-		t.Fatal(err)
+	// Twice at most: a new minute in between starts a new count.
+	limited := false
+	for range 2 {
+		if _, err := h.m.DB.Exec(ctxP, `UPDATE work_rate SET count=$2 WHERE user_id=$1 AND kind='search'`, op.id, searchesPerMinute); err != nil {
+			t.Fatal(err)
+		}
+		if limited = h.resp(op, "GET", "/api/work/search?wql=", nil).Code == 429; limited {
+			break
+		}
 	}
-	if r := h.resp(op, "GET", "/api/work/search?wql=", nil); r.Code != 429 {
-		t.Fatalf("search past the limit: %d", r.Code)
+	if !limited {
+		t.Fatal("search past the limit was answered")
 	}
 	// Work's queries cannot write.
 	err := h.m.readQuery(ctxP, func(q querier) error {

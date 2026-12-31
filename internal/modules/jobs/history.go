@@ -12,13 +12,15 @@ import (
 
 	"wemanageit/internal/platform"
 	"wemanageit/internal/secretscan"
+	"wemanageit/internal/sections"
 )
 
 // maxSearched bounds how many executions a content search decrypts.
 const maxSearched = 2000
 
 // history lists executions, newest first, with filters: state (one or
-// several, comma-separated), kind,
+// several, comma-separated), kind, workspace (one's id: the kinds that
+// belong to it),
 // resource (a runnable such as action:<id>), tag, actor, resolved, a
 // date range (from, to: RFC 3339), group (a job and target's key from
 // groups) and a content search (q) over labels and decrypted output.
@@ -48,7 +50,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.DB.Query(r.Context(), `SELECT `+columns+`,output FROM jobs WHERE (cardinality($1::text[])=0 OR state=ANY($1)) AND ($2::bigint=0 OR sequence<$2)
  AND ($3='' OR kind=$3) AND ($4='' OR resource=$4) AND ($5='-' OR tag=$5) AND ($6='' OR actor=$6)
  AND ($7='' OR ($7='true')=(resolved_at IS NOT NULL)) AND ($8::timestamptz IS NULL OR created_at>=$8) AND ($9::timestamptz IS NULL OR created_at<$9)
- AND kind<>ALL($11::text[]) AND ($12='' OR `+jobGroup+`=$12) ORDER BY sequence DESC LIMIT $10`, f.states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), f.resolved, f.from, f.to, scan, hiddenKinds(r.Context()), q.Get("group"))
+ AND kind<>ALL($11::text[]) AND ($12='' OR `+jobGroup+`=$12) AND `+f.inWorkspace(13)+` ORDER BY sequence DESC LIMIT $10`, append([]any{f.states, before, q.Get("kind"), q.Get("resource"), tagFilter(q), q.Get("actor"), f.resolved, f.from, f.to, scan, hiddenKinds(r.Context()), q.Get("group")}, f.workspaceArgs()...)...)
 	if err != nil {
 		platform.Error(w, 500, "Could not load executions")
 		return
@@ -69,6 +71,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 			j.Progress = &Progress{}
 			_ = json.Unmarshal(progress, j.Progress)
 		}
+		j.Workspace = sections.WorkspaceOfJob(j.Kind)
 		searched++
 		last = j.Sequence
 		if search != "" && !strings.Contains(strings.ToLower(j.Label), search) {

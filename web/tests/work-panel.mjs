@@ -305,6 +305,24 @@ try {
   );
   if (shots) await page.screenshot({ path: path.join(shots, "children.png") });
 
+  // Help opens the page's guide over the project and stays open (#71); Back
+  // returns to the project with its issue.
+  const project = page.url();
+  await page
+    .getByRole("link", { name: /open the guide/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/#wiki\/work/);
+  await expect(
+    page.getByRole("heading", { name: "Work", level: 1 }),
+  ).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  assert.match(page.url(), /#wiki\/work/, "the guide stays open");
+  if (shots) await page.screenshot({ path: path.join(shots, "guide.png") });
+  await page.goBack();
+  await expect(panel).toBeVisible();
+  assert.equal(page.url(), project);
+
   // Its own page is one link away.
   await panel.getByRole("link", { name: /own page/ }).click();
   await expect(

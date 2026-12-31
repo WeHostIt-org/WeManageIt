@@ -2682,6 +2682,10 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 				return workModule.CanBrowse(ctx, userID, id)
 			case "work_project":
 				return workModule.CanBrowseProject(ctx, userID, id)
+			case "business_company":
+				if a.HasRight(ctx, userID, business.CustomersRead) || a.HasRight(ctx, userID, business.CustomersManage) {
+					return true
+				}
 			case "error_project":
 				// As Errors' own pages: Read errors, Errors, or reading everything.
 				if a.HasRight(ctx, userID, "errors.read") || a.HasRight(ctx, userID, "errors.manage") {
@@ -4226,12 +4230,63 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	if err != nil {
 		return nil, err
 	}
-	businessModule.HoldsRight, businessModule.Staff = a.HoldsRight, staffAccounts(db)
+	businessModule.HoldsRight, businessModule.Staff, businessModule.Vault = a.HoldsRight, staffAccounts(db), vault
+	businessModule.Assets = businessAssets(inventoryModule)
+	businessModule.Accounts, businessModule.Devices = businessAccounts(a, db), businessDevices(inventoryModule, db, has("devices"))
+	if has("incidents") {
+		businessModule.Incidents = incidentModule.List
+	}
+	businessModule.Signals = businessSignals(db, has("work"), has("uptime"))
+	businessModule.ActiveUser = a.ActiveUser
+	if has("costs") {
+		businessModule.ServerCosts = businessServerCosts(costModule, db)
+	}
+	if has("work") {
+		businessModule.Effort, businessModule.WorkProjects = businessEffort(db), businessProjects(db)
+		businessModule.Support = businessSupport(db)
+		businessModule.Away, businessModule.Back = work.RecordAbsence, work.EndAbsence
+		businessModule.Hours, businessModule.Worked = businessHours(db), businessWorked(db)
+	}
+	businessModule.Can, businessModule.HasMail = a.HasRight, a.HasMail
+	businessModule.Mail = func(ctx context.Context, to, subject, body, name string, file []byte) error {
+		if name != "" {
+			kind := "text/csv; charset=utf-8"
+			if strings.HasSuffix(name, ".pdf") {
+				kind = "application/pdf"
+			}
+			ctx = alerts.WithFiles(ctx, alerts.Attachment{Name: name, ContentType: kind, Data: file})
+		}
+		return a.SendInstanceMail(ctx, to, subject, body)
+	}
+	businessModule.Base = actionModule.PublicURL
+	if has("flows") {
+		wirePlaybooks(businessModule, flowModule)
+	}
+	businessModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
+	businessModule.Tell = func(ctx context.Context, account string, n business.Note) error {
+		return notifyModule.Personal(ctx, account, notify.PersonalNote{Type: n.Type, Severity: "info", Title: n.Title, Body: n.Body, Link: n.Link, Context: "Business", InboxAlways: true})
+	}
+	if has("changes") {
+		businessModule.Calendar = &business.Calendar{Active: changeModule.FeedTokenActive, Make: changeModule.MakeFeedToken, Text: changes.ICalText, Line: changes.ICalLine,
+			Owner: func(ctx context.Context, token, path string) (string, error) {
+				id, err := changeModule.FeedOwner(ctx, token)
+				if err == nil && !a.UserCan(ctx, id, "GET", path, nil) {
+					err = errors.New("not allowed")
+				}
+				return id, err
+			}}
+	}
 	businessModule.Register(route("business", private))
+	businessModule.RegisterPublic(route("business", public))
 	if has("business") {
 		workModule.OrgsChanged = businessModule.OrgsChanged
 	}
-	lead("business", func(ctx context.Context) error { businessModule.OrgsChanged(tenant.AsPlatform(ctx)); return nil })
+	lead("business", func(ctx context.Context) error {
+		ctx = tenant.AsPlatform(ctx)
+		businessModule.OrgsChanged(ctx)
+		go businessModule.Run(ctx, func(err error) { slog.ErrorContext(ctx, "Business: today's scores were not kept", "error", err) })
+		return nil
+	})
 	// Errors: what applications report, grouped into issues
 	// (docs/ERROR-TRACKING.md).
 	errorTracking, err := errortracking.New(migrationCtx, db, vault)
