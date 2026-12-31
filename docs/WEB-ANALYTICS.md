@@ -86,6 +86,12 @@ The **Web analytics** dashboard widget shows a site's five numbers.
 
 Choose a CSV file with a date column and visitors or page views, and optionally one of page, source, referrer, medium, campaign, country, device, browser, operating system or event. Column names as other tools write them are understood. A file is at most 10 MiB. Days the site already counted itself are skipped, and importing a file again replaces its numbers. Imported totals have no visits behind them, so filters leave them out.
 
+## Ad clicks
+
+Ad networks put an ID on the link that someone clicked: `fbclid`, `gclid`, `gbraid`, `wbraid` or `ttclid`. It is dropped like other parameters unless you turn on **Keep Ad Clicks** in the site's settings. Then the ID that began a visit is kept with it, so [Advertising](ADVERTISING.md#count-your-own-results) can say which ad led to a goal and, if you choose so there, tell the network.
+
+The network may be able to tell who clicked. Say in your privacy notice that you keep this ID, and ask for consent where the law wants it. This is off for every site until someone turns it on, and tenants' sites do not have it.
+
 ## Reports by message
 
 A site can send its numbers every Monday or on the first of the month, as a **Web Analytics Report** [alert](ALERTS.md). Tenants' sites do not have this yet.

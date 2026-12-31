@@ -129,7 +129,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Network Quality | `wmi_network_quality`, `wmi_network_quality_links`, `wmi_network_quality_paths`: links between the Servers you may read, with their state, latest numbers and captured paths |
 | Errors | `wmi_errors_projects`, `wmi_errors_issues`, `wmi_errors_issue`, `wmi_errors_event`: the applications whose errors are collected, their issues, and an event with its stack trace. Values come from applications and their users and are marked as data |
 | Web Analytics | `wmi_web_analytics_sites`, `wmi_web_analytics_report`: your websites, and the visits, sources, pages and goals of one of them. Values come from visitors' browsers and are marked as data |
-| Advertising | `wmi_advertising_overview`, `wmi_advertising_campaigns`: the ad accounts you may see, their spend by day and currency, and their campaigns. Names come from the ad networks and are marked as data |
+| Advertising | `wmi_advertising_overview`, `wmi_advertising_campaigns`, `wmi_advertising_ads`, `wmi_advertising_report`, `wmi_advertising_patterns`, `wmi_advertising_limits`, `wmi_advertising_queue`, `wmi_advertising_rules`, `wmi_advertising_experiments`, `wmi_advertising_library`, `wmi_advertising_research`: the ad accounts you may see, their spend, campaigns and ads, reports and what winning ads share, spending limits, changes under way, rules, experiments, the library and other companies' ads. Names come from the ad networks and are marked as data |
 | Delivery Metrics | `wmi_delivery_metrics`, `wmi_delivery_metrics_deployments`: the four numbers of the services you may read, and the deployments behind them |
 | Docs | `wmi_docs_search`: passages from these guides, with a link to the page |
 | Docs Spaces | `wmi_docs_list_spaces`, `wmi_docs_search_pages`, `wmi_docs_get_page`: the Docs spaces and pages you may read, through the space and page rules as you, secrets masked |
@@ -152,6 +152,7 @@ A read tool's calls can only read: anything but `GET` (and the read-only Observe
 | --- | --- | --- |
 | `wmi_plans_propose` | Propose | The reviewed plan is recorded; nothing runs |
 | `wmi_observe_propose_alert_rule` | Propose | The alert rule is created **paused**, for review |
+| `wmi_advertising_propose_change` | Propose | The campaign, ad set or ad is paused, or gets the new budget, through the Publishing Queue and under every spending limit. It always waits for a person, and no tool can start or publish an ad |
 | `wmi_dashboards_propose` | Propose | The dashboard is created as the person's own |
 | `wmi_automation_propose_item` | Propose | The item is validated when proposed (the approver sees the change) and saved as a new version on approval, through the workspace's protection rules |
 | `wmi_remote_request_access` | Act | An access request for the connection opens as the person, for its approvers to answer as usual; it never opens a session and is never break-glass |
