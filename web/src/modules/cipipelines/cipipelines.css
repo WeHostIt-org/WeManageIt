@@ -1,0 +1,322 @@
+.ci-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 20px 0;
+}
+.ci-bar .segmented {
+  margin: 0;
+  gap: 0;
+  flex-wrap: nowrap;
+  border: 1px solid var(--edge);
+}
+.ci-bar .segmented button {
+  min-height: 42px;
+}
+.ci-bar input[type="search"] {
+  flex: 1 1 220px;
+  width: auto;
+  min-width: 0;
+}
+.ci-problems {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.ci-sections {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.ci-count {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 6px;
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.status-text.ci-running {
+  color: var(--cyan);
+}
+:is(.status-text.ci-running, .ci-stages .running) svg {
+  animation: spin 2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.status-text.ci-running, .ci-stages .running) svg {
+    animation: none;
+  }
+}
+:root[data-reduce-motion="true"]
+  :is(.status-text.ci-running, .ci-stages .running)
+  svg {
+  animation: none;
+}
+
+/* A button that looks like the name it is. */
+button.ci-name {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font-weight: 600;
+  font-size: 1rem;
+  text-align: start;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+button.ci-name:hover {
+  color: var(--cyan);
+  text-decoration: underline;
+}
+
+.ci-rows,
+.ci-runs,
+.ci-stages,
+.ci-jobs ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ci-rows > li {
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 1.4fr) minmax(180px, 1.3fr) minmax(170px, 0.9fr)
+    112px;
+  gap: 8px 20px;
+  align-items: center;
+  padding: 14px 20px;
+  border-top: 1px solid var(--edge);
+}
+.ci-rows > li:first-child {
+  border-top: 0;
+}
+.ci-what,
+.ci-when {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  justify-items: start;
+}
+.ci-when > .ci-progress {
+  justify-self: stretch;
+}
+.ci-what > span,
+.ci-when > span:not(.status-text),
+.ci-runs > li > span,
+.ci-caption {
+  color: var(--secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.ci-do {
+  justify-self: end;
+}
+@container (max-width: 860px) {
+  .ci-rows > li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .ci-do {
+    justify-self: start;
+  }
+}
+
+.ci-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+.ci-stages li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.ci-stages li svg {
+  flex: none;
+}
+.ci-stages .running {
+  color: var(--cyan);
+  border-color: currentColor;
+}
+.ci-stages .passed svg {
+  color: var(--ci-good);
+}
+.ci-stages .failed {
+  color: var(--ci-bad);
+  border-color: currentColor;
+}
+.ci-stages .waiting {
+  border-color: currentColor;
+}
+:root {
+  --ci-good: #1f7a4d;
+  --ci-bad: #b3261e;
+}
+:root[data-theme="dark"] {
+  --ci-good: #7fd6a4;
+  --ci-bad: #ff9a94;
+}
+
+.ci-progress {
+  height: 6px;
+  margin: 3px 0;
+  border-radius: 9px;
+  background: var(--panel-raised);
+  overflow: hidden;
+}
+.ci-progress i {
+  display: block;
+  height: 100%;
+  background: var(--cyan);
+}
+
+.ci-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr));
+  gap: 20px;
+}
+:is(.ci-cards, .ci-sections) > .rpanel {
+  margin: 0;
+  min-width: 0;
+}
+.ci-cards .rpanel > header h2 {
+  overflow-wrap: anywhere;
+}
+.ci-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 34px;
+}
+.ci-bars i {
+  flex: 0 1 10%;
+  border-radius: 2px;
+  background: var(--edge);
+}
+.ci-bars .passed {
+  background: var(--ci-good);
+  opacity: 0.75;
+}
+.ci-bars .failed {
+  background: var(--ci-bad);
+}
+.ci-bars .running {
+  background: var(--cyan);
+}
+.ci-caption {
+  margin: 4px 0 14px;
+}
+.ci-runs > li {
+  display: grid;
+  gap: 5px;
+  padding: 14px 0;
+  border-top: 1px solid var(--edge);
+}
+.ci-runs > li:last-child {
+  padding-bottom: 0;
+}
+.ci-runs > li > div:not(.ci-progress) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ci-choose,
+.ci-detail {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.ci-choose p,
+.ci-detail p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.ci-projects {
+  display: grid;
+  gap: 2px;
+  max-height: min(340px, 40vh);
+  overflow: auto;
+  padding: 6px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+}
+.ci-projects small {
+  display: block;
+  color: var(--secondary);
+}
+.ci-projects span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ci-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  align-items: center;
+  color: var(--secondary);
+}
+.ci-facts .mono {
+  overflow-wrap: anywhere;
+}
+.ci-jobs h3,
+.ci-log h3 {
+  margin: 0 0 4px;
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
+}
+.ci-jobs li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 0;
+  border-top: 1px solid var(--edge);
+}
+.ci-jobs li > .status-text {
+  flex: 1 1 200px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ci-jobs li > span:not(.status-text) {
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+/* Below what the dialog scrolls, or an error. */
+.ci-actions {
+  margin-top: 18px;
+}
+.ci-log {
+  min-width: 0;
+}
+.ci-log pre {
+  margin: 0;
+  max-height: 320px;
+  overflow: auto;
+  padding: 12px 14px;
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: #0b0e10;
+  color: #dfe6ec;
+  font:
+    0.8125rem/1.55 ui-monospace,
+    Consolas,
+    monospace;
+  white-space: pre;
+}

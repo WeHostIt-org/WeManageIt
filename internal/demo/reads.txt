@@ -255,7 +255,13 @@ allow  /api/changes/timeline
 allow  /api/changes/timeline/settings
 allow  /api/chatops
 allow  /api/chatops/activity
+allow  /api/chatops/config
+allow  /api/chatops/config/versions
 allow  /api/checkouts
+refuse /api/ci-pipelines
+refuse /api/ci-pipelines/log
+refuse /api/ci-pipelines/pipeline
+refuse /api/ci-pipelines/projects
 allow  /api/ci-results
 allow  /api/ci-tests
 allow  /api/cloud

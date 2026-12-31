@@ -71,6 +71,14 @@ func (e *LimitedError) Error() string {
 	return e.Host + " takes no more requests from this account until " + e.Until.UTC().Format("15:04 MST")
 }
 
+// StatusError is a provider's answer that was not a success.
+type StatusError struct {
+	Host   string
+	Status int
+}
+
+func (e *StatusError) Error() string { return fmt.Sprintf("%s answered %d", e.Host, e.Status) }
+
 // maxHold bounds how long a provider's answer holds back an account.
 const maxHold = time.Hour
 
@@ -170,7 +178,7 @@ func apiCall(ctx context.Context, c Credential, method, address string, header m
 		}
 	}
 	if res.StatusCode >= 300 {
-		return fmt.Errorf("%s answered %d", req.URL.Host, res.StatusCode)
+		return &StatusError{req.URL.Host, res.StatusCode}
 	}
 	if out == nil {
 		return nil

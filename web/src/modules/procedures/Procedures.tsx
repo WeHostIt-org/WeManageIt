@@ -1,6 +1,7 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { useEffect, useState, type FormEvent } from "react";
 import { ArrowDown, ArrowUp, Plus, Play, Workflow } from "lucide-react";
+import { makeHash } from "../chatops/panel";
 import { api, message, type Resource } from "../../lib/api";
 import {
   Details,
@@ -658,6 +659,11 @@ export default function Procedures({ workspace }: { workspace?: string }) {
                   Run Procedure
                 </button>
                 <button onClick={() => setEditing(p)}>Edit</button>
+                <button
+                  onClick={() => (location.hash = makeHash("procedure", p.id))}
+                >
+                  Make a Chat Command
+                </button>
                 {p.webhook && (
                   <button
                     onClick={() =>

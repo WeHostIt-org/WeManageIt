@@ -36,6 +36,14 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/chatops/connections/{id}", m.remove)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/register", m.register)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/test", m.test)
+	mux.HandleFunc("GET /api/chatops/config", m.readConfig)
+	mux.HandleFunc("PUT /api/chatops/config", m.saveDraft)
+	mux.HandleFunc("POST /api/chatops/config/discard", m.discardDraft)
+	mux.HandleFunc("POST /api/chatops/config/publish", m.publishConfig)
+	mux.HandleFunc("GET /api/chatops/config/versions", m.configVersions)
+	mux.HandleFunc("POST /api/chatops/config/versions/{number}/restore", m.restoreConfig)
+	mux.HandleFunc("POST /api/chatops/config/try", m.tryCommand)
+	mux.HandleFunc("POST /api/chatops/config/test", m.testDesign)
 	mux.HandleFunc("POST /api/chatops/links/code", m.newCode)
 	mux.HandleFunc("DELETE /api/chatops/links/{id}", m.unlink)
 	mux.HandleFunc("POST /api/chatops/requests/{id}/confirm", m.confirmRequest)
@@ -95,6 +103,15 @@ type Overview struct {
 	Groups []string `json:"groups"`
 	// Base is Core's public address, empty when it is not set.
 	Base string `json:"base"`
+	// Stats count today's commands, for those who manage connections.
+	Stats *Stats `json:"stats,omitempty"`
+}
+
+// Stats are the commands from chat since midnight, in the time zone of
+// messages.
+type Stats struct {
+	Commands int `json:"commands"`
+	Refused  int `json:"refused"`
 }
 
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
@@ -124,6 +141,16 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	for _, name := range []string{"discord", "slack", "telegram", "matrix", "mattermost"} {
 		p := providers[name]
 		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets), AppOnly: p.AppOnly})
+	}
+	if out.Manage {
+		cfg, _ := m.config(ctx)
+		now := m.now().In(cfg.zone())
+		out.Stats = &Stats{}
+		if err := m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE outcome='refused') FROM chatops_activity WHERE tenant_id=$1 AND at>=$2`, tenantOf(ctx),
+			time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())).Scan(&out.Stats.Commands, &out.Stats.Refused); err != nil {
+			fail(w, r, err)
+			return
+		}
 	}
 	s := &session{m: m, c: Connection{tenant: tenant.Of(ctx)}}
 	for _, g := range Groups {
@@ -456,6 +483,7 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, action, c.Name, before, c.state())
+	m.tellPlatform(ctx, c)
 	out, err := m.connection(ctx, c.ID)
 	if err != nil {
 		fail(w, r, err)

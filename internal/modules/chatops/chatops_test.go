@@ -35,11 +35,13 @@ type sent struct {
 	method, path, auth string
 	body               map[string]any
 	list               []any
+	kind               string
+	raw                []byte
 }
 
 func (c *chat) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b, _ := io.ReadAll(r.Body)
-	x := sent{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization")}
+	x := sent{method: r.Method, path: r.URL.Path, auth: r.Header.Get("Authorization"), kind: r.Header.Get("Content-Type"), raw: b}
 	if json.Unmarshal(b, &x.body) != nil {
 		_ = json.Unmarshal(b, &x.list)
 	}
@@ -48,7 +50,12 @@ func (c *chat) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	n := len(c.sent)
 	c.mu.Unlock()
 	id := strconv.Itoa(1000 + n)
-	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n}})
+	base := ""
+	if c.srv != nil {
+		base = c.srv.URL
+	}
+	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n},
+		"upload_url": base + "/upload", "file_id": "F0CHART", "file_infos": []map[string]string{{"id": "mmfile"}}, "content_uri": "mxc://example.com/chart"})
 }
 
 func (c *chat) take() []sent {
@@ -316,6 +323,15 @@ func (r *rig) request(c Connection, x message) *http.Request {
 	case "discord":
 		in := map[string]any{"id": x.id, "application_id": "123456789012", "type": 2, "token": "interaction-token", "channel_id": x.channel, "member": map[string]any{"user": map[string]any{"id": x.user, "username": "Ann Example"}},
 			"data": map[string]any{"name": "wmi", "options": []map[string]any{{"name": "command", "value": x.text}}}}
+		if raw, ok := strings.CutPrefix(x.text, "\x00/"); ok {
+			name, rest, _ := strings.Cut(raw, " ")
+			options := []map[string]any{}
+			for _, w := range split(rest) {
+				k, v, _ := strings.Cut(w, "=")
+				options = append(options, map[string]any{"name": k, "type": 3, "value": v})
+			}
+			in["data"] = map[string]any{"name": name, "options": options}
+		}
 		if x.value != "" {
 			in["type"], in["data"], in["message"] = 3, map[string]any{"custom_id": x.value}, map[string]any{"id": "55"}
 		}
@@ -326,6 +342,11 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		return q
 	case "slack":
 		f := url.Values{"team_id": {"T0EXAMPLE"}, "user_id": {x.user}, "user_name": {"ann"}, "channel_id": {x.channel}, "text": {x.text}, "trigger_id": {x.id}}
+		if raw, ok := strings.CutPrefix(x.text, "\x00"); ok {
+			name, rest, _ := strings.Cut(raw, " ")
+			f.Set("command", name)
+			f.Set("text", rest)
+		}
 		if x.value != "" {
 			f = url.Values{"payload": {string(js(map[string]any{"type": "block_actions", "team": map[string]string{"id": "T0EXAMPLE"}, "user": map[string]string{"id": x.user}, "channel": map[string]string{"id": x.channel}, "trigger_id": x.id, "actions": []map[string]string{{"value": x.value}}}))}}
 		}
@@ -340,6 +361,10 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		user, _ := strconv.ParseInt(x.user, 10, 64)
 		room, _ := strconv.ParseInt(x.channel, 10, 64)
 		msg := map[string]any{"message_id": 9, "date": x.at.Unix(), "from": map[string]any{"id": user, "username": "ann"}, "chat": map[string]any{"id": room}, "text": "/wmi@examplebot " + x.text}
+		// A text that starts with a zero byte is sent as it is.
+		if raw, ok := strings.CutPrefix(x.text, "\x00"); ok {
+			msg["text"] = raw
+		}
 		in := map[string]any{"update_id": id, "message": msg}
 		if x.value != "" {
 			in = map[string]any{"update_id": id, "callback_query": map[string]any{"id": "cb", "from": msg["from"], "data": x.value, "message": msg}}
@@ -658,10 +683,22 @@ func TestDiscordSubcommands(t *testing.T) {
 	}
 	r.web(admin, "", "POST", "/api/chatops/connections/"+c.ID+"/register", nil, 200)
 	subs := registered()
-	if len(subs) != len(specs)+4 || len(subs) > 25 {
-		t.Fatalf("%d subcommands", len(subs))
+	top := len(subs)
+	if top > 25 {
+		t.Fatalf("%d subcommands", top)
 	}
+	var all []any
 	for _, x := range subs {
+		if sub := x.(map[string]any); sub["type"] == 2.0 {
+			all = append(all, sub["options"].([]any)...)
+			continue
+		}
+		all = append(all, x)
+	}
+	if len(all) != len(specs)+4 {
+		t.Fatalf("%d commands", len(all))
+	}
+	for _, x := range all {
 		sub := x.(map[string]any)
 		if sub["type"] != 1.0 || sub["description"] == "" {
 			t.Fatalf("not a subcommand: %v", sub)
@@ -711,7 +748,7 @@ func TestDiscordSubcommands(t *testing.T) {
 	// The old form still works, and has the new one registered.
 	r.chat.take()
 	r.deliver(r.request(c, message{text: "whoami"}), 200)
-	if subs := registered(); len(subs) != len(specs)+4 {
+	if subs := registered(); len(subs) != top {
 		t.Fatalf("an old command registered %d subcommands", len(subs))
 	}
 	r.deliver(r.request(c, message{text: "whoami"}), 200)
@@ -1071,7 +1108,7 @@ func TestCommands(t *testing.T) {
 	r.core.reply["GET /api/escalation-policies"] = []map[string]any{{"id": policy, "name": "Shop"}}
 	r.core.reply["GET /api/oncall/schedules"] = []map[string]any{{"id": platform.ID(), "name": "Shop"}, {"id": schedule, "name": "Night Shift"}}
 	r.core.reply["POST /api/oncall/page"] = map[string]any{"incident": map[string]any{"id": platform.ID(), "number": 7}}
-	has(t, r.say(c, "page Shop"), "Use page")
+	has(t, r.say(c, "page Shop"), `"callback_id":"wmi:page"`)
 	has(t, r.say(c, "page nobody The shop is down"), "No escalation policy or schedule")
 	has(t, r.say(c, "page shop The shop is down"), "Page Shop: The shop is down", "Confirm in WeManageIt")
 	if len(r.core.made("POST /api/oncall/page")) != 0 {
@@ -1127,7 +1164,7 @@ func TestText(t *testing.T) {
 			t.Errorf("%q stays live: %q", bad, s)
 		}
 	}
-	s := slackMessage(Message{Title: "<!here>", Lines: []string{"<!channel> <https://example.com|x>"}})
+	s := slackMessage(Message{Title: "<!here>", Lines: []string{"<!channel> <https://example.com|x>"}}, nil)
 	if b := fmt.Sprint(s); strings.Contains(b, "<!") || strings.Contains(b, "<http") || s["parse"] != "none" {
 		t.Fatal(b)
 	}
