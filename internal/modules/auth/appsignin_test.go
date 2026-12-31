@@ -311,19 +311,9 @@ func TestAppSigningKeyIsReplaced(t *testing.T) {
 		t.Fatalf("%v", first)
 	}
 	f.call(t, "POST", "/api/iam/connected-app-signing-key", nil, f.admin, 200)
-	both := published()
-	if len(both) != 2 || both[1] != first[0] || signer() != both[0] {
-		t.Fatalf("%v then %v", first, both)
-	}
-	// The old one goes an hour after it was replaced, however old it was.
-	f.exec(`UPDATE auth_app_keys SET created_at=created_at-interval '61 minutes'`)
-	if now := published(); !slices.Equal(now, both[:1]) {
-		t.Fatalf("%v", now)
-	}
-	f.call(t, "POST", "/api/iam/connected-app-signing-key", nil, f.admin, 200)
-	var kept int
-	if err := f.m.DB.QueryRow(context.Background(), `SELECT count(*) FROM auth_app_keys`).Scan(&kept); err != nil || kept != 2 {
-		t.Fatal(kept, err)
+	// The old one is withdrawn at once: it may be known to others.
+	if now := published(); len(now) != 1 || now[0] == first[0] || signer() != now[0] {
+		t.Fatalf("%v then %v", first, now)
 	}
 	// Reading the keys does not wait for one being made.
 	tx, err := f.m.DB.Begin(context.Background())

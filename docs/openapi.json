@@ -512018,7 +512018,7 @@
     },
     "/api/iam/connected-app-signing-key": {
       "post": {
-        "description": "Recent sign-in required. New ID tokens of apps registered with signIn are signed with a new key at once. The old one is still published for an hour, so nobody is interrupted. Use it when the old key may be known to others.",
+        "description": "Recent sign-in required. New ID tokens of apps registered with signIn are signed with a new key at once. The old one is withdrawn at once: a sign-in under way has to be started again. Use it when the old key may be known to others.",
         "operationId": "post_api_iam_connected_app_signing_key",
         "parameters": [
           {

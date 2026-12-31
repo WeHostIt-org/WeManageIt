@@ -15,7 +15,12 @@ export type ConnectedApp = {
   secretChangedAt: string;
   people: number;
 };
-export type AppSecret = { id: string; clientId: string; secret: string; issuer?: string };
+export type AppSecret = {
+  id: string;
+  clientId: string;
+  secret: string;
+  issuer?: string;
+};
 export type AppConnection = {
   id: string;
   name: string;

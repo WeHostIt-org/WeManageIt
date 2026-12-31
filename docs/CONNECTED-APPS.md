@@ -88,7 +88,7 @@ A person is asked once for each app, and goes straight through after that. Disco
 
 For developers: the configuration is at `<issuer>/.well-known/openid-configuration`. It is the authorization code flow, always with PKCE (`S256`) and a `state`. ID tokens are signed with RS256 and are valid for five minutes, like the access token, which only opens `userinfo`. There are no refresh tokens. `prompt=consent` and `prompt=select_account` show the page again; `none` and `login` are refused. With `max_age`, a sign-in that is older is refused, and the person signs in to WeManageIt again. The sign-ins are in the [audit trail](AUDIT.md) as `auth.connected-app.sign-in`.
 
-If the key that signs ID tokens may be known to others, replace it with `POST /api/iam/connected-app-signing-key`. The old key is still published for an hour, so that nobody's sign-in breaks.
+If the key that signs ID tokens may be known to others, replace it with `POST /api/iam/connected-app-signing-key`. The old key is withdrawn at once, so nothing signed with it is accepted by an app that reads the keys again. Someone who is signing in at that moment starts again. An app that keeps the keys for some time may accept the old one until then: restart it if the key is known to others.
 
 ## For app developers
 

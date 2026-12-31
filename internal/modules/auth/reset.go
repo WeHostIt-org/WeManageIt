@@ -450,8 +450,9 @@ func (m *Module) storeEmail(w http.ResponseWriter, r *http.Request, id, email, a
 	if action == "user.email" && platform.CurrentUser(r).Role != "admin" {
 		self = email
 	}
-	// Their stored role decides whether it is vouched for: someone who is an
-	// administrator for an hour could otherwise vouch for any address.
+	// For one's own address the stored role decides whether it is vouched for,
+	// not a role held for an hour. Someone with such a role can still enter
+	// an address for an account as an administrator, which is audited.
 	tag, err := m.DB.Exec(r.Context(), `UPDATE users SET email_self=CASE WHEN $3='' THEN '' WHEN lower(email)=lower($3) THEN email_self ELSE $3 END,email=$2,
  email_vouched=CASE WHEN $4 OR role='admin' THEN $2 ELSE email_vouched END WHERE id::text=$1`, id, email, self, action == "user.email.admin")
 	if err != nil {

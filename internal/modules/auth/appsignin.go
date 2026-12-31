@@ -108,15 +108,9 @@ func (m *Module) appBusy(w http.ResponseWriter, r *http.Request, what string) bo
 	return true
 }
 
-// appKeyStays is how long a replaced key is still published: longer than any
-// ID token signed with it is valid.
-const appKeyStays = time.Hour
-
-// publishedAppKeys are the newest key, which signs, and those it replaced a
-// short while ago.
+// publishedAppKeys is the key that signs, or nothing before the first one.
 func (m *Module) publishedAppKeys(ctx context.Context, db querier) (keys []jose.JSONWebKey, err error) {
-	rows, err := db.Query(ctx, `SELECT id::text,private_key FROM auth_app_keys k
- WHERE COALESCE((SELECT min(n.created_at) FROM auth_app_keys n WHERE n.created_at>k.created_at)>now()-make_interval(secs=>$1),true) ORDER BY created_at DESC`, appKeyStays.Seconds())
+	rows, err := db.Query(ctx, `SELECT id::text,private_key FROM auth_app_keys ORDER BY created_at DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -138,8 +132,8 @@ func (m *Module) publishedAppKeys(ctx context.Context, db querier) (keys []jose.
 	})
 }
 
-// newAppKey makes the key that signs from now on, and forgets those that are
-// no longer published. Only the first key is made when it is needed; first
+// newAppKey makes the key that signs from now on, and withdraws the one
+// before at once, since it may be known to others. Only the first key is made when it is needed; first
 // leaves one alone that another request made in the meantime.
 func (m *Module) newAppKey(ctx context.Context, tx pgx.Tx, first bool) error {
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.appkeys'))`); err != nil {
@@ -160,7 +154,7 @@ func (m *Module) newAppKey(ctx context.Context, tx pgx.Tx, first bool) error {
 	if _, err = tx.Exec(ctx, `INSERT INTO auth_app_keys(id,private_key,created_at) VALUES($1,$2,clock_timestamp())`, id, m.Vault.SealFor(appKeyUse, id, base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PrivateKey(made)))); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `DELETE FROM auth_app_keys k WHERE (SELECT min(n.created_at) FROM auth_app_keys n WHERE n.created_at>k.created_at)<=now()-make_interval(secs=>$1)`, appKeyStays.Seconds())
+	_, err = tx.Exec(ctx, `DELETE FROM auth_app_keys WHERE id::text<>$1`, id)
 	return err
 }
 
