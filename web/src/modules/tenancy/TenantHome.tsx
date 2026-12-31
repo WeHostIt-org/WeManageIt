@@ -29,6 +29,7 @@ import {
   Bug,
   Building2,
   ChartColumn,
+  Megaphone,
   ChartSpline,
   CircleUser,
   Coins,
@@ -82,6 +83,7 @@ import { LogsPanel, ServersPanel } from "./workloads";
 import { StacksPanel } from "./stacks";
 import Errors from "../errors/Errors";
 import WebAnalytics from "../webanalytics/WebAnalytics";
+import ClientAds from "../advertising/ClientAds";
 import { SecretsPanel } from "./TenantSecrets";
 import {
   assetURL,
@@ -251,6 +253,7 @@ const icons: Record<string, LucideIcon> = {
   metrics: ChartSpline,
   logs: ScrollText,
   "web-analytics": ChartColumn,
+  advertising: Megaphone,
   errors: Bug,
   oncall: Siren,
   "status-page": Radio,
@@ -600,6 +603,7 @@ export function TenantShell({
             {active === "web-analytics" && (
               <WebAnalytics user={user} tenant readOnly={readOnly} />
             )}
+            {active === "advertising" && <ClientAds />}
             {active === "errors" && (
               <Errors user={user} tenant readOnly={!operate("errors")} />
             )}

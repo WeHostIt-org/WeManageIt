@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -281,7 +282,7 @@ func TestCollectedText(t *testing.T) {
 	})}
 	found := 0
 	for _, e := range m.catalog() {
-		if !strings.HasPrefix(e.Name, "wmi_errors_") && !strings.HasPrefix(e.Name, "wmi_web_analytics_") && !strings.HasPrefix(e.Name, "wmi_advertising_") && !strings.HasPrefix(e.Name, "wmi_delivery_metrics") {
+		if e.read == nil || !strings.HasPrefix(e.Name, "wmi_errors_") && !strings.HasPrefix(e.Name, "wmi_web_analytics_") && !strings.HasPrefix(e.Name, "wmi_advertising_") && !strings.HasPrefix(e.Name, "wmi_delivery_metrics") {
 			continue
 		}
 		found++
@@ -298,7 +299,7 @@ func TestCollectedText(t *testing.T) {
 			t.Errorf("%s: %s", e.Name, text)
 		}
 	}
-	if found != 10 {
+	if found != 19 {
 		t.Error(found, "tools")
 	}
 }
@@ -629,5 +630,25 @@ func TestGetRunDecidedByRun(t *testing.T) {
 	b, _ = json.Marshal(out)
 	if err != nil || !strings.Contains(string(b), "RUN-OUTPUT-LINE") {
 		t.Fatalf("an allowed run: %s %v", b, err)
+	}
+}
+
+// TestAdChange: AI may ask to pause an ad or change a budget, never to
+// start one.
+func TestAdChange(t *testing.T) {
+	ask := map[string]any{"account": "a1", "level": "campaign", "id": "12", "name": "Spring", "why": "It costs too much", "action": "pause"}
+	if body, err := adChange(ask); err != nil || body["action"] != "pause" || body["accountId"] != "a1" {
+		t.Fatal(body, err)
+	}
+	ask["action"], ask["budget"], ask["was"] = "budget", "20000000", "30000000"
+	if body, err := adChange(ask); err != nil || body["budget"] != int64(20_000_000) || body["was"] != int64(30_000_000) {
+		t.Fatal(body, err)
+	}
+	for k, v := range map[string]string{"action": "start", "budget": "many", "level": "account", "why": ""} {
+		bad := maps.Clone(ask)
+		bad[k] = v
+		if _, err := adChange(bad); err == nil {
+			t.Errorf("%s %q was accepted", k, v)
+		}
 	}
 }

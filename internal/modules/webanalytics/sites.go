@@ -56,6 +56,10 @@ type SiteSettings struct {
 	KeepQuery []string `json:"keepQuery"`
 	Goals     []Goal   `json:"goals"`
 	Funnels   []Funnel `json:"funnels"`
+	// AdClicks keeps the ID an ad network put on the link that began a
+	// visit, so that Advertising can say which ad led to a goal. Off unless
+	// someone turns it on: the ID may tell the network who clicked.
+	AdClicks bool `json:"adClicks"`
 	// Report is off, weekly or monthly.
 	Report string `json:"report"`
 	// LogServer reads visits from the proxy's access log on a server
@@ -122,6 +126,7 @@ type stored struct {
 	Goals          []Goal   `json:"goals"`
 	Funnels        []Funnel `json:"funnels"`
 	Report         string   `json:"report"`
+	AdClicks       bool     `json:"adClicks,omitempty"`
 }
 
 const (
@@ -240,7 +245,7 @@ func (s *SiteSettings) check() string {
 }
 
 func (s SiteSettings) json() string {
-	b, _ := json.Marshal(stored{s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report})
+	b, _ := json.Marshal(stored{s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report, s.AdClicks})
 	return string(b)
 }
 
@@ -276,7 +281,7 @@ func sitesOf(ctx context.Context, q querier, now time.Time, where string, args .
 		s.tenant = tenant.ID(owner)
 		v := stored{Timezone: "UTC", KeepMonths: 24, RespectSignals: true, Report: "off"}
 		err := json.Unmarshal(raw, &v)
-		s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report = v.Timezone, v.KeepMonths, v.RespectSignals, v.KeepQuery, v.Goals, v.Funnels, v.Report
+		s.Timezone, s.KeepMonths, s.RespectSignals, s.KeepQuery, s.Goals, s.Funnels, s.Report, s.AdClicks = v.Timezone, v.KeepMonths, v.RespectSignals, v.KeepQuery, v.Goals, v.Funnels, v.Report, v.AdClicks
 		if s.KeepQuery == nil {
 			s.KeepQuery = []string{}
 		}
@@ -586,4 +591,13 @@ func (m *Module) deleteView(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audited(r, "webanalytics.view.delete", s.ID, map[string]string{"view": r.PathValue("view")}, nil)
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// AdSites are the sites whose goals Advertising may count, for someone who
+// may read them.
+func (m *Module) AdSites(r *http.Request) ([]Site, error) {
+	if !m.reads(r) {
+		return nil, nil
+	}
+	return m.sites(r.Context(), `s.tenant_id=$1`, owner(r))
 }

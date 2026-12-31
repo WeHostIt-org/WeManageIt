@@ -16,10 +16,12 @@ import {
   connectionsHash,
   count,
   daysIn,
+  many,
   money,
   networkNames,
   networks,
   overviewHash,
+  pageHash,
   periods,
   type CampaignList,
   type CampaignState,
@@ -28,6 +30,8 @@ import {
   type Overview,
   type Setup,
 } from "./model";
+import { Limits } from "./Rules";
+import type { LimitList, Queue, Worn } from "./types";
 import "./advertising.css";
 
 const maxAge = 60_000;
@@ -125,7 +129,7 @@ function Start({
             label: "Sign in to the network",
             state: connected,
             detail:
-              "WeManageIt reads campaigns and spend. It changes nothing there.",
+              "It lets WeManageIt read campaigns, and change what you ask it to.",
             go: connectionsHash,
           },
           {
@@ -138,8 +142,8 @@ function Start({
         ]}
       >
         See what every campaign spends and brings in, next to the sites and
-        services it points to. Nothing is published, and nothing is spent, from
-        here.
+        services it points to. Then make ads, publish campaigns and keep them
+        within your limits. Nothing is spent until someone starts it.
       </NotSetUp>
       {admin && (
         <p className="muted small">
@@ -192,30 +196,61 @@ function Numbers({
         </p>
       </div>
       <div className="ad-stack">
-        {o.needs.length > 0 && <Needs needs={o.needs} manage={o.manage} />}
+        <Needs needs={o.needs} manage={o.manage} />
         <div className="ad-spend">
           {o.spend.map((s) => (
             <Spend
               key={s.currency}
               spend={s}
               days={o.days}
-              many={o.spend.length > 1}
+              mixed={o.spend.length > 1}
             />
           ))}
         </div>
+        <Budgets />
         <Campaigns days={days} />
       </div>
     </>
   );
 }
 
+/** waits are what the queue needs from someone. */
+function waits(counts: Record<string, number>): [string, string, string][] {
+  const n = (k: string) => counts[k] ?? 0,
+    out: [string, string, string][] = [];
+  if (n("approval"))
+    out.push([
+      many(n("approval"), "change") + " to approve",
+      "Someone else than the person who asked has to agree.",
+      "working",
+    ]);
+  if (n("unsure"))
+    out.push([
+      many(n("unsure"), "change") + " to check",
+      "A network did not answer, so it may have been made or not.",
+      "unsure",
+    ]);
+  if (n("failed"))
+    out.push([
+      many(n("failed"), "change") + " failed",
+      "Fix what is wrong and try again, or cancel it.",
+      "failed",
+    ]);
+  return out;
+}
+
 function Needs({ needs, manage }: { needs: Need[]; manage: boolean }) {
+  const queue = useList<Queue>("/advertising/queue?limit=1", {
+    maxAge,
+    isEmpty: () => false,
+  }).data;
+  const worn =
+    useList<Worn[]>("/advertising/wearing", { maxAge }).data?.length ?? 0;
+  const jobs = waits(queue?.counts ?? {}),
+    all = needs.length + jobs.length + (worn ? 1 : 0);
+  if (!all) return null;
   return (
-    <Panel
-      title="Needs You"
-      meta={needs.length === 1 ? "1 thing" : `${needs.length} things`}
-      flush
-    >
+    <Panel title="Needs You" meta={many(all, "thing")} flush>
       <ul className="ad-needs">
         {needs.map((n) => (
           <li key={n.kind + n.connectionId + n.accountId}>
@@ -236,7 +271,63 @@ function Needs({ needs, manage }: { needs: Need[]; manage: boolean }) {
             )}
           </li>
         ))}
+        {jobs.map(([title, about, state]) => (
+          <li key={state}>
+            <div>
+              <Status tone={state === "failed" ? "bad" : "warn"}>
+                {title}
+              </Status>
+              <small>{about}</small>
+            </div>
+            <a
+              className="button"
+              href={pageHash("queue", { state })}
+              aria-label={"Open the Queue: " + title}
+            >
+              Open the Queue
+            </a>
+          </li>
+        ))}
+        {worn > 0 && (
+          <li>
+            <div>
+              <Status tone="warn">
+                {worn === 1
+                  ? "1 ad is wearing out"
+                  : `${worn} ads are wearing out`}
+              </Status>
+              <small>The same people see them too often, or click less.</small>
+            </div>
+            <a
+              className="button"
+              href={pageHash("insights", { tab: "wearing" })}
+            >
+              See Them
+            </a>
+          </li>
+        )}
       </ul>
+    </Panel>
+  );
+}
+
+function Budgets() {
+  const d = useList<LimitList>("/advertising/limits", {
+    maxAge,
+    isEmpty: () => false,
+  }).data;
+  if (!d || (!d.limits.length && !d.manage)) return null;
+  return (
+    <Panel
+      title="Budget Limits"
+      detail="This month"
+      action={
+        <a className="button" href={pageHash("rules")}>
+          Rules and Budgets
+        </a>
+      }
+    >
+      <Limits limits={d.limits} />
     </Panel>
   );
 }
@@ -244,17 +335,17 @@ function Needs({ needs, manage }: { needs: Need[]; manage: boolean }) {
 function Spend({
   spend,
   days,
-  many,
+  mixed,
 }: {
   spend: CurrencySpend;
   days: number;
-  many: boolean;
+  mixed: boolean;
 }) {
   const total = spend.totals.reduce((sum, t) => sum + t.spend, 0);
   return (
     <Panel
       title={
-        `Spend, Last ${days} Days` + (many ? `, in ${spend.currency}` : "")
+        `Spend, Last ${days} Days` + (mixed ? `, in ${spend.currency}` : "")
       }
       meta={money(total, spend.currency)}
     >
@@ -295,7 +386,16 @@ function Campaigns({ days }: { days: string }) {
     setState("");
   };
   return (
-    <Panel title="Campaigns" meta={list && `${count(list.total)} shown`} flush>
+    <Panel
+      title="Campaigns"
+      meta={list && `${count(list.total)} shown`}
+      flush
+      action={
+        <a className="button" href={pageHash("campaigns")}>
+          See All
+        </a>
+      }
+    >
       <div
         className="ad-more ad-bar"
         role="group"

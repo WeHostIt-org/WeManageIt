@@ -205,6 +205,21 @@ export function Settings({
           />
           Do not count browsers that send Do Not Track or Global Privacy Control
         </label>
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={f.adClicks}
+            onChange={(e) => set({ adClicks: e.target.checked })}
+          />
+          <span>
+            Keep Ad Clicks
+            <small>
+              Keeps the ID an ad network puts on the link that began a visit, so
+              Advertising can say which ad led to a goal. The network may be
+              able to tell who clicked, so say so in your privacy notice.
+            </small>
+          </span>
+        </label>
         <Field
           label="Query Parameters to Keep (Optional)"
           hint="Such as page, separated by commas. All others are dropped before anything is stored. Parameters that may hold a secret or say who someone is cannot be kept."

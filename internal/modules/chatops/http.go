@@ -577,8 +577,28 @@ type Code struct {
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
+// tidyCode is a code without what people and chat apps add to it: spaces,
+// other dashes, brackets, quotes or a word such as "code:" before it. Digits
+// that codes do not have are read as the letters they look like.
+func tidyCode(typed string) string {
+	code := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '2' && r <= '7':
+			return r
+		case r == '0':
+			return 'O'
+		case r == '1':
+			return 'I'
+		case r == '8':
+			return 'B'
+		}
+		return -1
+	}, strings.ToUpper(clip(typed, 200)))
+	return code[max(0, len(code)-codeLength):]
+}
+
 func codeDigest(connection, code string) string {
-	code = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(code), "-", ""))
+	code = tidyCode(code)
 	mac := hmac.New(sha256.New, []byte("wemanageit.chatops.link"))
 	mac.Write([]byte(connection + ":" + code))
 	return hex.EncodeToString(mac.Sum(nil))
@@ -613,11 +633,11 @@ func (m *Module) newCode(w http.ResponseWriter, r *http.Request) {
 	}
 	code := base32.StdEncoding.EncodeToString(raw)
 	out := Code{Code: code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], ExpiresAt: m.now().Add(codeLife)}
-	out.Command = map[string]string{"matrix": "!wmi"}[c.Provider]
+	out.Command = map[string]string{"matrix": "!wmi link ", "discord": "/wmi link code:"}[c.Provider]
 	if out.Command == "" {
-		out.Command = "/wmi"
+		out.Command = "/wmi link "
 	}
-	out.Command += " link " + out.Code
+	out.Command += out.Code
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `DELETE FROM chatops_codes WHERE tenant_id=$1 AND connection_id::text=$2 AND user_id::text=$3`, tenantOf(ctx), c.ID, u.ID); err != nil {
 			return err

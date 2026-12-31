@@ -144,6 +144,10 @@ import {
   CircleDot,
   Columns3,
   ChartLine,
+  Images as ImagesIcon,
+  Lightbulb,
+  ListTodo,
+  Palette,
 } from "lucide-react";
 import {
   api,
@@ -741,6 +745,21 @@ const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
 const AdvertisingOverview = lazy(
   () => import("./modules/advertising/Overview"),
 );
+const AdvertisingCampaigns = lazy(
+  () => import("./modules/advertising/Campaigns"),
+);
+const AdvertisingCreate = lazy(() => import("./modules/advertising/Create"));
+const AdvertisingLibrary = lazy(() => import("./modules/advertising/Library"));
+const AdvertisingResearch = lazy(
+  () => import("./modules/advertising/Research"),
+);
+const AdvertisingBrands = lazy(() => import("./modules/advertising/Brands"));
+const AdvertisingQueue = lazy(() => import("./modules/advertising/Queue"));
+const AdvertisingReports = lazy(() => import("./modules/advertising/Reports"));
+const AdvertisingInsights = lazy(
+  () => import("./modules/advertising/Insights"),
+);
+const AdvertisingRules = lazy(() => import("./modules/advertising/Rules"));
 const AdvertisingConnections = lazy(
   () => import("./modules/advertising/Connections"),
 );
@@ -2418,6 +2437,15 @@ export default function App() {
     ["Work settings", Settings2],
     // Advertising: everyone sees the ad accounts shared with them.
     ["Advertising overview", LayoutDashboard],
+    ["Advertising campaigns", Megaphone],
+    ["Advertising create", Sparkles],
+    ["Advertising library", ImagesIcon],
+    ["Advertising research", Telescope],
+    ["Advertising brands", Palette],
+    ["Advertising queue", ListTodo],
+    ["Advertising reports", FileChartColumn],
+    ["Advertising insights", Lightbulb],
+    ["Advertising rules", SlidersHorizontal],
     ["Advertising connections", Cable],
     // Everyone keeps their own boards of embedded pages.
     ["Boards", PanelsTopLeft],
@@ -3973,6 +4001,73 @@ export default function App() {
                     fallback={<RouteLoading label="Loading Advertising…" />}
                   >
                     <AdvertisingOverview user={user} />
+                  </Suspense>
+                )}
+                {page === "Advertising campaigns" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Campaigns…" />}
+                  >
+                    <AdvertisingCampaigns />
+                  </Suspense>
+                )}
+                {page === "Advertising create" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Create Ads…" />}
+                  >
+                    <AdvertisingCreate />
+                  </Suspense>
+                )}
+                {page === "Advertising library" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Creative Library…" />
+                    }
+                  >
+                    <AdvertisingLibrary />
+                  </Suspense>
+                )}
+                {page === "Advertising research" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Research…" />}
+                  >
+                    <AdvertisingResearch />
+                  </Suspense>
+                )}
+                {page === "Advertising brands" && (
+                  <Suspense fallback={<RouteLoading label="Loading Brands…" />}>
+                    <AdvertisingBrands />
+                  </Suspense>
+                )}
+                {page === "Advertising queue" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Publishing Queue…" />
+                    }
+                  >
+                    <AdvertisingQueue />
+                  </Suspense>
+                )}
+                {page === "Advertising reports" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Reports…" />}
+                  >
+                    <AdvertisingReports />
+                  </Suspense>
+                )}
+                {page === "Advertising insights" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Insights…" />}
+                  >
+                    <AdvertisingInsights />
+                  </Suspense>
+                )}
+                {page === "Advertising rules" && (
+                  <Suspense
+                    fallback={
+                      <RouteLoading label="Loading Rules and Budgets…" />
+                    }
+                  >
+                    <AdvertisingRules />
                   </Suspense>
                 )}
                 {page === "Advertising connections" && (

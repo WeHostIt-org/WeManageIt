@@ -66,7 +66,7 @@ func TestTenantRoles(t *testing.T) {
 	} {
 		f.expect(ann, "POST", "/api/tenant/roles", bad, nil, 400, "")
 	}
-	deployer := role("Deployer", "operator", map[string]string{"servers": "change", "network": "see", "errors": "none"})
+	deployer := role("Deployer", "operator", map[string]string{"servers": "change", "network": "see", "errors": "none", "advertising": "see"})
 	f.expect(ann, "POST", "/api/tenant/roles", tenancy.RoleInput{Name: "deployer", Base: "viewer"}, nil, 409, "That name is taken")
 	closed := role("Closed", "viewer", map[string]string{})
 
@@ -99,6 +99,23 @@ func TestTenantRoles(t *testing.T) {
 	// The gate lets the change through: its handler refuses the empty body.
 	f.expect(dee, "PUT", "/api/tenant/stacks/"+stackOne, map[string]any{}, nil, 400, "")
 	f.expect(dee, "POST", "/api/tenant/roles", tenancy.RoleInput{Name: "x", Base: "operator"}, nil, 403, "")
+
+	// Advertising: a tenant reads what ran for it, and nothing else of the
+	// workspace.
+	if _, err := db.Exec(f.ctx, `INSERT INTO advertising_client_reports(account_id,data,at,tenant_id) VALUES(gen_random_uuid(),'{"account":"Shop EU"}',now(),$1)`, alpha.Tenant.ID); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range map[*http.Client]int{dee: 1, ben: 0} {
+		var mine struct{ Accounts []struct{ Account string } }
+		f.decode(f.expect(who, "GET", "/api/advertising/client", nil, nil, 200, ""), &mine)
+		if len(mine.Accounts) != want {
+			t.Errorf("the ads of a tenant's member: %+v, want %d", mine, want)
+		}
+	}
+	f.expect(dee, "GET", "/api/advertising/client/pictures/"+one, nil, nil, 404, "")
+	for _, path := range []string{"/api/advertising", "/api/advertising/accounts", "/api/advertising/library", "/api/advertising/report", "/api/advertising/clients"} {
+		f.expect(ann, "GET", path, nil, nil, 404, "")
+	}
 
 	// Their key does no more than they do.
 	var key struct{ Key string }

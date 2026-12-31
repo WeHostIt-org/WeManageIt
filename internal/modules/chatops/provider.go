@@ -30,6 +30,12 @@ type Event struct {
 	// Text is a typed command without its prefix; Value a pressed button's.
 	Text  string
 	Value string
+	// Words are the command and its arguments where the platform sends them
+	// apart (Discord's subcommands); Text is empty then.
+	Words []string
+	// Outdated says the platform still offers the commands as an earlier
+	// version of Core registered them.
+	Outdated bool
 	// MessageID is the message a button was on.
 	MessageID string
 	// Token answers the event where the platform gives one (Discord).

@@ -105,6 +105,8 @@ var alertLabels = map[string]string{
 	alerts.DeliveryReport:            "Delivery Metrics Report",
 	alerts.AnalyticsReport:           "Web Analytics Report",
 	alerts.ApplicationError:          "Application Error",
+	alerts.Advertising:               "Advertising Limit or Problem",
+	alerts.AdvertisingReport:         "Advertising Report",
 }
 
 // AlertType is the event type of an alert type: alert.<type>.

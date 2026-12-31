@@ -31,6 +31,9 @@ func TestContractCoversRegisteredManagementRoutes(t *testing.T) {
 			if !ok || len(call.Args) < 1 {
 				return true
 			}
+			for _, p := range shelved(call) {
+				want[p] = true
+			}
 			fn, ok := call.Fun.(*ast.SelectorExpr)
 			if !ok || (fn.Sel.Name != "HandleFunc" && fn.Sel.Name != "Handle") {
 				return true

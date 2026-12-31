@@ -31,7 +31,9 @@ type fakeNetworks struct {
 	// spend is what each campaign costs a day, in whole units.
 	spend int
 	// gone are campaigns no longer listed.
-	gone map[string]bool
+	gone   map[string]bool
+	things []*item
+	last   int
 	// refreshes counts Google's renewed tokens.
 	refreshes int
 }
@@ -55,7 +57,7 @@ func (f *fakeNetworks) set(answer func(w http.ResponseWriter, r *http.Request) b
 }
 
 func newFakeNetworks(t *testing.T, now func() time.Time) *fakeNetworks {
-	f := &fakeNetworks{t: t, now: now, spend: 10, gone: map[string]bool{}}
+	f := &fakeNetworks{t: t, now: now, spend: 10, gone: map[string]bool{}, things: started()}
 	f.srv = httptest.NewServer(f)
 	t.Cleanup(f.srv.Close)
 	return f
@@ -67,7 +69,7 @@ func (f *fakeNetworks) use(m *Module) {
 	c, u := &caller{m}, f.srv.URL
 	m.networks = map[string]network{
 		Meta:   &meta{c, endpoints{signIn: u + "/meta/dialog", token: u + "/meta/token", api: u + "/meta"}},
-		Google: &google{c, endpoints{signIn: u + "/google/auth", token: u + "/google/token", api: u + "/google", revoke: u + "/google/revoke"}},
+		Google: &google{c, endpoints{signIn: u + "/google/auth", token: u + "/google/token", api: u + "/google", revoke: u + "/google/revoke", results: u + "/google/events:ingest"}},
 		TikTok: &tiktok{c, endpoints{signIn: u + "/tiktok/auth", token: u + "/tiktok/token", api: u + "/tiktok"}},
 	}
 }
@@ -86,7 +88,7 @@ func (f *fakeNetworks) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.queries = append(f.queries, r.URL.String())
 	answer, spend := f.answer, f.spend
 	f.mu.Unlock()
-	if answer != nil && answer(w, r) {
+	if answer != nil && answer(w, r) || f.more(w, r) {
 		return
 	}
 	switch {

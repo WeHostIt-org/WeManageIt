@@ -2,14 +2,24 @@ import { assert, test } from "../observe/lib/testing";
 import {
   accountState,
   addable,
+  bestLevel,
   budget,
+  cell,
   change,
   connectedIn,
   daysIn,
   isSignInAddress,
+  listOf,
+  micros,
   money,
+  newId,
+  pageHash,
   pickPerson,
+  placed,
+  queryIn,
   signInState,
+  starts,
+  wrap,
   type Account,
   type Connection,
   type Grant,
@@ -99,4 +109,90 @@ test("addresses carry the period and the new sign-in, and nothing else", () => {
   assert.ok(isSignInAddress("https://accounts.google.com/o/oauth2/v2/auth"));
   assert.ok(!isSignInAddress("javascript:alert(1)"));
   assert.ok(!isSignInAddress("http://ads.example"));
+});
+
+test("an amount is read however it is typed", () => {
+  for (const [text, want] of [
+    ["20", 20e6],
+    ["11.58", 11.58e6],
+    ["11,58", 11.58e6],
+    ["1,234", 1234e6],
+    ["1,234,567.89", 1234567.89e6],
+    ["1.234.567,89", 1234567.89e6],
+    ["1 250", 1250e6],
+    ["", null],
+    ["-5", null],
+    ["ten", null],
+    ["99999999999999", null],
+  ] as const)
+    assert.equal(micros(text), want, text);
+});
+
+test("a report says what a network does not count", () => {
+  assert.equal(cell(null, "money", "USD"), "–");
+  assert.equal(cell(5e6, "money", ""), "–");
+  assert.match(cell(0.0123, "percent", ""), /^1[.,]2%$/);
+  assert.match(cell(3.456, "times", ""), /^3[.,]46$/);
+  assert.equal(cell("Above Average", "text", ""), "Above Average");
+});
+
+test("a page's address holds what it opens", () => {
+  const hash = pageHash("create", { tab: "remix", winner: "a 1", brand: "" });
+  assert.equal(hash, "#Advertising%20create?tab=remix&winner=a+1");
+  assert.equal(queryIn(hash, "create").get("winner"), "a 1");
+  assert.equal(queryIn(hash, "library").get("winner"), null);
+});
+
+test("the best level over all accounts counts", () => {
+  assert.equal(bestLevel([]), "");
+  assert.equal(
+    bestLevel([{ level: "viewer" }, { level: "buyer" }, { level: "creator" }]),
+    "buyer",
+  );
+});
+
+test("a scene lasts as long as its voice", () => {
+  assert.deepEqual(
+    starts([
+      { seconds: 3, sound: 0 },
+      { seconds: 2, sound: 4 },
+    ]),
+    [0, 3, 7.3],
+  );
+});
+
+test("a picture always covers its frame", () => {
+  const from = { width: 1500, height: 900 },
+    to = { width: 1080, height: 1920 };
+  for (const move of ["none", "in", "out", "left", "right"])
+    for (const part of [0, 0.5, 1]) {
+      const p = placed(from, to, move, part);
+      assert.ok(
+        p.x <= 0.001 &&
+          p.y <= 0.001 &&
+          p.x + p.width >= to.width - 0.001 &&
+          p.y + p.height >= to.height - 0.001,
+        `${move} ${part}`,
+      );
+    }
+});
+
+test("captions break between words", () => {
+  const wide = (t: string) => t.length;
+  assert.deepEqual(wrap("one two  three four", 9, wide), [
+    "one two",
+    "three",
+    "four",
+  ]);
+  assert.deepEqual(wrap("unbreakable", 4, wide), ["unbreakable"]);
+  assert.deepEqual(listOf(" a, b ,,c "), ["a", "b", "c"]);
+});
+
+test("an ID is a UUID, also on a page without encryption", () => {
+  const id = newId();
+  assert.match(
+    id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
+  assert.ok(id !== newId());
 });
