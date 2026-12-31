@@ -1,9 +1,11 @@
 # Connecting a billing system
 
-WeManageIt does not bill. It holds no prices, invoices, payment methods, card data or payment tokens, and it never computes an amount of money. A billing system of your choice does that, outside WeManageIt, and is connected in two directions:
+WeManageIt does not bill tenants. For tenants it holds no prices, invoices, payment methods, card data or payment tokens, and it never computes an amount of money. A billing system of your choice does that, outside WeManageIt, and is connected in two directions:
 
 - **Usage out.** The billing system reads each tenant's metered usage for a period from the usage export and prices it itself.
 - **Status in.** The billing system tells WeManageIt that a tenant is paid up (current) or overdue, with a signed billing signal. With automatic suspension on, an overdue tenant becomes read-only after a grace period; its servers and executions keep running and nothing is deleted.
+
+The [Business workspace](BUSINESS.md#services-and-quotes) is a separate thing. There, the company that runs WeManageIt keeps its own prices, quotes, contracts and suppliers' bills, and hands invoices to its own accounting system. It takes and makes no payments, and nothing in it reaches a tenant.
 
 Everything here needs tenancy on ([Tenants](TENANTS.md)) and the platform right **Tenant billing links** (`tenants.billing`). The design and its safeguards are in [TENANCY.md](TENANCY.md#what-tn7-puts-in-place).
 

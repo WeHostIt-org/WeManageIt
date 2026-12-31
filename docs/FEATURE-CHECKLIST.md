@@ -2486,6 +2486,55 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4484 — A directory of the people who work here, with role, team, manager, location, first and last day, apart from accounts and linked to them
 - [x] WMI-4485 — An org chart without people who left, and a refusal of managers who would report to themselves
 - [x] WMI-4486 — CSV import of companies, contacts and people that shows what every row does before anything changes
+- [x] WMI-4501 — A company's page with a timeline of calls, meetings, emails and notes, its requests and its incidents, newest first
+- [x] WMI-4502 — Servers and monitors linked to companies, with every company's requests, servers and incidents in Business, limited to what each person may see
+- [x] WMI-4503 — A health score for each customer from uptime, SLAs, ratings and open requests, with weights to change and what each part counted for
+- [x] WMI-4504 — Deals on a board by stage, with their worth and next step, and a prospect that becomes a customer when a deal is agreed
+- [x] WMI-4505 — A public lead form with consent to news, limits and a spam mark, leads shared out by turns or rules, and deals made of leads
+- [x] WMI-4506 — A forecast by month from the chance of each stage, with chances suggested from closed deals
+- [x] WMI-4507 — Follow-ups kept as tasks in Work, with reminders and a private calendar address
+- [x] WMI-4508 — Playbooks: Flows that create tasks in Work when someone becomes a customer, a score drops, nobody was in touch, or someone starts one
+- [x] WMI-4509 — Past imports to undo for 14 days, which keeps what someone has worked on since
+- [x] WMI-4510 — Own fields of eight kinds on companies, contacts, deals and people, in forms, tables, filters, imports and exports
+- [x] WMI-4511 — Lists of companies saved with their filters and order, private or shared
+- [x] WMI-4512 — Changes to many companies at once that say first what happens to each, with an undo for 14 days
+- [x] WMI-4513 — Billing details with tax numbers checked by country and with the EU's VIES service, tax exemptions with a reminder, and payment terms
+- [x] WMI-4514 — Reports on sales, customers, support and people as charts, tables and CSV, narrowed by days, person or saved list
+- [x] WMI-4515 — Reports sent by email each week or month, to those who may read them
+- [x] WMI-4516 — An export of everything in Business as CSV files or JSON, which keeps no copy and is in the audit trail
+- [x] WMI-4517 — My Page for everyone in the directory, without a right: policies to read, documents to sign, leave, hours, equipment, jobs and private details, and a page of each team member for managers
+- [x] WMI-4518 — Jobs of a person over time with probation, second jobs and planned changes that happen on their day
+- [x] WMI-4519 — Leave with balances counted from rules by location, public holidays, corrections and a check before it is sent
+- [x] WMI-4520 — Leave answered by the manager or a stand-in, kept as an absence in Work, with a calendar of who is away that hides what quiet kinds are
+- [x] WMI-4521 — Checklists for joining and leaving that switch an account on or end it on the day, once an administrator let them
+- [x] WMI-4522 — A private page for new starters without an account, to sign, read policies and hand in details, which never shows saved details
+- [x] WMI-4523 — Time sheets from work logs and added hours, approved by week, with a CSV file for payroll
+- [x] WMI-4524 — Equipment from the inventory or on its own, handed out, confirmed and taken back, with who had it
+- [x] WMI-4525 — Policies with versions that people accept, reminders, and news by team or location
+- [x] WMI-4526 — Encrypted documents with reminders before they end and simple electronic signatures
+- [x] WMI-4527 — Letters written from templates as PDF files
+- [x] WMI-4528 — Encrypted private details and pay that open for a reason the person can read, with a second person's check of new bank accounts
+- [x] WMI-4529 — Copies and deletion of personal data on request, how long each kind of record stays, and holds
+- [x] WMI-4540 — A service catalogue with prices, costs and how each is billed, used by quotes and contracts
+- [x] WMI-4541 — Quotes with a preview of what the customer sees, a PDF file, terms by version and numbers without gaps
+- [x] WMI-4542 — A private page where a customer reads a quote, asks, accepts or declines, which makes or renews the contract
+- [x] WMI-4543 — Discounts above a limit that need approval, and costs and margin only for those who may see them
+- [x] WMI-4544 — Contracts with what a customer pays for, covered servers, promised levels against measured ones, included hours, documents and a renewal reminder
+- [x] WMI-4545 — Contracts, quotes and what they pay shown on the company and the deal
+- [x] WMI-4546 — Purchases that are asked for, approved above an amount, ordered with a number and a PDF file, and received in parts
+- [x] WMI-4547 — Supplier bills compared with their order, with second copies found and a reason for paying more
+- [x] WMI-4548 — Price requests that suppliers answer on a private page, compared side by side and made into an order
+- [x] WMI-4549 — Suppliers with their terms, orders and spending
+- [x] WMI-4550 — Stock with places, a least amount, counts, and parts used for a server and its customer
+- [x] WMI-4551 — Expense claims with receipts and limits by category, answered by the manager, marked as paid and downloaded for payroll
+- [x] WMI-4552 — A month's invoices worked out from contracts, hours over the included ones, projects and expenses, which a person can change or skip
+- [x] WMI-4553 — Invoices go to QuickBooks Online or Xero as drafts, once each, with accounts and taxes chosen, or into a CSV file
+- [x] WMI-4554 — Invoice numbers, dates and payments read back every hour, and approved suppliers' bills sent if wanted
+- [x] WMI-4555 — Who owes what by how late it is, with reminders by hand or on set days
+- [x] WMI-4556 — A private page where a customer sees open and paid invoices without an account
+- [x] WMI-4557 — Margin by customer with server, service, time and other costs
+- [x] WMI-4558 — Margin by project and cost centres, with rates that count from a day and never come from pay
+- [x] WMI-4559 — Budgets for purchases, expenses, servers, projects and cost centres, with expected amounts and warnings to whoever answers for them
 
 ### Web views
 
@@ -2948,6 +2997,12 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4491 — Reload, Back and Forward keep the workspace a page was open in, and a shared link opens in the item's own workspace.
 - [x] WMI-4492 — A Related Activity group in the sidebar with Alerts and Recent Changes in the workspaces that need them, limited to that workspace, with All Workspaces one choice away.
 - [x] WMI-4493 — Tabs in several workspaces hide one by one in Sections, and a page an administrator hid is hidden in all of them.
+- [x] WMI-4530 — Executions of one workspace in its own Related Activity tab, for administrators, with every workspace one choice away.
+- [x] WMI-4531 — Incidents in the workspaces they belong to: where they were declared, what they name, their alerts and their source.
+- [x] WMI-4532 — Issues in the workspaces their project names, where they were created, or whose assets and alerts they link to.
+- [x] WMI-4533 — Docs spaces in the workspaces their settings name.
+- [x] WMI-4534 — Runbooks and their runs in the workspaces they are linked to, a workspace itself included.
+- [x] WMI-4535 — Tabs of Executions, Incidents, Issues, Docs and Runbooks that are off until a person or an administrator turns them on, with Choose Tabs in the sidebar.
 - [x] WMI-4318 — The new header can keep the classic workspace menu, All Workspaces folds away, and only what a person may open is offered
 - [x] WMI-4319 — Favourites renamed in the sidebar
 

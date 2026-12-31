@@ -43,7 +43,7 @@ A link to a hidden page (from a message, a bookmark or a colleague) still opens 
 
 ### Tabs in several workspaces
 
-Alerts and Recent Changes also have a tab in [other workspaces](WORKSPACE-SWITCHER.md#related-activity). Each tab has a switch of its own under its workspace, and is shown until you hide it. Hiding a page keeps its tabs in other workspaces, and hiding a tab keeps the page. Which notifications reach you follows the pages the events are about, never these tabs.
+Some pages also have a tab in [other workspaces](WORKSPACE-SWITCHER.md#related-activity). Each tab has a switch of its own, under **Related Activity** in its workspace's list. Alerts and Recent Changes are shown until you hide them. Executions, Incidents, Issues, Docs and Runbooks are hidden until you turn them on, or an administrator sets them to **Always Shown** for you; **Show All Sections** leaves them as they are. Hiding a page keeps its tabs in other workspaces, and hiding a tab keeps the page. Which notifications reach you follows the pages the events are about, never these tabs.
 
 A page an administrator set to **Always Hidden**, itself or with its workspace, is hidden in every workspace, whatever its tabs are set to.
 

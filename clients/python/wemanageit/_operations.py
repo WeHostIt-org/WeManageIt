@@ -4984,7 +4984,7 @@ class Operations:
     def list_companies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List companies.
 
-        Needs business.customers.read. By name, a page at a time: limit (1 to 500, 100 by default) and offset. Narrow with q (name, website, email, city or a contact), kind (customer, prospect, supplier or partner), owner (a person's ID) and archived=true. total counts every page.
+        Needs business.customers.read. A page at a time: limit (1 to 500, 100 by default) and offset. Narrow with q (name, website, email, city or a contact), kind (customer, prospect, supplier or partner), owner (a person's ID, or - for nobody), health (risk, watch or good), archived=true, and field. with an own field's ID: a value, - for none, or a range such as 10.. for numbers and days. sort is name, since, health, owner, city, updated or an own field, with - in front for the other way round. total counts every page.
 
         ``GET /api/business/companies`` · requires any role.
         """
@@ -5009,6 +5009,158 @@ class Operations:
         Body schema: ``BusinessImportInput`` in the OpenAPI contract.
         """
         return self.call("POST", "/api/business/companies/import", None, body)
+
+    def change_one_thing_of_many_companies(self, body: Any) -> Any:
+        """Change one thing of many companies.
+
+        Needs business.customers.manage. field is owner, kind, since, terms, archived or the ID of an own field; value is written as in a company. 1 to 500 ids. Without apply it only says what would change. Undone like an import, within 14 days, except archived. Audited as business.company.bulk.
+
+        ``POST /api/business/companies/bulk`` · requires any role.
+        Body schema: ``BusinessBulkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/companies/bulk", None, body)
+
+    def check_v_a_t_number_with_e_u(self, id: str, body: Any) -> Any:
+        """Check a VAT number with the EU.
+
+        Needs business.customers.manage. Asks the EU's VIES service whether the company's number of that scheme, such as eu-de, is registered, and keeps the answer. Only the number is sent. 503 when the service or the country's office does not answer. Audited as business.company.tax_check.
+
+        ``POST /api/business/companies/{id}/tax-check`` · requires any role.
+        Body schema: ``BusinessTaxCheckInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/companies/{id}/tax-check", {"id": id}), None, body)
+
+    def list_own_fields(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List own fields.
+
+        Fields the workspace added to companies, contacts and deals (business.customers.read) and people (business.people.read), with how many records use them.
+
+        ``GET /api/business/fields`` · requires any role.
+        """
+        return self.call("GET", "/api/business/fields", query, None)
+
+    def add_own_field(self, body: Any) -> Any:
+        """Add an own field.
+
+        Needs business.customers.manage, or business.people.manage for a person's. target is company, contact, deal or person; kind is text, number, date, yesno, one, many, link or person; choices are for one and many. At most 50 for a target. Audited as business.field.create.
+
+        ``POST /api/business/fields`` · requires any role.
+        Body schema: ``BusinessFieldInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/fields", None, body)
+
+    def change_own_field(self, field: str, body: Any) -> Any:
+        """Change an own field.
+
+        Needs the right to add it. Current revision required. target and kind stay. A choice left out goes from every record; one with its ID is renamed. Audited as business.field.update.
+
+        ``PUT /api/business/fields/{field}`` · requires any role.
+        Body schema: ``BusinessFieldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/fields/{field}", {"field": field}), None, body)
+
+    def remove_own_field(self, field: str) -> Any:
+        """Remove an own field.
+
+        Needs the right to add it. Its values go too, and cannot be brought back. Audited as business.field.delete.
+
+        ``DELETE /api/business/fields/{field}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/fields/{field}", {"field": field}), None, None)
+
+    def list_saved_lists_of_companies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List saved lists of companies.
+
+        Needs business.customers.read. The caller's own and those shared with everyone, with how many companies fit now.
+
+        ``GET /api/business/lists`` · requires any role.
+        """
+        return self.call("GET", "/api/business/lists", query, None)
+
+    def save_list(self, body: Any) -> Any:
+        """Save a list.
+
+        Needs business.customers.read, and business.customers.manage when shared. query is what GET /api/business/companies takes. A shared one is audited as business.list.create.
+
+        ``POST /api/business/lists`` · requires any role.
+        Body schema: ``BusinessListInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/lists", None, body)
+
+    def change_saved_list(self, list: str, body: Any) -> Any:
+        """Change a saved list.
+
+        Your own, or a shared one with business.customers.manage. Current revision required. A shared one is audited as business.list.update.
+
+        ``PUT /api/business/lists/{list}`` · requires any role.
+        Body schema: ``BusinessListInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/lists/{list}", {"list": list}), None, body)
+
+    def remove_saved_list(self, list: str) -> Any:
+        """Remove a saved list.
+
+        Your own, or a shared one with business.customers.manage. No company changes. A shared one is audited as business.list.delete.
+
+        ``DELETE /api/business/lists/{list}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/lists/{list}", {"list": list}), None, None)
+
+    def read_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read reports.
+
+        Sales, customers and support need business.customers.read, people needs business.people.read; the others are left out. since and until are days (the last 12 months by default, five years at most); periods are days, weeks or months by how long that is. owner narrows to who looks after a company or deal, and list to a saved list.
+
+        ``GET /api/business/reports`` · requires any role.
+        """
+        return self.call("GET", "/api/business/reports", query, None)
+
+    def download_reports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download reports.
+
+        Every number of GET /api/business/reports, with the same parameters.
+
+        ``GET /api/business/reports.csv`` · requires any role.
+        """
+        return self.call("GET", "/api/business/reports.csv", query, None)
+
+    def read_when_reports_come_by_email(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read when reports come by email.
+
+        The caller's own schedule. canMail says that WeManageIt can send email.
+
+        ``GET /api/business/reports/mail`` · requires any role.
+        """
+        return self.call("GET", "/api/business/reports/mail", query, None)
+
+    def send_reports_on_schedule(self, body: Any) -> Any:
+        """Send reports on a schedule.
+
+        every is week (Mondays) or month (the first day), at a time such as 08:00 in zone. everyone also sends them to everyone who manages customers, and needs that right. Each person gets the last 12 months of what they may read, with a CSV file. active false ends it. Audited as business.report_mail.save or stop.
+
+        ``PUT /api/business/reports/mail`` · requires any role.
+        Body schema: ``BusinessReportMail`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/reports/mail", None, body)
+
+    def count_what_export_would_hold(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Count what an export would hold.
+
+        Needs business.customers.manage or business.people.manage; what the caller may not export counts as 0.
+
+        ``GET /api/business/export`` · requires any role.
+        """
+        return self.call("GET", "/api/business/export", query, None)
+
+    def export_business(self, body: Any) -> Any:
+        """Export Business.
+
+        parts are companies (with contacts), timeline, deals (with leads) and followUps, which need business.customers.manage, and people, which needs business.people.manage. format is csv (a ZIP; companies, contacts and people can be imported again) or json. Without parts it is a CSV of the companies that ids or query name, for business.customers.read. WeManageIt keeps no copy. Audited as business.export or business.company.export.
+
+        ``POST /api/business/export`` · requires any role.
+        Body schema: ``BusinessExportInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/export", None, body)
 
     def read_company(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a company.
@@ -5087,6 +5239,322 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/business/contacts/{contact}", {"contact": contact}), None, None)
 
+    def list_company_s_servers_and_monitors(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List a company's servers and monitors.
+
+        Needs business.customers.read. Assets of the inventory the caller may see there, by name; hidden counts the others.
+
+        ``GET /api/business/companies/{id}/links`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/companies/{id}/links", {"id": id}), query, None)
+
+    def link_server_or_monitor_to_company(self, id: str, asset: str) -> Any:
+        """Link a server or monitor to a company.
+
+        Needs business.customers.manage. asset is the ID of an asset the caller may see in the inventory. It can be linked to more than one company. Audited as business.company.link.
+
+        ``PUT /api/business/companies/{id}/links/{asset}`` · requires any role.
+        """
+        return self.call("PUT", self._path("/api/business/companies/{id}/links/{asset}", {"id": id, "asset": asset}), None, None)
+
+    def unlink_server_or_monitor(self, id: str, asset: str) -> Any:
+        """Unlink a server or monitor.
+
+        Needs business.customers.manage. The asset stays in the inventory. Audited as business.company.unlink.
+
+        ``DELETE /api/business/companies/{id}/links/{asset}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/companies/{id}/links/{asset}", {"id": id, "asset": asset}), None, None)
+
+    def read_what_was_logged_about_company(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what was logged about a company.
+
+        Needs business.customers.read. Calls, meetings, emails and notes, newest first: limit 1 to 500, 50 by default. total counts all.
+
+        ``GET /api/business/companies/{id}/activities`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/companies/{id}/activities", {"id": id}), query, None)
+
+    def log_call_meeting_email_or_note(self, id: str, body: Any) -> Any:
+        """Log a call, meeting, email or note.
+
+        Needs business.customers.manage. kind is call, meeting, email or note (the default); at is now when left out; contactId is a contact of the company. Customers never see it. Audited as business.activity.create, without the text.
+
+        ``POST /api/business/companies/{id}/activities`` · requires any role.
+        Body schema: ``BusinessActivityInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/companies/{id}/activities", {"id": id}), None, body)
+
+    def change_entry_of_company_s_timeline(self, activity: str, body: Any) -> Any:
+        """Change an entry of a company's timeline.
+
+        Needs business.customers.manage. Current revision required. Audited as business.activity.update, without the text.
+
+        ``PUT /api/business/activities/{activity}`` · requires any role.
+        Body schema: ``BusinessActivityInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/activities/{activity}", {"activity": activity}), None, body)
+
+    def remove_entry_of_company_s_timeline(self, activity: str) -> Any:
+        """Remove an entry of a company's timeline.
+
+        Needs business.customers.manage. Audited as business.activity.delete.
+
+        ``DELETE /api/business/activities/{activity}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/activities/{activity}", {"activity": activity}), None, None)
+
+    def list_deals(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List deals.
+
+        Needs business.customers.read. Every open deal and those closed in the last 90 days; company narrows it to one company's. Amounts are exact, in the workspace's currency. suggested has chances worked out from your closed deals, once there are 20.
+
+        ``GET /api/business/deals`` · requires any role.
+        """
+        return self.call("GET", "/api/business/deals", query, None)
+
+    def add_deal(self, body: Any) -> Any:
+        """Add a deal.
+
+        Needs business.customers.manage. stage is new, talking, quote, agreed or lost; per is month, year or once. Audited as business.deal.create.
+
+        ``POST /api/business/deals`` · requires any role.
+        Body schema: ``BusinessDealInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/deals", None, body)
+
+    def change_or_move_deal(self, deal: str, body: Any) -> Any:
+        """Change or move a deal.
+
+        Needs business.customers.manage. Current revision required. A prospect becomes a customer when its deal is agreed. Audited as business.deal.update.
+
+        ``PUT /api/business/deals/{deal}`` · requires any role.
+        Body schema: ``BusinessDealInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/deals/{deal}", {"deal": deal}), None, body)
+
+    def remove_deal(self, deal: str) -> Any:
+        """Remove a deal.
+
+        Needs business.customers.manage. Audited as business.deal.delete.
+
+        ``DELETE /api/business/deals/{deal}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/deals/{deal}", {"deal": deal}), None, None)
+
+    def read_health_of_customers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the health of customers.
+
+        Needs business.customers.read. A score from 0 to 100 for each customer, or for one company with company, with the parts it is made of. score is null when nothing is measured yet; before is the score about 30 days ago.
+
+        ``GET /api/business/health`` · requires any role.
+        """
+        return self.call("GET", "/api/business/health", query, None)
+
+    def list_incidents_of_customers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the incidents of customers.
+
+        Needs business.customers.read. Incidents of the servers and monitors linked to companies, and of what runs on those servers, newest first, 100 at a time (before is the cursor); company narrows it to one. Only incidents the caller may read under /api/incidents.
+
+        ``GET /api/business/incidents`` · requires any role.
+        """
+        return self.call("GET", "/api/business/incidents", query, None)
+
+    def list_servers_and_monitors_of_every_company(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the servers and monitors of every company.
+
+        Needs business.customers.read. Each asset once, with the companies it is linked to; archived companies are left out. Only what the caller may see in the inventory; hidden counts the others.
+
+        ``GET /api/business/links`` · requires any role.
+        """
+        return self.call("GET", "/api/business/links", query, None)
+
+    def read_business_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read Business settings.
+
+        Needs business.customers.read. The currency of deals, how much each part of the health score counts, the chance of each stage for the forecast, and the Work project of follow-ups.
+
+        ``GET /api/business/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/business/settings", query, None)
+
+    def change_business_settings(self, body: Any) -> Any:
+        """Change Business settings.
+
+        Needs business.customers.manage. currency is three letters; each weight and chance is 0 to 100, and one weight has to count. taskProject is a Work project's key. Amounts are not converted. Audited as business.settings.update.
+
+        ``PUT /api/business/settings`` · requires any role.
+        Body schema: ``BusinessSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/settings", None, body)
+
+    def list_playbooks(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List playbooks.
+
+        Needs business.customers.read. Flows with a WeManageIt Event trigger on business.customer.added, business.health.dropped, business.customer.no_contact or business.playbook.started; byHand says that people can start it for a customer.
+
+        ``GET /api/business/playbooks`` · requires any role.
+        """
+        return self.call("GET", "/api/business/playbooks", query, None)
+
+    def start_playbook_for_customer(self, id: str, playbook: str) -> Any:
+        """Start a playbook for a customer.
+
+        Needs business.customers.manage. Starts the Flow as whoever last saved it. 409 when it is off, has no business.playbook.started event or does not start. Audited as business.playbook.start.
+
+        ``POST /api/business/companies/{id}/playbooks/{playbook}`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/companies/{id}/playbooks/{playbook}", {"id": id, "playbook": playbook}), None, None)
+
+    def list_leads(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List leads.
+
+        Needs business.customers.read. state is new (the default), deal or unfit; newest first, up to 500, with what looks like spam last. waiting counts new ones that do not look like spam.
+
+        ``GET /api/business/leads`` · requires any role.
+        """
+        return self.call("GET", "/api/business/leads", query, None)
+
+    def add_lead(self, body: Any) -> Any:
+        """Add a lead.
+
+        Needs business.customers.manage. Without ownerId it goes to whoever the lead form says. Audited as business.lead.create, without the details.
+
+        ``POST /api/business/leads`` · requires any role.
+        Body schema: ``BusinessLeadInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/leads", None, body)
+
+    def give_lead_to_someone_or_say_whether_it_fits(self, lead: str, body: Any) -> Any:
+        """Give a lead to someone, or say whether it fits.
+
+        Needs business.customers.manage. state is new or unfit; one that is unfit is deleted after the days the lead form says. Audited as business.lead.update.
+
+        ``PUT /api/business/leads/{lead}`` · requires any role.
+        Body schema: ``BusinessLeadChange`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/leads/{lead}", {"lead": lead}), None, body)
+
+    def delete_lead(self, lead: str) -> Any:
+        """Delete a lead.
+
+        Needs business.customers.manage. Audited as business.lead.delete, without the details.
+
+        ``DELETE /api/business/leads/{lead}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/leads/{lead}", {"lead": lead}), None, None)
+
+    def make_deal_of_lead(self, lead: str) -> Any:
+        """Make a deal of a lead.
+
+        Needs business.customers.manage. Adds a prospect and a contact unless they are there already, with when they agreed to news. Audited as business.lead.deal.
+
+        ``POST /api/business/leads/{lead}/deal`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/leads/{lead}/deal", {"lead": lead}), None, None)
+
+    def read_lead_form_and_who_gets_new_leads(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the lead form and who gets new leads.
+
+        Needs business.customers.read. url is empty until it was saved once.
+
+        ``GET /api/business/lead-form`` · requires any role.
+        """
+        return self.call("GET", "/api/business/lead-form", query, None)
+
+    def change_lead_form_and_who_gets_new_leads(self, body: Any) -> Any:
+        """Change the lead form and who gets new leads.
+
+        Needs business.customers.manage. The form is at /public/leads/{key} while open, for anyone. share is turns (people, in order), rules (the first whose words a lead mentions; commas separate words) or nobody. Audited as business.lead_form.update.
+
+        ``PUT /api/business/lead-form`` · requires any role.
+        Body schema: ``BusinessLeadFormInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/lead-form", None, body)
+
+    def list_follow_ups(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List follow-ups.
+
+        Needs business.customers.read. Tasks in Work about customers that are not done, soonest first; company narrows it to one. Only tasks the caller may browse in Work.
+
+        ``GET /api/business/follow-ups`` · requires any role.
+        """
+        return self.call("GET", "/api/business/follow-ups", query, None)
+
+    def add_follow_up(self, body: Any) -> Any:
+        """Add a follow-up.
+
+        Needs business.customers.manage. Creates a task in the Work project the settings name, as the caller, who needs the rights for it there. kind is call, meeting or task; day is the day that at falls on for the caller. Audited as business.follow_up.create.
+
+        ``POST /api/business/follow-ups`` · requires any role.
+        Body schema: ``BusinessFollowUpInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/follow-ups", None, body)
+
+    def move_follow_up(self, issue: str, body: Any) -> Any:
+        """Move a follow-up.
+
+        Needs business.customers.manage. Also moves the due date of its task in Work. Audited as business.follow_up.move.
+
+        ``PUT /api/business/follow-ups/{issue}`` · requires any role.
+        Body schema: ``BusinessFollowUpTime`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/follow-ups/{issue}", {"issue": issue}), None, body)
+
+    def finish_follow_up(self, issue: str) -> Any:
+        """Finish a follow-up.
+
+        Needs business.customers.manage. Moves the task to a finished status in Work, and adds it to the company's timeline. 409 when its workflow asks for more. Audited as business.follow_up.finish.
+
+        ``POST /api/business/follow-ups/{issue}/done`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/follow-ups/{issue}/done", {"issue": issue}), None, None)
+
+    def read_whether_you_have_private_calendar_address(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read whether you have a private calendar address.
+
+        One key opens every calendar of WeManageIt's.
+
+        ``GET /api/business/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/business/calendar", query, None)
+
+    def make_your_private_calendar_address(self) -> Any:
+        """Make your private calendar address.
+
+        url, of your follow-ups, and leaveUrl, of your leave, are shown once. Ends the key that you had, for every calendar.
+
+        ``POST /api/business/calendar`` · requires any role.
+        """
+        return self.call("POST", "/api/business/calendar", None, None)
+
+    def list_past_imports(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List past imports.
+
+        The last 100 the caller may undo: companies and contacts with business.customers.manage, people with business.people.manage.
+
+        ``GET /api/business/imports`` · requires any role.
+        """
+        return self.call("GET", "/api/business/imports", query, None)
+
+    def read_what_undoing_import_would_do(self, import: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what undoing an import would do.
+
+        Needs the right to import its kind. Changes nothing.
+
+        ``GET /api/business/imports/{import}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/imports/{import}", {"import": import}), query, None)
+
+    def undo_import(self, import: str) -> Any:
+        """Undo an import.
+
+        Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.
+
+        ``POST /api/business/imports/{import}/undo`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/imports/{import}/undo", {"import": import}), None, None)
+
     def list_people_who_work_here(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List people who work here.
 
@@ -5153,6 +5621,1555 @@ class Operations:
         ``DELETE /api/business/people/{id}`` · requires any role.
         """
         return self.call("DELETE", self._path("/api/business/people/{id}", {"id": id}), None, None)
+
+    def read_rules_for_people(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the rules for people.
+
+        Needs business.people.read. Kinds of leave, what differs by location, when to remind about documents, and what managers see. calendars are the public holidays to choose from.
+
+        ``GET /api/business/people/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/business/people/settings", query, None)
+
+    def change_rules_for_people(self, body: Any) -> Any:
+        """Change the rules for people.
+
+        Needs business.people.manage; managers.pay also needs business.hr. Current revision required. The first place has no location and is for everyone else. A kind that is used cannot be removed. Audited as business.people.settings.
+
+        ``PUT /api/business/people/settings`` · requires any role.
+        Body schema: ``BusinessPeopleSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/people/settings", None, body)
+
+    def list_documents_that_end_soon(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List documents that end soon.
+
+        Needs business.hr. Those that end within days (0 to 730; 90 by default) or have ended, of people who have not left.
+
+        ``GET /api/business/people/documents`` · requires any role.
+        """
+        return self.call("GET", "/api/business/people/documents", query, None)
+
+    def list_someone_s_jobs(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List someone's jobs.
+
+        Needs business.people.read. Newest first, with those that are planned. Never what they pay, only hasPay.
+
+        ``GET /api/business/people/{id}/jobs`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/people/{id}/jobs", {"id": id}), query, None)
+
+    def add_job(self, id: str, body: Any) -> Any:
+        """Add a job.
+
+        Needs business.people.manage; pay also needs business.hr. kind is change, back (they return after their last day) or second. The directory follows on the first day. Audited as business.job.save.
+
+        ``POST /api/business/people/{id}/jobs`` · requires any role.
+        Body schema: ``BusinessJobInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/jobs", {"id": id}), None, body)
+
+    def change_job(self, job: str, body: Any) -> Any:
+        """Change a job.
+
+        Needs business.people.manage; pay also needs business.hr, and stays when left out. Audited as business.job.save.
+
+        ``PUT /api/business/jobs/{job}`` · requires any role.
+        Body schema: ``BusinessJobInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/jobs/{job}", {"job": job}), None, body)
+
+    def remove_job(self, job: str) -> Any:
+        """Remove a job.
+
+        Needs business.people.manage. The first job stays. The directory goes back to the job before. Audited as business.job.delete.
+
+        ``DELETE /api/business/jobs/{job}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/jobs/{job}", {"job": job}), None, None)
+
+    def open_someone_s_private_details(self, id: str, body: Any) -> Any:
+        """Open someone's private details.
+
+        Needs business.hr, which administrators do not have by themselves when duties are separated. The reason is audited as business.private.open and shown to the person.
+
+        ``POST /api/business/people/{id}/private/open`` · requires any role.
+        Body schema: ``BusinessOpenInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/private/open", {"id": id}), None, body)
+
+    def change_someone_s_private_details(self, id: str, body: Any) -> Any:
+        """Change someone's private details.
+
+        Needs business.hr, and never your own. Current revision required. Audited as business.private.update with what changed, not to what.
+
+        ``PUT /api/business/people/{id}/private`` · requires any role.
+        Body schema: ``BusinessPrivateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/people/{id}/private", {"id": id}), None, body)
+
+    def accept_or_refuse_new_bank_details(self, id: str, body: Any) -> Any:
+        """Accept or refuse new bank details.
+
+        Needs business.hr. Never the person themselves. Audited as business.bank.accept or business.bank.refuse.
+
+        ``POST /api/business/people/{id}/private/bank`` · requires any role.
+        Body schema: ``BusinessBankAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/private/bank", {"id": id}), None, body)
+
+    def list_who_opened_someone_s_private_details(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List who opened someone's private details.
+
+        Needs business.hr. The last 100.
+
+        ``GET /api/business/people/{id}/private/views`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/people/{id}/private/views", {"id": id}), query, None)
+
+    def list_someone_s_documents(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List someone's documents.
+
+        Needs business.hr. Without the files.
+
+        ``GET /api/business/people/{id}/documents`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/people/{id}/documents", {"id": id}), query, None)
+
+    def add_document(self, id: str, body: Any) -> Any:
+        """Add a document.
+
+        Needs business.hr. file is base64, at most 10 MB: PDF, picture, text, Word, Excel or OpenDocument. Sealed at rest. signing asks the person to sign it, who then has to see it. Audited as business.document.add.
+
+        ``POST /api/business/people/{id}/documents`` · requires any role.
+        Body schema: ``BusinessDocumentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/documents", {"id": id}), None, body)
+
+    def change_document(self, document: str, body: Any) -> Any:
+        """Change a document.
+
+        Needs business.hr. Without file the file stays. 409 for the name or file of a signed one. Audited as business.document.update.
+
+        ``PUT /api/business/documents/{document}`` · requires any role.
+        Body schema: ``BusinessDocumentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/documents/{document}", {"document": document}), None, body)
+
+    def remove_document(self, document: str) -> Any:
+        """Remove a document.
+
+        Needs business.hr. Audited as business.document.delete.
+
+        ``DELETE /api/business/documents/{document}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/documents/{document}", {"document": document}), None, None)
+
+    def sign_document(self, document: str, body: Any) -> Any:
+        """Sign a document.
+
+        Only the person it is about. name is theirs as in the directory, and digest that of the file they read. Audited as business.document.sign.
+
+        ``POST /api/business/documents/{document}/sign`` · requires any role.
+        Body schema: ``BusinessSignInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/documents/{document}/sign", {"document": document}), None, body)
+
+    def read_your_own_page(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your own page.
+
+        Needs no right. Your person, jobs, documents, team and who opened your private details. 404 when your account is not in the directory.
+
+        ``GET /api/business/me`` · requires any role.
+        """
+        return self.call("GET", "/api/business/me", query, None)
+
+    def read_your_private_details(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read your private details.
+
+        Needs no right. Also what your jobs pay.
+
+        ``GET /api/business/me/private`` · requires any role.
+        """
+        return self.call("GET", "/api/business/me/private", query, None)
+
+    def change_your_private_details(self, body: Any) -> Any:
+        """Change your private details.
+
+        Needs no right. Current revision required. New bank details wait until someone with business.hr accepts them. notes are left as they are. Audited as business.private.update.
+
+        ``PUT /api/business/me/private`` · requires any role.
+        Body schema: ``BusinessPrivateInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/me/private", None, body)
+
+    def read_who_stands_in_for_you(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read who stands in for you.
+
+        Needs no right. personId is empty when nobody does.
+
+        ``GET /api/business/me/stand-in`` · requires any role.
+        """
+        return self.call("GET", "/api/business/me/stand-in", query, None)
+
+    def choose_who_stands_in_for_you(self, body: Any) -> Any:
+        """Choose who stands in for you.
+
+        Needs no right. Requests of your team go to them between the days. An empty personId ends it. Audited as business.standin.
+
+        ``PUT /api/business/me/stand-in`` · requires any role.
+        Body schema: ``BusinessStandIn`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/me/stand-in", None, body)
+
+    def read_someone_on_your_team(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read someone on your team.
+
+        Only for managers above them. Documents and pay as far as the settings let managers see them.
+
+        ``GET /api/business/me/team/{id}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/me/team/{id}", {"id": id}), query, None)
+
+    def read_someone_s_leave(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read someone's leave.
+
+        Your own, or person's: for business.people.manage, managers above them and those standing in. year is this one by default. Managers see no quiet kinds, such as sick leave.
+
+        ``GET /api/business/leave`` · requires any role.
+        """
+        return self.call("GET", "/api/business/leave", query, None)
+
+    def ask_for_leave(self, body: Any) -> Any:
+        """Ask for leave.
+
+        Your own, or someone else's with business.people.manage, which is approved at once. Audited as business.leave.ask.
+
+        ``POST /api/business/leave`` · requires any role.
+        Body schema: ``BusinessLeaveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/leave", None, body)
+
+    def check_leave_before_you_ask(self, body: Any) -> Any:
+        """Check leave before you ask.
+
+        How many days it is, what is left after it, who else is away and who answers. problem says why it cannot be asked for. Saves nothing.
+
+        ``POST /api/business/leave/check`` · requires any role.
+        Body schema: ``BusinessLeaveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/leave/check", None, body)
+
+    def read_who_is_away(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read who is away.
+
+        from and until, at most 92 days apart. Everyone with business.people.read, else or with team=true your own team. What kind of leave it is only shows to the person, their managers where the settings allow, and business.people.manage.
+
+        ``GET /api/business/leave/calendar`` · requires any role.
+        """
+        return self.call("GET", "/api/business/leave/calendar", query, None)
+
+    def list_leave_that_waits_for_you(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List leave that waits for you.
+
+        Requests of those below you, of those whose manager you stand in for, and all with business.people.manage. Never your own.
+
+        ``GET /api/business/leave/waiting`` · requires any role.
+        """
+        return self.call("GET", "/api/business/leave/waiting", query, None)
+
+    def correct_balance(self, body: Any) -> Any:
+        """Correct a balance.
+
+        Needs business.people.manage. days is more or less, in halves. The person sees the note. Audited as business.leave.correct.
+
+        ``POST /api/business/leave/changes`` · requires any role.
+        Body schema: ``BusinessLeaveChange`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/leave/changes", None, body)
+
+    def approve_or_decline_leave(self, leave: str, body: Any) -> Any:
+        """Approve or decline leave.
+
+        For whoever it waits for. 409 when it was answered meanwhile. Approved leave is an absence in Work. Audited as business.leave.approved or business.leave.declined.
+
+        ``POST /api/business/leave/{leave}/answer`` · requires any role.
+        Body schema: ``BusinessLeaveAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/leave/{leave}/answer", {"leave": leave}), None, body)
+
+    def cancel_leave(self, leave: str) -> Any:
+        """Cancel leave.
+
+        Your own until it begins, or with business.people.manage. Ends the absence in Work. Audited as business.leave.cancel.
+
+        ``POST /api/business/leave/{leave}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/leave/{leave}/cancel", {"leave": leave}), None, None)
+
+    def list_checklists_for_joining_and_leaving(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List checklists for joining and leaving.
+
+        Open ones. business.people.manage sees all, others those with a step for them. mine says which steps are the reader's, and accounts that they may let automatic steps run.
+
+        ``GET /api/business/checklists`` · requires any role.
+        """
+        return self.call("GET", "/api/business/checklists", query, None)
+
+    def start_checklist(self, body: Any) -> Any:
+        """Start a checklist.
+
+        Needs business.people.manage. kind is joining or leaving. day becomes their first or last day. heirId gets what their account owns when it ends. Audited as business.checklist.start.
+
+        ``POST /api/business/checklists`` · requires any role.
+        Body schema: ``BusinessChecklistStart`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/checklists", None, body)
+
+    def change_steps_of_checklist(self, checklist: str, body: Any) -> Any:
+        """Change the steps of a checklist.
+
+        Needs business.people.manage. Current revision required. Steps with an ID keep what was done. Another heir means that automatic steps have to be let again. Audited as business.checklist.update.
+
+        ``PUT /api/business/checklists/{checklist}`` · requires any role.
+        Body schema: ``BusinessChecklistInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/checklists/{checklist}", {"checklist": checklist}), None, body)
+
+    def close_checklist(self, checklist: str) -> Any:
+        """Close a checklist.
+
+        Needs business.people.manage. Finished or not. Its automatic steps no longer run. Audited as business.checklist.close.
+
+        ``DELETE /api/business/checklists/{checklist}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/checklists/{checklist}", {"checklist": checklist}), None, None)
+
+    def tick_step(self, checklist: str, step: str, body: Any) -> Any:
+        """Tick a step.
+
+        For whoever the step is for, or business.people.manage. let lets an automatic step switch their account on, or end it, on the day: only an administrator who may change that account, after a recent sign-in, and never for their own. Audited as business.checklist.tick, untick or let.
+
+        ``POST /api/business/checklists/{checklist}/steps/{step}`` · requires any role.
+        Body schema: ``BusinessStepAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/checklists/{checklist}/steps/{step}", {"checklist": checklist, "step": step}), None, body)
+
+    def list_equipment(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List equipment.
+
+        Needs business.people.manage. With person, or as someone without that right, only what one person has: me is yourself, and managers may ask for those below them.
+
+        ``GET /api/business/equipment`` · requires any role.
+        """
+        return self.call("GET", "/api/business/equipment", query, None)
+
+    def add_item(self, body: Any) -> Any:
+        """Add an item.
+
+        Needs business.people.manage. tag is unique. assetId links an asset of the inventory. Audited as business.equipment.save.
+
+        ``POST /api/business/equipment`` · requires any role.
+        Body schema: ``BusinessEquipmentInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/equipment", None, body)
+
+    def list_devices_that_can_be_added(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List devices that can be added.
+
+        Needs business.people.manage. Devices and hardware of the inventory that the caller may see and that are not in the list yet.
+
+        ``GET /api/business/equipment/devices`` · requires any role.
+        """
+        return self.call("GET", "/api/business/equipment/devices", query, None)
+
+    def read_item_and_who_had_it(self, item: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read an item and who had it.
+
+        Needs business.people.manage.
+
+        ``GET /api/business/equipment/{item}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/equipment/{item}", {"item": item}), query, None)
+
+    def change_item(self, item: str, body: Any) -> Any:
+        """Change an item.
+
+        Needs business.people.manage. Current revision required. Audited as business.equipment.save.
+
+        ``PUT /api/business/equipment/{item}`` · requires any role.
+        Body schema: ``BusinessEquipmentInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/equipment/{item}", {"item": item}), None, body)
+
+    def remove_item(self, item: str) -> Any:
+        """Remove an item.
+
+        Needs business.people.manage. Also who had it. Audited as business.equipment.delete.
+
+        ``DELETE /api/business/equipment/{item}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/equipment/{item}", {"item": item}), None, None)
+
+    def hand_out_item(self, item: str, body: Any) -> Any:
+        """Hand out an item.
+
+        Needs business.people.manage. 409 while someone has it. confirm asks them to say that they received it. Audited as business.equipment.handed.
+
+        ``POST /api/business/equipment/{item}/hand`` · requires any role.
+        Body schema: ``BusinessHandInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/equipment/{item}/hand", {"item": item}), None, body)
+
+    def take_back_item(self, item: str, body: Any) -> Any:
+        """Take back an item.
+
+        Needs business.people.manage. Audited as business.equipment.returned.
+
+        ``POST /api/business/equipment/{item}/return`` · requires any role.
+        Body schema: ``BusinessReturnInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/equipment/{item}/return", {"item": item}), None, body)
+
+    def confirm_that_you_received_item(self, item: str) -> Any:
+        """Confirm that you received an item.
+
+        Only whoever has it. Audited as business.equipment.confirmed.
+
+        ``POST /api/business/equipment/{item}/confirm`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/equipment/{item}/confirm", {"item": item}), None, None)
+
+    def read_time_sheet(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a time sheet.
+
+        Your own, or person's, for business.people.manage, managers above them and those standing in. week is a day in it, this week by default. Lines without an ID are work logs in Work.
+
+        ``GET /api/business/time`` · requires any role.
+        """
+        return self.call("GET", "/api/business/time", query, None)
+
+    def list_time_sheets_of_your_team(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the time sheets of your team.
+
+        Everyone with business.people.manage, else those below you or whose manager you stand in for. week is a day in it.
+
+        ``GET /api/business/time/team`` · requires any role.
+        """
+        return self.call("GET", "/api/business/time/team", query, None)
+
+    def add_hours(self, body: Any) -> Any:
+        """Add hours.
+
+        Your own, in a week that was not sent. companyId is the customer it was for.
+
+        ``POST /api/business/time/hours`` · requires any role.
+        Body schema: ``BusinessHoursInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/time/hours", None, body)
+
+    def remove_hours(self, hours: str) -> Any:
+        """Remove hours.
+
+        Your own that were added by hand, in a week that was not sent.
+
+        ``DELETE /api/business/time/hours/{hours}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/time/hours/{hours}", {"hours": hours}), None, None)
+
+    def send_time_sheet_for_approval(self, week: str) -> Any:
+        """Send a time sheet for approval.
+
+        Your own. week is its Monday. Audited as business.time.send.
+
+        ``POST /api/business/time/{week}/send`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/time/{week}/send", {"week": week}), None, None)
+
+    def approve_or_return_time_sheet(self, week: str, body: Any) -> Any:
+        """Approve or return a time sheet.
+
+        For whoever answers for that person, never for yourself. Returning needs a note. Audited as business.time.approved or business.time.returned.
+
+        ``POST /api/business/time/{week}/answer`` · requires any role.
+        Body schema: ``BusinessSheetAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/time/{week}/answer", {"week": week}), None, body)
+
+    def list_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List policies.
+
+        Those for you, with when you accepted them. business.people.manage sees all, with how many accepted and who has not.
+
+        ``GET /api/business/policies`` · requires any role.
+        """
+        return self.call("GET", "/api/business/policies", query, None)
+
+    def add_policy(self, body: Any) -> Any:
+        """Add a policy.
+
+        Needs business.people.manage. The text is body, in Markdown, or a copy of the Docs page pageId, which the caller must be able to read. Everyone it is for is asked to accept it. Audited as business.policy.save.
+
+        ``POST /api/business/policies`` · requires any role.
+        Body schema: ``BusinessPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/policies", None, body)
+
+    def read_policy(self, policy: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a policy.
+
+        With its text. For those it is for, or business.people.manage.
+
+        ``GET /api/business/policies/{policy}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/policies/{policy}", {"policy": policy}), query, None)
+
+    def change_policy(self, policy: str, body: Any) -> Any:
+        """Change a policy.
+
+        Needs business.people.manage. The text only changes with again, which makes a new version and asks everyone again. Audited as business.policy.save.
+
+        ``PUT /api/business/policies/{policy}`` · requires any role.
+        Body schema: ``BusinessPolicyInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/policies/{policy}", {"policy": policy}), None, body)
+
+    def archive_policy(self, policy: str) -> Any:
+        """Archive a policy.
+
+        Needs business.people.manage. Who accepted it stays. Audited as business.policy.archive.
+
+        ``DELETE /api/business/policies/{policy}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/policies/{policy}", {"policy": policy}), None, None)
+
+    def accept_policy(self, policy: str, body: Any) -> Any:
+        """Accept a policy.
+
+        For those it is for. version is the one they read. Audited as business.policy.accept.
+
+        ``POST /api/business/policies/{policy}/accept`` · requires any role.
+        Body schema: ``BusinessAcceptInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/policies/{policy}/accept", {"policy": policy}), None, body)
+
+    def remind_those_who_have_not_accepted_policy(self, policy: str) -> Any:
+        """Remind those who have not accepted a policy.
+
+        Needs business.people.manage.
+
+        ``POST /api/business/policies/{policy}/remind`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/policies/{policy}/remind", {"policy": policy}), None, None)
+
+    def list_news(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List news.
+
+        News for you that still shows, newest first. business.people.manage sees all.
+
+        ``GET /api/business/news`` · requires any role.
+        """
+        return self.call("GET", "/api/business/news", query, None)
+
+    def write_news(self, body: Any) -> Any:
+        """Write news.
+
+        Needs business.people.manage. team and location narrow whom it is for, and notify tells them. Audited as business.news.save.
+
+        ``POST /api/business/news`` · requires any role.
+        Body schema: ``BusinessNewsInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/news", None, body)
+
+    def change_news(self, news: str, body: Any) -> Any:
+        """Change news.
+
+        Needs business.people.manage. Audited as business.news.save.
+
+        ``PUT /api/business/news/{news}`` · requires any role.
+        Body schema: ``BusinessNewsInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/news/{news}", {"news": news}), None, body)
+
+    def remove_news(self, news: str) -> Any:
+        """Remove news.
+
+        Needs business.people.manage. Audited as business.news.delete.
+
+        ``DELETE /api/business/news/{news}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/news/{news}", {"news": news}), None, None)
+
+    def list_letter_templates(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List letter templates.
+
+        Needs business.hr. fields are what a template can fill in, as {{name}}.
+
+        ``GET /api/business/letters`` · requires any role.
+        """
+        return self.call("GET", "/api/business/letters", query, None)
+
+    def add_letter_template(self, body: Any) -> Any:
+        """Add a letter template.
+
+        Needs business.hr. Audited as business.letter.save.
+
+        ``POST /api/business/letters`` · requires any role.
+        Body schema: ``BusinessLetterInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/letters", None, body)
+
+    def change_letter_template(self, letter: str, body: Any) -> Any:
+        """Change a letter template.
+
+        Needs business.hr. Audited as business.letter.save.
+
+        ``PUT /api/business/letters/{letter}`` · requires any role.
+        Body schema: ``BusinessLetterInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/letters/{letter}", {"letter": letter}), None, body)
+
+    def remove_letter_template(self, letter: str) -> Any:
+        """Remove a letter template.
+
+        Needs business.hr. Letters written with it stay. Audited as business.letter.delete.
+
+        ``DELETE /api/business/letters/{letter}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/letters/{letter}", {"letter": letter}), None, None)
+
+    def fill_in_letter_for_someone(self, id: str, letter: str) -> Any:
+        """Fill in a letter for someone.
+
+        Needs business.hr. empty are fields nothing is known for. A template that names pay reads it, which is audited and shown to the person. Saves nothing.
+
+        ``POST /api/business/people/{id}/letters/{letter}/preview`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/letters/{letter}/preview", {"id": id, "letter": letter}), None, None)
+
+    def add_letter_to_someone_s_documents(self, id: str, body: Any) -> Any:
+        """Add a letter to someone's documents.
+
+        Needs business.hr. A PDF, or plain text when its letters are not Western. signing asks them to sign it. Audited as business.document.add.
+
+        ``POST /api/business/people/{id}/letters`` · requires any role.
+        Body schema: ``BusinessLetterWrite`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/letters", {"id": id}), None, body)
+
+    def read_requests_holds_and_documents_that_end(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read requests, holds and documents that end.
+
+        Needs business.hr.
+
+        ``GET /api/business/personal-data`` · requires any role.
+        """
+        return self.call("GET", "/api/business/personal-data", query, None)
+
+    def add_request_for_copy_or_for_deletion(self, body: Any) -> Any:
+        """Add a request for a copy or for deletion.
+
+        Needs business.hr. It is due 30 days after askedOn. Audited as business.data.request.
+
+        ``POST /api/business/personal-data/requests`` · requires any role.
+        Body schema: ``BusinessDataRequestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/personal-data/requests", None, body)
+
+    def finish_request(self, request: str, body: Any) -> Any:
+        """Finish a request.
+
+        Needs business.hr. A request for deletion needs their name typed and only works after their last day. It deletes for good what no period or hold keeps. Audited as business.data.copy or business.data.delete.
+
+        ``POST /api/business/personal-data/requests/{request}/finish`` · requires any role.
+        Body schema: ``BusinessDataAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/personal-data/requests/{request}/finish", {"request": request}), None, body)
+
+    def hold_or_release_someone_s_records(self, id: str, body: Any) -> Any:
+        """Hold or release someone's records.
+
+        Needs business.hr. Nothing of them is deleted while a reason is set; an empty one ends it. Audited as business.hold.start or business.hold.end.
+
+        ``PUT /api/business/people/{id}/hold`` · requires any role.
+        Body schema: ``BusinessHoldInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/people/{id}/hold", {"id": id}), None, body)
+
+    def make_page_for_new_starter(self, id: str, body: Any) -> Any:
+        """Make a page for a new starter.
+
+        Needs business.hr. url opens without an account until untilOn, at most 90 days ahead, and is shown once. There they sign documents, fill in their details and accept policies. A new one ends the one before. Audited as business.guest.invite.
+
+        ``POST /api/business/people/{id}/guest`` · requires any role.
+        Body schema: ``BusinessGuestInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/people/{id}/guest", {"id": id}), None, body)
+
+    def end_page_of_new_starter(self, id: str) -> Any:
+        """End the page of a new starter.
+
+        Needs business.hr. Audited as business.guest.end.
+
+        ``DELETE /api/business/people/{id}/guest`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/people/{id}/guest", {"id": id}), None, None)
+
+    def list_service_catalogue(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List the service catalogue.
+
+        Needs business.contracts.read. Prices are exact amounts in currency, before tax. cost is empty without business.contracts.manage. sold counts what is in running contracts.
+
+        ``GET /api/business/services`` · requires any role.
+        """
+        return self.call("GET", "/api/business/services", query, None)
+
+    def add_service(self, body: Any) -> Any:
+        """Add a service.
+
+        Needs business.contracts.manage. billed is month, year, hour or once. 409 when a service has that name. Audited as business.service.save.
+
+        ``POST /api/business/services`` · requires any role.
+        Body schema: ``BusinessServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/services", None, body)
+
+    def change_service_2(self, service: str, body: Any) -> Any:
+        """Change a service.
+
+        Needs business.contracts.manage. Current revision required. Quotes and contracts keep the price they were made with. Audited as business.service.save.
+
+        ``PUT /api/business/services/{service}`` · requires any role.
+        Body schema: ``BusinessServiceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/services/{service}", {"service": service}), None, body)
+
+    def take_service_off_catalogue(self, service: str) -> Any:
+        """Take a service off the catalogue.
+
+        Needs business.contracts.manage. Quotes and contracts keep it. Audited as business.service.archive.
+
+        ``DELETE /api/business/services/{service}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/services/{service}", {"service": service}), None, None)
+
+    def list_contracts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List contracts.
+
+        Needs business.contracts.read. Narrow with company; ended=true includes those that ended. state is starting, active, renewal (ends within 60 days) or ended. usedMinutes is the time logged for the company this month.
+
+        ``GET /api/business/contracts`` · requires any role.
+        """
+        return self.call("GET", "/api/business/contracts", query, None)
+
+    def add_contract(self, body: Any) -> Any:
+        """Add a contract.
+
+        Needs business.contracts.manage. An accepted quote makes one by itself. covered are assets that are linked to the company. Audited as business.contract.save.
+
+        ``POST /api/business/contracts`` · requires any role.
+        Body schema: ``BusinessContractInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/contracts", None, body)
+
+    def read_contract(self, contract: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a contract.
+
+        Needs business.contracts.read. With its files, the uptime measured over 30 days, and the contract that follows it.
+
+        ``GET /api/business/contracts/{contract}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/contracts/{contract}", {"contract": contract}), query, None)
+
+    def change_contract(self, contract: str, body: Any) -> Any:
+        """Change a contract.
+
+        Needs business.contracts.manage. Current revision required. Audited as business.contract.save.
+
+        ``PUT /api/business/contracts/{contract}`` · requires any role.
+        Body schema: ``BusinessContractInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/contracts/{contract}", {"contract": contract}), None, body)
+
+    def remove_contract(self, contract: str) -> Any:
+        """Remove a contract.
+
+        Needs business.contracts.manage. Refused with 409 for one a customer accepted; set its last day instead. Audited as business.contract.delete.
+
+        ``DELETE /api/business/contracts/{contract}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/contracts/{contract}", {"contract": contract}), None, None)
+
+    def add_file_to_contract(self, contract: str, body: Any) -> Any:
+        """Add a file to a contract.
+
+        Needs business.contracts.manage. file is base64, at most 10 MB; it is sealed with the master key. Audited as business.file.add.
+
+        ``POST /api/business/contracts/{contract}/files`` · requires any role.
+        Body schema: ``BusinessFileInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/contracts/{contract}/files", {"contract": contract}), None, body)
+
+    def list_quotes(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List quotes.
+
+        Needs business.contracts.read. Newest first; narrow with company. state is draft, asked, approved, sent, accepted, declined, expired, withdrawn or replaced.
+
+        ``GET /api/business/quotes`` · requires any role.
+        """
+        return self.call("GET", "/api/business/quotes", query, None)
+
+    def write_quote(self, body: Any) -> Any:
+        """Write a quote.
+
+        Needs business.contracts.manage. A draft; the number is given when it is sent. Audited as business.quote.save.
+
+        ``POST /api/business/quotes`` · requires any role.
+        Body schema: ``BusinessQuoteInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/quotes", None, body)
+
+    def read_how_quotes_are_made(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read how quotes are made.
+
+        Needs business.contracts.read.
+
+        ``GET /api/business/quotes/settings`` · requires any role.
+        """
+        return self.call("GET", "/api/business/quotes/settings", query, None)
+
+    def change_how_quotes_are_made(self, body: Any) -> Any:
+        """Change how quotes are made.
+
+        Needs business.contracts.manage. Current revision required. The next number can only go up. Audited as business.quotes.settings.
+
+        ``PUT /api/business/quotes/settings`` · requires any role.
+        Body schema: ``BusinessSalesSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/quotes/settings", None, body)
+
+    def read_quote(self, quote: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a quote.
+
+        Needs business.contracts.read, or to be asked to approve it. paper is what the customer sees; cost and margin are only for those who manage contracts or approve it.
+
+        ``GET /api/business/quotes/{quote}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/quotes/{quote}", {"quote": quote}), query, None)
+
+    def change_draft(self, quote: str, body: Any) -> Any:
+        """Change a draft.
+
+        Needs business.contracts.manage. Current revision required; 409 once it was sent. A change takes an approval away. Audited as business.quote.save.
+
+        ``PUT /api/business/quotes/{quote}`` · requires any role.
+        Body schema: ``BusinessQuoteInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/quotes/{quote}", {"quote": quote}), None, body)
+
+    def remove_draft(self, quote: str) -> Any:
+        """Remove a draft.
+
+        Needs business.contracts.manage. 409 once it was sent. Audited as business.quote.delete.
+
+        ``DELETE /api/business/quotes/{quote}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/quotes/{quote}", {"quote": quote}), None, None)
+
+    def start_draft_from_quote(self, quote: str, body: Any) -> Any:
+        """Start a draft from a quote.
+
+        Needs business.contracts.manage. With correct, sending the draft takes the place of the quote. Audited as business.quote.copy.
+
+        ``POST /api/business/quotes/{quote}/copy`` · requires any role.
+        Body schema: ``BusinessQuoteCopy`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/copy", {"quote": quote}), None, body)
+
+    def ask_for_approval_of_discount(self, quote: str) -> Any:
+        """Ask for approval of a discount.
+
+        Needs business.contracts.manage. Goes to the approver of the settings, or whoever the caller reports to. Audited as business.quote.ask.
+
+        ``POST /api/business/quotes/{quote}/ask`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/ask", {"quote": quote}), None, None)
+
+    def approve_discount_or_not(self, quote: str, body: Any) -> Any:
+        """Approve a discount or not.
+
+        Whoever was asked, never the one who asked. A no needs a note. Audited as business.quote.approve or business.quote.refuse.
+
+        ``POST /api/business/quotes/{quote}/answer`` · requires any role.
+        Body schema: ``BusinessAnswerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/answer", {"quote": quote}), None, body)
+
+    def send_quote(self, quote: str, body: Any) -> Any:
+        """Send a quote.
+
+        Needs business.contracts.manage. Gives it a number and keeps what the customer sees. url opens without an account and is shown once; sending again makes a new one and ends the one before. With email, a mail with the link and a PDF goes out. Audited as business.quote.send.
+
+        ``POST /api/business/quotes/{quote}/send`` · requires any role.
+        Body schema: ``BusinessQuoteSend`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/send", {"quote": quote}), None, body)
+
+    def withdraw_quote_or_record_answer(self, quote: str, body: Any) -> Any:
+        """Withdraw a quote or record an answer.
+
+        Needs business.contracts.manage. state is accepted, declined or withdrawn. An accepted quote makes the contract. Audited as business.quote.accepted, business.quote.declined or business.quote.withdrawn.
+
+        ``POST /api/business/quotes/{quote}/close`` · requires any role.
+        Body schema: ``BusinessQuoteClose`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/close", {"quote": quote}), None, body)
+
+    def answer_question_about_quote(self, quote: str, body: Any) -> Any:
+        """Answer a question about a quote.
+
+        Needs business.contracts.manage. It shows on the customer's page and goes to where the quote was sent. Audited as business.quote.reply.
+
+        ``POST /api/business/quotes/{quote}/reply`` · requires any role.
+        Body schema: ``BusinessTalkInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/quotes/{quote}/reply", {"quote": quote}), None, body)
+
+    def read_spending_rules(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the spending rules.
+
+        Anyone in the directory, or with business.purchasing.read.
+
+        ``GET /api/business/spending`` · requires any role.
+        """
+        return self.call("GET", "/api/business/spending", query, None)
+
+    def change_spending_rules(self, body: Any) -> Any:
+        """Change the spending rules.
+
+        Needs business.purchasing.manage. Current revision required. The next numbers can only go up. Audited as business.spending.settings.
+
+        ``PUT /api/business/spending`` · requires any role.
+        Body schema: ``BusinessSpendingSettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/spending", None, body)
+
+    def list_purchases(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List purchases.
+
+        Anyone in the directory, or with business.purchasing.read. Without that right only the caller's own, and those they may approve. approver is who would approve the caller's next one.
+
+        ``GET /api/business/orders`` · requires any role.
+        """
+        return self.call("GET", "/api/business/orders", query, None)
+
+    def ask_for_purchase(self, body: Any) -> Any:
+        """Ask for a purchase.
+
+        Anyone in the directory. Above the amount of the spending rules it waits for approval. Audited as business.order.save.
+
+        ``POST /api/business/orders`` · requires any role.
+        Body schema: ``BusinessOrderInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/orders", None, body)
+
+    def change_purchase(self, order: str, body: Any) -> Any:
+        """Change a purchase.
+
+        Your own, or any with business.purchasing.manage, until it is ordered. Current revision required. A higher total asks for approval again. Audited as business.order.save.
+
+        ``PUT /api/business/orders/{order}`` · requires any role.
+        Body schema: ``BusinessOrderInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/orders/{order}", {"order": order}), None, body)
+
+    def approve_purchase_or_not(self, order: str, body: Any) -> Any:
+        """Approve a purchase or not.
+
+        Whoever it waits for, never the one who asked. A no needs a note. Audited as business.order.approve or business.order.decline.
+
+        ``POST /api/business/orders/{order}/answer`` · requires any role.
+        Body schema: ``BusinessAnswerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/orders/{order}/answer", {"order": order}), None, body)
+
+    def order_approved_purchase(self, order: str, body: Any) -> Any:
+        """Order an approved purchase.
+
+        Needs business.purchasing.manage. Gives it a number. WeManageIt sends nothing to the supplier; download the PDF. Audited as business.order.place.
+
+        ``POST /api/business/orders/{order}/place`` · requires any role.
+        Body schema: ``BusinessPlaceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/orders/{order}/place", {"order": order}), None, body)
+
+    def take_in_what_arrived(self, order: str, body: Any) -> Any:
+        """Take in what arrived.
+
+        Needs business.purchasing.manage. received has a count for each line. Parts go into stock. Audited as business.order.receive.
+
+        ``POST /api/business/orders/{order}/receive`` · requires any role.
+        Body schema: ``BusinessReceiveInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/orders/{order}/receive", {"order": order}), None, body)
+
+    def cancel_purchase(self, order: str) -> Any:
+        """Cancel a purchase.
+
+        Your own until it is ordered, or any with business.purchasing.manage until something arrived. A number that was given stays used. Audited as business.order.cancel.
+
+        ``POST /api/business/orders/{order}/cancel`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/orders/{order}/cancel", {"order": order}), None, None)
+
+    def list_suppliers(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List suppliers.
+
+        Needs business.purchasing.read. Companies whose kind is supplier, with what was ordered in 12 months and how long delivery took.
+
+        ``GET /api/business/suppliers`` · requires any role.
+        """
+        return self.call("GET", "/api/business/suppliers", query, None)
+
+    def list_suppliers_bills(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List suppliers' bills.
+
+        Needs business.purchasing.read. check is match, more (than was ordered), early (not everything arrived), copy (of another bill) or none (no order).
+
+        ``GET /api/business/bills`` · requires any role.
+        """
+        return self.call("GET", "/api/business/bills", query, None)
+
+    def add_bill(self, body: Any) -> Any:
+        """Add a bill.
+
+        Needs business.purchasing.manage. An empty payBy takes the supplier's terms. Audited as business.bill.save.
+
+        ``POST /api/business/bills`` · requires any role.
+        Body schema: ``BusinessBillInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/bills", None, body)
+
+    def change_bill(self, bill: str, body: Any) -> Any:
+        """Change a bill.
+
+        Needs business.purchasing.manage. Current revision required; 409 once it was answered. Audited as business.bill.save.
+
+        ``PUT /api/business/bills/{bill}`` · requires any role.
+        Body schema: ``BusinessBillInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/bills/{bill}", {"bill": bill}), None, body)
+
+    def approve_or_reject_bill(self, bill: str, body: Any) -> Any:
+        """Approve or reject a bill.
+
+        Needs business.purchasing.manage. state is approved, rejected, aside, or new to open it again. A copy cannot be approved, and more than was ordered needs a reason. Nothing is paid. Audited as business.bill. and the state.
+
+        ``POST /api/business/bills/{bill}/answer`` · requires any role.
+        Body schema: ``BusinessBillAnswer`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/bills/{bill}/answer", {"bill": bill}), None, body)
+
+    def add_file_to_bill(self, bill: str, body: Any) -> Any:
+        """Add a file to a bill.
+
+        Needs business.purchasing.manage. file is base64, at most 10 MB. Audited as business.file.add.
+
+        ``POST /api/business/bills/{bill}/files`` · requires any role.
+        Body schema: ``BusinessFileInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/bills/{bill}/files", {"bill": bill}), None, body)
+
+    def list_price_requests(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List price requests.
+
+        Needs business.purchasing.read. With what every supplier answered.
+
+        ``GET /api/business/price-requests`` · requires any role.
+        """
+        return self.call("GET", "/api/business/price-requests", query, None)
+
+    def ask_suppliers_for_prices(self, body: Any) -> Any:
+        """Ask suppliers for prices.
+
+        Needs business.purchasing.manage. Each supplier gets a private page, whose links are shown once and mailed to the addresses in emails. Audited as business.prices.ask.
+
+        ``POST /api/business/price-requests`` · requires any role.
+        Body schema: ``BusinessPriceAsk`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/price-requests", None, body)
+
+    def type_in_supplier_s_prices(self, request: str, body: Any) -> Any:
+        """Type in a supplier's prices.
+
+        Needs business.purchasing.manage. prices has one for each line, empty where there is none. Audited as business.prices.type.
+
+        ``POST /api/business/price-requests/{request}/prices`` · requires any role.
+        Body schema: ``BusinessPriceInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/price-requests/{request}/prices", {"request": request}), None, body)
+
+    def make_purchase_from_prices(self, request: str, body: Any) -> Any:
+        """Make a purchase from prices.
+
+        Needs business.purchasing.manage. The spending rules hold. Closes the request. Audited as business.prices.order.
+
+        ``POST /api/business/price-requests/{request}/order`` · requires any role.
+        Body schema: ``BusinessPriceChoice`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/price-requests/{request}/order", {"request": request}), None, body)
+
+    def close_price_request(self, request: str) -> Any:
+        """Close a price request.
+
+        Needs business.purchasing.manage. The private pages stop. Audited as business.prices.close.
+
+        ``POST /api/business/price-requests/{request}/close`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/price-requests/{request}/close", {"request": request}), None, None)
+
+    def list_what_is_in_stock(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List what is in stock.
+
+        Needs business.purchasing.read. Low ones first.
+
+        ``GET /api/business/parts`` · requires any role.
+        """
+        return self.call("GET", "/api/business/parts", query, None)
+
+    def add_part(self, body: Any) -> Any:
+        """Add a part.
+
+        Needs business.purchasing.manage. count is how many there are now. Audited as business.part.save.
+
+        ``POST /api/business/parts`` · requires any role.
+        Body schema: ``BusinessStockPartInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/parts", None, body)
+
+    def count_stock(self, body: Any) -> Any:
+        """Count stock.
+
+        Needs business.purchasing.manage. was is the count the list showed; 409 when it changed meanwhile. Audited as business.part.count.
+
+        ``POST /api/business/parts/count`` · requires any role.
+        Body schema: ``BusinessCountInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/parts/count", None, body)
+
+    def read_part(self, part: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a part.
+
+        Needs business.purchasing.read. With the last 200 changes of its count.
+
+        ``GET /api/business/parts/{part}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/parts/{part}", {"part": part}), query, None)
+
+    def change_part(self, part: str, body: Any) -> Any:
+        """Change a part.
+
+        Needs business.purchasing.manage. Current revision required. count is ignored; count stock instead. Audited as business.part.save.
+
+        ``PUT /api/business/parts/{part}`` · requires any role.
+        Body schema: ``BusinessStockPartInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/parts/{part}", {"part": part}), None, body)
+
+    def take_part_off_list(self, part: str) -> Any:
+        """Take a part off the list.
+
+        Needs business.purchasing.manage. 409 while it is on order. Audited as business.part.archive.
+
+        ``DELETE /api/business/parts/{part}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/parts/{part}", {"part": part}), None, None)
+
+    def take_parts_out_of_stock(self, part: str, body: Any) -> Any:
+        """Take parts out of stock.
+
+        Needs business.purchasing.manage. Name the server, the customer or a note. A server of one customer counts for that customer. Audited as business.part.use.
+
+        ``POST /api/business/parts/{part}/use`` · requires any role.
+        Body schema: ``BusinessUseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/parts/{part}/use", {"part": part}), None, body)
+
+    def read_accounting_connection(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read the accounting connection.
+
+        Needs business.money.read. The settings for invoices, taxes and reminders, which accounting system is connected, and when payments were read. The app's secret is never sent.
+
+        ``GET /api/business/books`` · requires any role.
+        """
+        return self.call("GET", "/api/business/books", query, None)
+
+    def change_accounting_settings(self, body: Any) -> Any:
+        """Change the accounting settings.
+
+        Needs business.money.manage. provider is quickbooks, xero or file; the first two have to be connected. Current revision required. sendBills sends bills approved from that day on. remind sends reminders by itself, on working days. Audited as business.money.settings.
+
+        ``PUT /api/business/books/settings`` · requires any role.
+        Body schema: ``BusinessMoneySettings`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/books/settings", None, body)
+
+    def save_app_of_your_accounting_system(self, body: Any) -> Any:
+        """Save the app of your accounting system.
+
+        Needs business.money.manage. The client ID and secret of an app you made at QuickBooks Online or Xero, which has to allow redirectUrl. The secret is sealed; empty keeps it. Current revision required. Another app ends the connection. Audited as business.books.app.
+
+        ``PUT /api/business/books/app`` · requires any role.
+        Body schema: ``BusinessBooksApp`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/books/app", None, body)
+
+    def start_sign_in_to_accounting_system(self) -> Any:
+        """Start the sign-in to the accounting system.
+
+        Needs business.money.manage. Returns the consent address with a single-use state (10 minutes), bound to the caller and to their browser by a cookie. The accounting system returns to GET /oauth/business.
+
+        ``POST /api/business/books/sign-in`` · requires any role.
+        """
+        return self.call("POST", "/api/business/books/sign-in", None, None)
+
+    def list_accounts_and_taxes_of_accounting_system(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List accounts and taxes of the accounting system.
+
+        Needs business.money.manage. Where income and bills can go, and the taxes, read from the connected system.
+
+        ``GET /api/business/books/choices`` · requires any role.
+        """
+        return self.call("GET", "/api/business/books/choices", query, None)
+
+    def disconnect_accounting_system(self) -> Any:
+        """Disconnect the accounting system.
+
+        Needs business.money.manage. Ends the sign-in there too. Invoices stay on both sides. Audited as business.books.disconnect.
+
+        ``DELETE /api/business/books`` · requires any role.
+        """
+        return self.call("DELETE", "/api/business/books", None, None)
+
+    def list_sent_invoices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List sent invoices.
+
+        Needs business.money.read. company narrows them to one; open=true to those with something left to pay. late are the days since the date to pay.
+
+        ``GET /api/business/invoices`` · requires any role.
+        """
+        return self.call("GET", "/api/business/invoices", query, None)
+
+    def download_month_s_invoices(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download a month's invoices.
+
+        Needs business.money.read. month such as 2027-01. One row a line, for an accounting system that is not connected.
+
+        ``GET /api/business/invoices.csv`` · requires any role.
+        """
+        return self.call("GET", "/api/business/invoices.csv", query, None)
+
+    def read_month_s_invoice_drafts(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a month's invoice drafts.
+
+        Needs business.money.read. month such as 2027-01. Worked out now from contracts, logged hours, billed projects and expenses; a draft without an id was not changed by anyone. check is hours (over those included), order (an order number is missing), month (it is not over) or empty.
+
+        ``GET /api/business/invoices/drafts`` · requires any role.
+        """
+        return self.call("GET", "/api/business/invoices/drafts", query, None)
+
+    def change_or_skip_draft(self, body: Any) -> Any:
+        """Change or skip a draft.
+
+        Needs business.money.manage. Keeps these lines from now on. The draft's revision is required, 0 for one nobody changed. Audited as business.invoice.draft.
+
+        ``PUT /api/business/invoices/drafts`` · requires any role.
+        Body schema: ``BusinessInvoiceInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/invoices/drafts", None, body)
+
+    def send_drafts_to_accounting_system(self, body: Any) -> Any:
+        """Send drafts to the accounting system.
+
+        Needs business.money.manage. 1 to 50, each with the digest of the draft that was read; 409 if it changed. Answers with each invoice, sent or failed with why. A failed one can be sent again and is not made twice. With provider file nothing leaves WeManageIt. Audited as business.invoice.send.
+
+        ``POST /api/business/invoices/send`` · requires any role.
+        Body schema: ``BusinessInvoiceSend`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/invoices/send", None, body)
+
+    def read_payments_now(self) -> Any:
+        """Read payments now.
+
+        Needs business.money.manage. Happens every hour by itself. Sends approved bills too, if that is on.
+
+        ``POST /api/business/invoices/read`` · requires any role.
+        """
+        return self.call("POST", "/api/business/invoices/read", None, None)
+
+    def work_draft_out_again(self, invoice: str) -> Any:
+        """Work a draft out again.
+
+        Needs business.money.manage. Forgets changes, a skipped month, and an invoice that was refused. 409 for one that is in the accounting system or paid. Audited as business.invoice.reset.
+
+        ``DELETE /api/business/invoices/{invoice}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/invoices/{invoice}", {"invoice": invoice}), None, None)
+
+    def note_what_was_paid(self, invoice: str, body: Any) -> Any:
+        """Note what was paid.
+
+        Needs business.money.manage. Only for provider file; a connected accounting system says it itself. Current revision required. Audited as business.invoice.paid.
+
+        ``PUT /api/business/invoices/{invoice}/paid`` · requires any role.
+        Body schema: ``BusinessInvoicePaid`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/invoices/{invoice}/paid", {"invoice": invoice}), None, body)
+
+    def read_what_reminder_would_say(self, invoice: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what a reminder would say.
+
+        Needs business.money.manage. The text for how late the invoice is, filled in.
+
+        ``GET /api/business/invoices/{invoice}/reminder`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/invoices/{invoice}/reminder", {"invoice": invoice}), query, None)
+
+    def remind_customer(self, invoice: str, body: Any) -> Any:
+        """Remind a customer.
+
+        Needs business.money.manage. Sends this email, with the customer's private page if there is one. Audited as business.invoice.remind.
+
+        ``POST /api/business/invoices/{invoice}/reminder`` · requires any role.
+        Body schema: ``BusinessReminder`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/invoices/{invoice}/reminder", {"invoice": invoice}), None, body)
+
+    def read_customer_s_private_page(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a customer's private page.
+
+        Needs business.money.manage. An empty url says there is none.
+
+        ``GET /api/business/companies/{id}/invoice-page`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/business/companies/{id}/invoice-page", {"id": id}), query, None)
+
+    def make_customer_s_private_page(self, id: str) -> Any:
+        """Make a customer's private page.
+
+        Needs business.money.manage. The page shows sent invoices without a sign-in to anyone who has the link. An older link stops working. Audited as business.invoices.page.
+
+        ``POST /api/business/companies/{id}/invoice-page`` · requires any role.
+        """
+        return self.call("POST", self._path("/api/business/companies/{id}/invoice-page", {"id": id}), None, None)
+
+    def end_customer_s_private_page(self, id: str) -> Any:
+        """End a customer's private page.
+
+        Needs business.money.manage. Audited as business.invoices.page.end.
+
+        ``DELETE /api/business/companies/{id}/invoice-page`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/companies/{id}/invoice-page", {"id": id}), None, None)
+
+    def read_what_customers_bring_and_cost(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what customers bring and cost.
+
+        Needs business.money.read. month such as 2027-01. Income from contracts, hours and projects, before tax, with a twelfth of what is billed yearly; servers from Costs; time at its rates.
+
+        ``GET /api/business/margin`` · requires any role.
+        """
+        return self.call("GET", "/api/business/margin", query, None)
+
+    def read_what_projects_bring_and_cost(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what projects bring and cost.
+
+        Needs business.money.read. Up to now, for projects of Work that were set up here; others are the rest.
+
+        ``GET /api/business/projects`` · requires any role.
+        """
+        return self.call("GET", "/api/business/projects", query, None)
+
+    def set_how_project_is_billed(self, project: str, body: Any) -> Any:
+        """Set how a project is billed.
+
+        Needs business.money.manage. billing is none, hours or fixed. The project's revision is required, 0 the first time. Audited as business.project.save.
+
+        ``PUT /api/business/projects/{project}`` · requires any role.
+        Body schema: ``BusinessProjectInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/projects/{project}", {"project": project}), None, body)
+
+    def list_cost_centres(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List cost centres.
+
+        Needs business.money.read. month such as 2027-01. The one without an id is what counts for none.
+
+        ``GET /api/business/centres`` · requires any role.
+        """
+        return self.call("GET", "/api/business/centres", query, None)
+
+    def add_cost_centre(self, body: Any) -> Any:
+        """Add a cost centre.
+
+        Needs business.money.manage. Shares are of a team or a person, together at most 100 percent over all cost centres. Audited as business.centre.save.
+
+        ``POST /api/business/centres`` · requires any role.
+        Body schema: ``BusinessCentreInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/centres", None, body)
+
+    def change_cost_centre(self, centre: str, body: Any) -> Any:
+        """Change a cost centre.
+
+        Needs business.money.manage. Current revision required. Audited as business.centre.save.
+
+        ``PUT /api/business/centres/{centre}`` · requires any role.
+        Body schema: ``BusinessCentreInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/centres/{centre}", {"centre": centre}), None, body)
+
+    def archive_cost_centre(self, centre: str) -> Any:
+        """Archive a cost centre.
+
+        Needs business.money.manage. Its costs count for whoever asked for them again. Audited as business.centre.archive.
+
+        ``DELETE /api/business/centres/{centre}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/centres/{centre}", {"centre": centre}), None, None)
+
+    def read_what_hour_costs(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what an hour costs.
+
+        Needs business.money.read. A person's rate wins over their team's, and that over everyone's. Never taken from pay.
+
+        ``GET /api/business/rates`` · requires any role.
+        """
+        return self.call("GET", "/api/business/rates", query, None)
+
+    def set_rates_from_day_on(self, body: Any) -> Any:
+        """Set rates from a day on.
+
+        Needs business.money.manage. Hours before from keep the old rates. 0 takes the rate of the team, or of everyone. Audited as business.rates.save.
+
+        ``PUT /api/business/rates`` · requires any role.
+        Body schema: ``BusinessRatesInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/business/rates", None, body)
+
+    def list_budgets(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List budgets.
+
+        Needs business.money.read. With what was spent in the period now, what is expected at its end, and state within, warn, ahead (it will go over) or over.
+
+        ``GET /api/business/budgets`` · requires any role.
+        """
+        return self.call("GET", "/api/business/budgets", query, None)
+
+    def add_budget(self, body: Any) -> Any:
+        """Add a budget.
+
+        Needs business.money.manage. kind is purchases, expenses, servers, project or centre; per is month, quarter, year or once. Audited as business.budget.save.
+
+        ``POST /api/business/budgets`` · requires any role.
+        Body schema: ``BusinessBudgetInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/budgets", None, body)
+
+    def change_budget(self, budget: str, body: Any) -> Any:
+        """Change a budget.
+
+        Needs business.money.manage. Current revision required. Audited as business.budget.save.
+
+        ``PUT /api/business/budgets/{budget}`` · requires any role.
+        Body schema: ``BusinessBudgetInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/budgets/{budget}", {"budget": budget}), None, body)
+
+    def archive_budget(self, budget: str) -> Any:
+        """Archive a budget.
+
+        Needs business.money.manage. Audited as business.budget.archive.
+
+        ``DELETE /api/business/budgets/{budget}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/budgets/{budget}", {"budget": budget}), None, None)
+
+    def list_expenses(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """List expenses.
+
+        Anyone in the directory, or with business.purchasing.read. Without that right only the caller's own, and those of people who report to them.
+
+        ``GET /api/business/expenses`` · requires any role.
+        """
+        return self.call("GET", "/api/business/expenses", query, None)
+
+    def claim_expense(self, body: Any) -> Any:
+        """Claim an expense.
+
+        Anyone in the directory. receipt is a base64 file, needed from the amount in the rules. over says how much it is above the limit. Audited as business.expense.save.
+
+        ``POST /api/business/expenses`` · requires any role.
+        Body schema: ``BusinessExpenseInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/expenses", None, body)
+
+    def download_approved_expenses(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Download approved expenses.
+
+        Needs business.purchasing.manage. Those that are approved and not paid yet. Audited as business.expense.export.
+
+        ``GET /api/business/expenses.csv`` · requires any role.
+        """
+        return self.call("GET", "/api/business/expenses.csv", query, None)
+
+    def mark_expenses_as_paid(self, body: Any) -> Any:
+        """Mark expenses as paid.
+
+        Needs business.purchasing.manage. Pays nothing itself. Audited as business.expense.pay.
+
+        ``POST /api/business/expenses/paid`` · requires any role.
+        Body schema: ``BusinessExpensesPaid`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/business/expenses/paid", None, body)
+
+    def change_expense(self, expense: str, body: Any) -> Any:
+        """Change an expense.
+
+        Your own, until it is approved. Current revision required. It asks for an answer again. Audited as business.expense.save.
+
+        ``PUT /api/business/expenses/{expense}`` · requires any role.
+        Body schema: ``BusinessExpenseInput`` in the OpenAPI contract.
+        """
+        return self.call("PUT", self._path("/api/business/expenses/{expense}", {"expense": expense}), None, body)
+
+    def take_expense_back(self, expense: str) -> Any:
+        """Take an expense back.
+
+        Your own, until it is approved. Audited as business.expense.delete.
+
+        ``DELETE /api/business/expenses/{expense}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/expenses/{expense}", {"expense": expense}), None, None)
+
+    def approve_expense_or_not(self, expense: str, body: Any) -> Any:
+        """Approve an expense or not.
+
+        Whoever they report to, a stand-in, or business.purchasing.manage; never your own. A no needs a note. Audited as business.expense.approve or business.expense.decline.
+
+        ``POST /api/business/expenses/{expense}/answer`` · requires any role.
+        Body schema: ``BusinessAnswerInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/business/expenses/{expense}/answer", {"expense": expense}), None, body)
+
+    def remove_file_of_business(self, file: str) -> Any:
+        """Remove a file of Business.
+
+        Needs the right to change what it belongs to. Audited as business.file.delete.
+
+        ``DELETE /api/business/files/{file}`` · requires any role.
+        """
+        return self.call("DELETE", self._path("/api/business/files/{file}", {"file": file}), None, None)
 
     def read_advertising(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read Advertising.
@@ -22941,7 +24958,7 @@ class Operations:
     def list_and_search_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List and search issues.
 
-        Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
+        Issues of the projects the caller may browse, named in the query itself. workspace (a workspace's ID: issues of the projects that name it, created there, or linked to its assets and alerts), project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
 
         ``GET /api/work/issues`` · requires any role.
         """
@@ -22950,7 +24967,7 @@ class Operations:
     def create_issue(self, body: Any) -> Any:
         """Create an issue.
 
-        Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
+        workspace is the workspace it is created from, which keeps listing it. Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
 
         ``POST /api/work/issues`` · requires any role.
         Body schema: ``WorkIssueInput`` in the OpenAPI contract.
@@ -26799,7 +28816,7 @@ class Operations:
     def list_executions(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List executions.
 
-        Newest first, 50 per page; nextCursor=0 ends pagination.
+        Newest first, 50 per page; nextCursor=0 ends pagination. workspace (a workspace's ID) lists only the executions of its pages; each execution names the workspace of its kind.
 
         ``GET /api/jobs`` · requires administrator.
         """
@@ -27154,7 +29171,7 @@ class Operations:
     def group_executions_by_job_and_target(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Group executions by job and target.
 
-        Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; limit 1–200 (default 50) and offset page the groups.
+        Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; workspace as GET /api/jobs; limit 1–200 (default 50) and offset page the groups.
 
         ``GET /api/jobs/groups`` · requires administrator.
         """
@@ -30134,7 +32151,7 @@ class Operations:
         """
         return self.call("DELETE", self._path("/api/deploy-policies/{id}", {"id": id}), None, None)
 
-    def list_policies(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def list_policies_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List policies.
 
         Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
@@ -30182,7 +32199,7 @@ class Operations:
         """
         return self.call("POST", "/api/compliance/policies/convert", None, body)
 
-    def read_policy(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def read_policy_2(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a policy.
 
         With its versions and open finding count.
@@ -30191,7 +32208,7 @@ class Operations:
         """
         return self.call("GET", self._path("/api/compliance/policies/{id}", {"id": id}), query, None)
 
-    def change_policy(self, id: str, body: Any) -> Any:
+    def change_policy_2(self, id: str, body: Any) -> Any:
         """Change a policy.
 
         Version-checked; refused for policies a Resource Sync owns. Step-up when admission is enforce or approve.
@@ -31328,7 +33345,7 @@ class Operations:
     def list_incidents_2(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List incidents.
 
-        state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
+        state open (default), resolved or all; severity 1–4; asset; on (asset IDs, separated by commas: incidents of any of them, and of what runs on those that are servers or clusters); team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); workspace (a workspace's ID: incidents opened there, or about its resources, alerts or findings; workspaces names them for each); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
 
         ``GET /api/incidents`` · requires any role.
         """
@@ -31337,7 +33354,7 @@ class Operations:
     def open_incident_2(self, body: Any) -> Any:
         """Open an incident.
 
-        title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]). source is manual.
+        title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]), workspace (the workspace it is opened from, which keeps listing it). source is manual.
 
         ``POST /api/incidents`` · requires operator or administrator.
         Body schema: ``IncidentInput`` in the OpenAPI contract.

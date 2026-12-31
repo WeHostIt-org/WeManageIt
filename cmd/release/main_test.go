@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"wemanageit/internal/release"
 )
 
 // TestPlanAndPublish runs plan against a scratch repository through three
@@ -184,6 +186,83 @@ func TestPlanAndPublish(t *testing.T) {
 	got = nil
 	if err := publish([]string{"-dir", out}, gitlab.Client()); err != nil || got != nil {
 		t.Fatal(err, got)
+	}
+}
+
+// A changelog file describes the commit that adds it, or the one it is named
+// after, also once that commit is released.
+func TestPlanReadsChangelogFiles(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git required")
+	}
+	t.Setenv("RELEASE_BUMP", "")
+	repo := t.TempDir()
+	t.Chdir(repo)
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := git(append([]string{"-c", "user.name=t", "-c", "user.email=t@example.org", "-c", "commit.gpgsign=false"}, args...)...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSpace(out)
+	}
+	write := func(file, text string) {
+		t.Helper()
+		os.MkdirAll(filepath.Dir(file), 0o755)
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commit := func(subject string) string {
+		t.Helper()
+		run("add", "-A")
+		run("commit", "-q", "-m", subject)
+		return run("rev-parse", "HEAD")
+	}
+	run("init", "-q", "-b", "main")
+	write("internal/a.go", "a")
+	first := commit("Add the server and the rest")
+	run("tag", "v1.0.0")
+	write("internal/b.go", "b")
+	write("changelog/pages.md", "### Features\n\n- Add a page\n- Add another page\n")
+	commit("Improve many pages")
+	// Correcting a file later does not list it again.
+	write("internal/c.go", "c")
+	write("changelog/pages.md", "### Features\n\n- Add a page\n- Add a second page\n")
+	write("changelog/"+first[:8]+".md", "### Features\n\n- Add the server\n- Add the agent\n")
+	write("changelog/00000000.md", "### Features\n\n- Of no commit\n")
+	write("changelog/broken.md", "Just text\n")
+	commit("Fix a crash")
+	if err := plan([]string{"-out", "out"}); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile("out/CHANGELOG.md")
+	changelog := string(raw)
+	for text, want := range map[string]int{"## 1.1.0 — ": 1, "- Add a page (": 1, "- Add a second page (": 1, "- Fix a crash (": 1, "- Add the server (": 1, "- Add the agent (": 1,
+		"another page": 0, "Improve many pages": 0, "and the rest": 0, "Of no commit": 0, "Just text": 0} {
+		if got := strings.Count(changelog, text); got != want {
+			t.Errorf("%q is there %d times, want %d:\n%s", text, got, want, changelog)
+		}
+	}
+}
+
+// Every file in changelog/ can be read, so no release leaves one out.
+func TestChangelogFiles(t *testing.T) {
+	files, err := filepath.Glob("../../changelog/*")
+	if err != nil || len(files) == 0 {
+		t.Fatal("no changelog files", err)
+	}
+	for _, file := range files {
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if filepath.Ext(file) != ".md" {
+			t.Errorf("%s: the name must end in .md", file)
+		}
+		if _, err = release.ParseNotes(string(raw)); err != nil {
+			t.Errorf("%s: %v", file, err)
+		}
 	}
 }
 

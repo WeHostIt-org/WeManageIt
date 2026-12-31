@@ -92,6 +92,15 @@ Some workspaces have their own tab of a page that lives in another, in the sideb
 |---|---|---|
 | [Alerts](ALERTS.md#triage) | Overview | Infrastructure, Backup & Recovery, Security & Access, Observe, Status |
 | [Recent Changes](CHANGE-TIMELINE.md#find-a-change) | Automation | Infrastructure, Backup & Recovery, Security & Access |
+| [Executions](JOBS.md#in-other-workspaces) (administrators) | Automation | Infrastructure, Backup & Recovery, Security & Access |
+| [Incidents](INCIDENTS.md#in-other-workspaces) | Incidents | Infrastructure, Status, Observe, Security & Access |
+| [Issues](WORK.md#in-other-workspaces) | Work | Infrastructure, Security & Access, Observe |
+| [Docs](DOCS-WORKSPACE.md#in-other-workspaces) (its spaces) | Docs | Infrastructure, Backup & Recovery, Security & Access |
+| [Runbooks](RUNBOOKS.md#in-other-workspaces) | Automation | Infrastructure, Incidents, Backup & Recovery |
+
+Alerts and Recent Changes show from the start. The others are off until you turn them on, so the sidebar grows only by choice: **Choose Tabs** under Related Activity opens the switches. Without its tab, a page opened from a link still opens where you are, as above.
+
+What belongs to a workspace comes from links that are stored, never from a guess at a name. An incident, issue, space or Runbook you make in a workspace's tab stays listed there.
 
 Nothing is copied: it is one page and one list, with the same permissions. Each tab can be hidden on its own in [Sections](SECTIONS.md#tabs-in-several-workspaces).
 

@@ -46,6 +46,10 @@ Nothing new can be read this way: the button asks `GET /api/jobs?state=pending,r
 - **The run:** opens beside the list on wide screens (over it below 1280 pixels): its state, why it waits, progress, and **Cancel Execution** or **Open the Action** (or Flows, Procedures). Tabs hold the **Output** (line numbers, find with match count, wrap, copy and download; it follows new output and pauses while you scroll up, offering **Resume Live**), a Builder Flow run's **Nodes** (the timeline of its nodes, as in the [Executions drawer](FLOWS.md#executions), with **Open in Builder**), **Inputs & result**, a Procedure's **Stages** (each opens in place, with Back), and **Details**: a timeline of queued, started and finished with the wait and run times, facts (peak memory, where it ran, worker tag, priority, resource, ID), resolution and public links.
 - Live updates can be paused from the Runs panel. The page is usable down to phone widths, in light, dark and high-contrast themes.
 
+### In other workspaces
+
+Infrastructure, Backup & Recovery and Security & Access can have an **Executions** tab of their own under [Related Activity](WORKSPACE-SWITCHER.md#related-activity), for administrators. It is this page, opened on the runs of that workspace's work: a run belongs to the workspace of the page its kind is about, so `compose.up` is Infrastructure's and `backup.run` and `proxmox.backup` are Backup & Recovery's. **All Workspaces** shows every run, and each then names its workspace. The figures at the top are the whole queue's, since every workspace shares it, and so are **Pause Queue** and **Queue Settings**.
+
 ### Grouped by job
 
 **Group by Job** lists each job once instead of each run: the same kind of work on the same target (or with the same name, for work about no target). It is off until you switch it on, and the choice is saved to your account.

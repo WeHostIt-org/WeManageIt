@@ -22,6 +22,17 @@ Incident Rules, Inbound Integrations and Incident Settings are for administrator
 
 Status's public incidents are now **Status Page Incidents**, in the Status area ([Status pages](STATUS-PAGES.md#incidents)). How monitors, alerts, incidents and paging fit together is in [Alerts](ALERTS.md#from-a-check-to-a-page).
 
+### In other workspaces
+
+Infrastructure, Status, Observe and Security & Access can have an **Incidents** tab of their own under [Related Activity](WORKSPACE-SWITCHER.md#related-activity). It lists the incidents that belong to the workspace, and **All Workspaces** lists the rest with a **Workspace** column. An incident belongs to every workspace that one of these names:
+
+- where it was declared, when that was in a workspace's tab;
+- the resources and inventory assets it names, by their kind;
+- its alerts, by their type;
+- Security & Access, for incidents opened from vulnerabilities or compliance.
+
+Who may read an incident does not change.
+
 ## Where incidents come from
 
 | Source | How |
