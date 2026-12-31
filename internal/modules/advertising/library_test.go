@@ -166,8 +166,10 @@ func TestLibrary(t *testing.T) {
 	if w := get(""); w.Code != 200 || !bytes.Equal(w.Body.Bytes(), big) || w.Header().Get("Content-Type") != "image/png" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("file: %d %v", w.Code, w.Header())
 	}
-	if w := get("?size=small"); w.Header().Get("Content-Type") != "image/jpeg" || w.Body.Len() >= len(big) {
-		t.Errorf("small copy: %v", w.Header())
+	// By its edges, not its bytes: how small a PNG gets differs between Go versions.
+	w := get("?size=small")
+	if c, kind, err := image.DecodeConfig(w.Body); err != nil || kind != "jpeg" || c.Width != smallEdge || c.Height >= 900 {
+		t.Errorf("small copy: %+v %s %v %v", c, kind, err, w.Header())
 	}
 	video := append([]byte("\x00\x00\x00\x18ftypmp42"), bytes.Repeat([]byte("0123456789"), 250_000)...)
 	v := b.upload("ben", "clip.mp4", video)
