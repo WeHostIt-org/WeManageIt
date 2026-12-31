@@ -1037,6 +1037,8 @@ release:
         exit 0
       fi
     - . release/release.env
+    # The images carry the Wiki, whose Release Notes then include this release.
+    - cp release/CHANGELOG.md CHANGELOG.md
     # Sourcing only sets shell variables; export the ones child processes
     # (scripts/release-sign.sh) read. Not `set -a`: see RELEASE_REASON above.
     - export VERSION VERSION_MINOR VERSION_MAJOR PREVIOUS_VERSION BUMP
@@ -1184,7 +1186,8 @@ publish-docs:
       fi
     # The docs-bundle artifact says version dev; build it again for this
     # release (the script needs nothing from node_modules), with the page of
-    # this release's own comparison with Grafana.
+    # this release's own comparison with Grafana, and with its changelog.
+    - cp release/CHANGELOG.md CHANGELOG.md
     - cd web
     - |
       if [ -s ../grafana-comparison/report.json ]; then
