@@ -93,6 +93,7 @@ export const starts: Record<string, [string, CommandInput[]]> = {
       input("summary", "text", "What it is about"),
     ],
   ],
+  ask: ["ask {question}", [input("question", "text", "What to find out")]],
   killswitch: ["killswitch", []],
 };
 

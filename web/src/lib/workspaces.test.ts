@@ -1,9 +1,14 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
   areaById,
+  areaCopies,
   areaIds,
+  areaOfHash,
+  copyHash,
+  homeOf,
+  livesIn,
+  pageAreas,
   pluginArea,
-  pluginOpensIn,
   workspaceAreas,
   type WorkspaceArea,
 } from "./workspaces";
@@ -49,14 +54,21 @@ test("a plugin is placed in its area when the person can open it", () => {
   assert.equal(pluginArea({ area: "websites" }, noWebsites), "Integrations");
 });
 
-test("a plugin's page opens in the area that lists it", () => {
-  const placed = { area: "status" };
-  // From Integrations, which lists every plugin, it stays there.
-  assert.equal(pluginOpensIn(placed, "Integrations", all), "Integrations");
-  // From its own area's Plugins group, it stays there.
-  assert.equal(pluginOpensIn(placed, "Status", all), "Status");
-  // From anywhere else, it opens in its own area.
-  assert.equal(pluginOpensIn(placed, "Backup & recovery", all), "Status");
-  assert.equal(pluginOpensIn({}, "Backup & recovery", all), "Integrations");
-  assert.equal(pluginOpensIn(undefined, "Status", all), "Integrations");
+test("a copied tab belongs to its workspace, by its address", () => {
+  // Every copy is of a page that lives elsewhere.
+  for (const a of workspaceAreas)
+    for (const p of areaCopies[a] ?? []) {
+      assert.notEqual(pageAreas[p], a);
+      assert.equal(homeOf(p, copyHash(a, p)), a);
+      assert.ok(livesIn(p, a) && livesIn(p, pageAreas[p]));
+    }
+  assert.equal(
+    copyHash("Backup & recovery", "Recent changes"),
+    "#Recent%20changes?workspace=backup-recovery",
+  );
+  assert.equal(homeOf("Alerts", "#Alerts?level=critical"), "Overview");
+  // An address may name a workspace without a tab of the page, or none.
+  assert.equal(homeOf("Alerts", "#Alerts?workspace=work"), "Overview");
+  assert.equal(areaOfHash("#Alerts?workspace=nowhere"), undefined);
+  assert.ok(!livesIn("Alerts", "Work") && !livesIn("Settings", "Overview"));
 });

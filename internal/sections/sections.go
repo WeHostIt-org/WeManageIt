@@ -693,6 +693,8 @@ var pageSections = map[string]string{
 	"Advertising insights":    "advertising/advertising-insights",
 	"Advertising rules":       "advertising/advertising-rules",
 	"Advertising connections": "advertising/advertising-connections",
+	"Business companies":      "business/business-companies",
+	"Business directory":      "business/business-directory",
 	"Recent changes":          "automation/recent-changes",
 	"CrowdSec":                "security-access/crowdsec",
 	"Intrusion protection":    "security-access/intrusion-protection",

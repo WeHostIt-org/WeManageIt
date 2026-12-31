@@ -105,6 +105,12 @@ var rightScopes = map[string]Scope{
 	"remediation.approve": TenantSafe,
 	"auth.policy":         PlatformOnly,
 	"databases.sensitive": TenantSafe, // query text and addresses of databases the person may read; Core's own stay administrator-only
+
+	// The platform's own customers and staff.
+	"business.customers.read":   PlatformOnly,
+	"business.customers.manage": PlatformOnly,
+	"business.people.read":      PlatformOnly,
+	"business.people.manage":    PlatformOnly,
 }
 
 // TenantRoleRights are the rights each tenant role holds inside its

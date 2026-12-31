@@ -11,6 +11,7 @@ import CommandBuilder, { type Group } from "./CommandBuilder";
 import PackDialog from "./PackDialog";
 import { toFile } from "./packs";
 import type { ChatOverview } from "./model";
+import { useInTenant } from "./tenant";
 import {
   answerWords,
   channelWords,
@@ -47,6 +48,7 @@ const sections: [string, string[]][] = [
       "run",
       "approvals",
       "issues",
+      "ask",
       "killswitch",
     ],
   ],
@@ -56,6 +58,7 @@ const rulesOnly = (c: OwnCommand): Rules => ({
   off: c.off,
   channels: c.channels,
   group: c.group,
+  roles: c.roles,
   confirm: c.confirm,
   wait: c.wait,
   answer: c.answer,
@@ -80,7 +83,13 @@ export default function CommandsTab({
 }) {
   const [q, setQ] = useState(""),
     [adding, setAdding] = useState(false);
-  const draft = view.draft;
+  const draft = view.draft,
+    tenant = useInTenant();
+  // A tenant's commands reply or run a built-in one.
+  const start = (): OwnCommand => ({
+    ...newCommand(crypto.randomUUID()),
+    ...(tenant ? { kind: "shortcut" as const } : {}),
+  });
   const all = channelsOf(data.connections);
   const changed = (id: string) => view.changes.some((c) => c.id === id);
   if (open && "builtIn" in open)
@@ -201,8 +210,7 @@ export default function CommandsTab({
       </tr>
     </thead>
   );
-  const fresh = () =>
-    onOpen({ own: newCommand(crypto.randomUUID()), isNew: true });
+  const fresh = () => onOpen({ own: start(), isNew: true });
   const shown = sections
     .map(
       ([title, groupsIn]) =>

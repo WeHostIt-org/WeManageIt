@@ -276,6 +276,8 @@ export const pageModules: Record<Exclude<Page, "Settings">, string | null> = {
   "Network quality": "netquality",
   Errors: "errortracking",
   "Web analytics": "webanalytics",
+  "Business companies": "business",
+  "Business directory": "business",
   "Advertising overview": "advertising",
   "Advertising campaigns": "advertising",
   "Advertising create": "advertising",

@@ -44,12 +44,23 @@ type Event struct {
 	MessageID string
 	// Token answers the event where the platform gives one (Discord).
 	Token string
+	// Place is the conversation an answer goes to, where the channel's ID
+	// does not say all of it (Microsoft Teams, Google Chat).
+	Place string
 	// Trigger opens a form where the platform needs one for it (Slack,
 	// Mattermost), and Form is the ID of the form that was sent; Named are
 	// then its fields.
 	Trigger string
 	Form    string
+	// Quote is the message an action from its menu was used on.
+	Quote *Quote
+	// Roles are the person's roles on the server, where a platform has them
+	// (Discord).
+	Roles []string
 }
+
+// Quote is a message in chat. It is anyone's text, and only fills in a form.
+type Quote struct{ Text, Author, Link string }
 
 // Inbound is a verified request from a platform.
 type Inbound struct {
@@ -111,6 +122,13 @@ type Provider struct {
 	AppOnly bool
 	// Private marks a platform where Reply reaches only the person who asked.
 	Private bool
+	// DialSettings and DialSecrets are the fields of a connection that Core
+	// makes itself, and Dial makes it: it reports when the connection stands
+	// and hands over what arrives, until it breaks or ctx ends. Platforms
+	// without it can only post to Core.
+	DialSettings []string
+	DialSecrets  []string
+	Dial         func(ctx context.Context, m *Module, c Connection, d *dialed) error
 	// Check validates the settings beyond their presence.
 	Check func(c Connection) error
 	// Verify proves a request came from the platform and reads it.
@@ -123,6 +141,17 @@ type Provider struct {
 	Post func(ctx context.Context, m *Module, c Connection, channel, thread string, msg Message) (string, error)
 	// Edit replaces a message the bot sent.
 	Edit func(ctx context.Context, m *Module, c Connection, channel, message string, msg Message) error
+	// Pin keeps a message at hand in its channel, where a platform can.
+	Pin func(ctx context.Context, m *Module, c Connection, channel, message string) error
+	// Direct is the private chat of the bot and one person.
+	Direct func(ctx context.Context, m *Module, c Connection, user string) (string, error)
+	// Thread opens the thread under a message for an incident, where that is
+	// more than answering the message, and Room makes a channel of its own
+	// beside a channel, for the people who see that one.
+	Thread func(ctx context.Context, m *Module, c Connection, channel, message, name string) (place, error)
+	Room   func(ctx context.Context, m *Module, c Connection, channel, name string) (place, error)
+	// Close ends a thread or a room, which stays readable.
+	Close func(ctx context.Context, m *Module, c Connection, p place, own bool) error
 	// Register tells the platform where to post, or checks the token where
 	// that is done on the platform; the answer is a sentence for the page.
 	Register func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error)
@@ -136,6 +165,18 @@ type Provider struct {
 	Modal func(f Form) any
 	// MaxFields is how many fields a form has at most.
 	MaxFields int
+}
+
+// place is where an incident is talked about: a channel, or a message in it
+// to answer. Link opens it.
+type place struct{ Channel, Thread, Link string }
+
+// fields are what a connection needs, by who makes it.
+func (p *Provider) fields(out bool) (settings, secrets []string) {
+	if out {
+		return p.DialSettings, p.DialSecrets
+	}
+	return p.Settings, p.Secrets
 }
 
 var providers = map[string]*Provider{}

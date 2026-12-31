@@ -788,6 +788,9 @@ type Module struct {
 	// Customers makes customer accounts for the service desk (auth). Nil
 	// refuses to create them.
 	Customers CustomerAccounts
+	// OrgsChanged hears that customers' organisations or their members
+	// changed. Nil without the Business workspace.
+	OrgsChanged func(ctx context.Context)
 	// FeedOwner and ICal serve the Work calendar feed with the Change
 	// Calendar's subscription tokens and iCalendar writer. Nil FeedOwner
 	// serves no feed.

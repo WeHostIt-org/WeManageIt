@@ -7226,6 +7226,252 @@
     "Status": 200
   },
   {
+    "Name": "readBusiness",
+    "Method": "GET",
+    "Path": "/api/business",
+    "Title": "Read Business",
+    "Note": "What the caller may do in the Business workspace: customers and people are empty, read or manage. owners are the people who can look after a company, for callers who may read customers.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BusinessOverview",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listCompanies",
+    "Method": "GET",
+    "Path": "/api/business/companies",
+    "Title": "List companies",
+    "Note": "Needs business.customers.read. By name, a page at a time: limit (1 to 500, 100 by default) and offset. Narrow with q (name, website, email, city or a contact), kind (customer, prospect, supplier or partner), owner (a person's ID) and archived=true. total counts every page.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BusinessCompanies",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addCompany",
+    "Method": "POST",
+    "Path": "/api/business/companies",
+    "Title": "Add a company",
+    "Note": "Needs business.customers.manage. 409 when a company has that name. Audited as business.company.create.",
+    "Access": "user",
+    "Input": "BusinessCompanyInput",
+    "Output": "BusinessCompany",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importCompaniesFromCSV",
+    "Method": "POST",
+    "Path": "/api/business/companies/import",
+    "Title": "Import companies from CSV",
+    "Note": "Needs business.customers.manage. The first row names the columns; Name is required. A row whose name exists changes that company, and its empty cells change nothing. At most 5000 rows. Without apply it only says what would happen. Audited as business.company.import.",
+    "Access": "user",
+    "Input": "BusinessImportInput",
+    "Output": "BusinessImportResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "readCompany",
+    "Method": "GET",
+    "Path": "/api/business/companies/{id}",
+    "Title": "Read a company",
+    "Note": "Needs business.customers.read. The company with its contacts, the main one first.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BusinessCompanyPage",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeCompany",
+    "Method": "PUT",
+    "Path": "/api/business/companies/{id}",
+    "Title": "Change a company",
+    "Note": "Needs business.customers.manage. Current revision required; 409 when someone changed it meanwhile. A new name also renames its organisation in Work. Audited as business.company.update.",
+    "Access": "user",
+    "Input": "BusinessCompanyInput",
+    "Output": "BusinessCompany",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeCompany",
+    "Method": "DELETE",
+    "Path": "/api/business/companies/{id}",
+    "Title": "Remove a company",
+    "Note": "Needs business.customers.manage. Removes its contacts too. Refused with 409 for an organisation of Work, which can be archived. Audited as business.company.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "archiveOrRestoreCompany",
+    "Method": "PUT",
+    "Path": "/api/business/companies/{id}/archived",
+    "Title": "Archive or restore a company",
+    "Note": "Needs business.customers.manage. Changes nothing in Work. Audited as business.company.archive or business.company.restore.",
+    "Access": "user",
+    "Input": "BusinessArchiveInput",
+    "Output": "BusinessCompany",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "addContact",
+    "Method": "POST",
+    "Path": "/api/business/companies/{id}/contacts",
+    "Title": "Add a contact",
+    "Note": "Needs business.customers.manage. A contact needs no account. A new main contact replaces the one before. Audited as business.contact.create.",
+    "Access": "user",
+    "Input": "BusinessContactInput",
+    "Output": "BusinessContact",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "importContactsFromCSV",
+    "Method": "POST",
+    "Path": "/api/business/contacts/import",
+    "Title": "Import contacts from CSV",
+    "Note": "Needs business.customers.manage. Name and Company are required, and the company must exist. A row fits a contact of the company by email address, else by name. Without apply it only says what would happen. Audited as business.contact.import.",
+    "Access": "user",
+    "Input": "BusinessImportInput",
+    "Output": "BusinessImportResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changeContact",
+    "Method": "PUT",
+    "Path": "/api/business/contacts/{contact}",
+    "Title": "Change a contact",
+    "Note": "Needs business.customers.manage. Current revision required. The name and address of a contact with an account stay the account's. Audited as business.contact.update.",
+    "Access": "user",
+    "Input": "BusinessContactInput",
+    "Output": "BusinessContact",
+    "Params": [
+      "contact"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removeContact",
+    "Method": "DELETE",
+    "Path": "/api/business/contacts/{contact}",
+    "Title": "Remove a contact",
+    "Note": "Needs business.customers.manage. Refused with 409 while they are a member of the company's organisation in Work. Audited as business.contact.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "contact"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "listPeopleWhoWorkHere",
+    "Method": "GET",
+    "Path": "/api/business/people",
+    "Title": "List people who work here",
+    "Note": "Needs business.people.read. Everyone in the directory by name, with their manager, account and state: starting, working, leaving or left.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BusinessPeople",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addPerson",
+    "Method": "POST",
+    "Path": "/api/business/people",
+    "Title": "Add a person",
+    "Note": "Needs business.people.manage. They need no account; userId links one. Audited as business.person.create.",
+    "Access": "user",
+    "Input": "BusinessPersonInput",
+    "Output": "BusinessPerson",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "importPeopleFromCSV",
+    "Method": "POST",
+    "Path": "/api/business/people/import",
+    "Title": "Import people from CSV",
+    "Note": "Needs business.people.manage. Name is required. A row fits a person by email address, else by name. Manager is a name or email address, of anyone in the file or the directory. Without apply it only says what would happen. Audited as business.person.import.",
+    "Access": "user",
+    "Input": "BusinessImportInput",
+    "Output": "BusinessImportResult",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listAccountsThatAreNotInDirectory",
+    "Method": "GET",
+    "Path": "/api/business/people/accounts",
+    "Title": "List accounts that are not in the directory",
+    "Note": "Needs business.people.manage. Active accounts of people who work here; no customers, guests or service accounts.",
+    "Access": "user",
+    "Input": "",
+    "Output": "BusinessAccount[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "addAccountsToDirectory",
+    "Method": "POST",
+    "Path": "/api/business/people/accounts",
+    "Title": "Add accounts to the directory",
+    "Note": "Needs business.people.manage. Makes a person for each account, or links the person who has its email address. Audited as business.person.accounts.",
+    "Access": "user",
+    "Input": "BusinessAccountsInput",
+    "Output": "BusinessAccountsAdded",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "changePerson",
+    "Method": "PUT",
+    "Path": "/api/business/people/{id}",
+    "Title": "Change a person",
+    "Note": "Needs business.people.manage. Current revision required. 409 when the manager reports to them, directly or through others. Audited as business.person.update.",
+    "Access": "user",
+    "Input": "BusinessPersonInput",
+    "Output": "BusinessPerson",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "removePerson",
+    "Method": "DELETE",
+    "Path": "/api/business/people/{id}",
+    "Title": "Remove a person",
+    "Note": "Needs business.people.manage. People who reported to them report to nobody, and their account stays. For someone who left, set their last day instead. Audited as business.person.delete.",
+    "Access": "user",
+    "Input": "",
+    "Output": "OK",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readAdvertising",
     "Method": "GET",
     "Path": "/api/advertising",
@@ -43032,7 +43278,7 @@
     "Method": "GET",
     "Path": "/api/chatops/config",
     "Title": "Read ChatOps commands and messages",
-    "Note": "Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.",
+    "Note": "Those who manage connections. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.",
     "Access": "user",
     "Input": "",
     "Output": "ChatOpsConfig",
@@ -43044,10 +43290,34 @@
     "Method": "GET",
     "Path": "/api/chatops/config/versions",
     "Title": "List published ChatOps versions",
-    "Note": "Those who manage connections; not served inside a tenant. Newest first.",
+    "Note": "Those who manage connections. Newest first.",
     "Access": "user",
     "Input": "",
     "Output": "ChatOpsConfigVersion[]",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listDiscordRoles",
+    "Method": "GET",
+    "Path": "/api/chatops/roles",
+    "Title": "List Discord roles",
+    "Note": "Those who manage connections. The roles of the Discord servers that listed channels are on, for a command's roles. problem says why some could not be read.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsRoles",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "listStatusBoardsAndReports",
+    "Method": "GET",
+    "Path": "/api/chatops/posts",
+    "Title": "List status boards and reports",
+    "Note": "Those who manage connections. What the bot posts by itself. runsAs is whose view a post shows; empty when that person is gone. problem is why the last try did not work.",
+    "Access": "user",
+    "Input": "",
+    "Output": "ChatOpsPost[]",
     "Params": [],
     "Status": 200
   },
@@ -43995,7 +44265,7 @@
     "Method": "GET",
     "Path": "/api/alerts/triage",
     "Title": "Triage alerts",
-    "Note": "The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters). Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=\u003ckey\u003e lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.",
+    "Note": "The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters); workspace (a workspace's ID, such as infrastructure: only the alerts whose type is about a page of it). workspaces counts the matching alerts of each workspace, whichever one is asked for. Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=\u003ckey\u003e lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.",
     "Access": "user",
     "Input": "",
     "Output": "AlertTriage",

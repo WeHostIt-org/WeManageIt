@@ -234,6 +234,11 @@ allow  /api/badge/{id}/{kind}
 allow  /api/badge/{id}/{kind}/{duration}
 allow  /api/builders
 allow  /api/builds
+allow  /api/business
+allow  /api/business/companies
+allow  /api/business/companies/{id}
+allow  /api/business/people
+allow  /api/business/people/accounts
 allow  /api/cases
 allow  /api/cases/people
 allow  /api/cases/settings
@@ -257,6 +262,9 @@ allow  /api/chatops
 allow  /api/chatops/activity
 allow  /api/chatops/config
 allow  /api/chatops/config/versions
+refuse /api/chatops/connections/{id}/teams-app
+allow  /api/chatops/posts
+refuse /api/chatops/roles
 allow  /api/checkouts
 refuse /api/ci-pipelines
 refuse /api/ci-pipelines/log

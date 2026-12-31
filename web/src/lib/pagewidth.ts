@@ -210,6 +210,8 @@ export const pageWidths: Record<Page, PageWidth> = {
   "Network quality": "wide",
   Errors: "wide",
   "Web analytics": "wide",
+  "Business companies": "wide",
+  "Business directory": "wide",
   "Advertising overview": "wide",
   "Advertising campaigns": "wide",
   "Advertising create": "wide",

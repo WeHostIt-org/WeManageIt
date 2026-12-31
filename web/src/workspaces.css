@@ -131,3 +131,57 @@
   align-items: center;
   gap: 8px;
 }
+
+/* A page open in another workspace than its own (GuestBar). */
+.guest-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-16);
+  margin-bottom: var(--gap);
+}
+.guest-bar > button {
+  margin-left: auto;
+}
+/* The bar's trail stands in for the page's own, which starts at home. */
+.guest-page .crumbs {
+  display: none;
+}
+
+/* This workspace or all of them (WorkspaceScope). */
+.workspace-scope {
+  display: inline-flex;
+  max-width: 100%;
+  margin-bottom: var(--space-12);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  overflow: clip;
+}
+.workspace-scope button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-weight: 500;
+}
+.workspace-scope button + button {
+  border-left: 1px solid var(--edge);
+}
+.workspace-scope button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.workspace-scope button:focus-visible {
+  outline-offset: -2px;
+}
+.workspace-scope-count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+@media (max-width: 560px) {
+  .workspace-scope {
+    display: flex;
+  }
+  .workspace-scope button {
+    flex: 1;
+  }
+}

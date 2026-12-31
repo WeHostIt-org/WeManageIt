@@ -161,7 +161,7 @@ func (s *session) recheck(ctx context.Context, r request) error {
 	}
 	s.c, s.u = c, u
 	var listed bool
-	if s.ch, listed = c.channel(s.e.ChannelID); !listed {
+	if s.ch, listed = s.m.allowedIn(ctx, s); !listed {
 		return refuse(403, "The channel is no longer on the connection's list.")
 	}
 	return s.may(ctx, r)

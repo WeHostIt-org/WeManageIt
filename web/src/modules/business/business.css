@@ -1,0 +1,162 @@
+/* Business: companies, contacts and the directory. */
+.bz-actions,
+.bz-bar,
+.bz-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.bz-bar {
+  margin-block-end: var(--space-16);
+}
+.bz-bar > input[type="search"] {
+  flex: 1 1 14rem;
+  max-inline-size: 26rem;
+}
+.bz-bar > .segmented,
+.bz-bar > input[type="search"] {
+  margin: 0;
+}
+.bz-bar > select {
+  inline-size: auto;
+}
+.bz-owner {
+  flex: 0 1 16rem;
+}
+.bz-more {
+  margin-block-start: var(--space-12);
+}
+.bz-table th small,
+.bz-table td small,
+.bz-plan td small,
+.bz-reports small,
+.bz-pick small,
+.bz-org small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.bz-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* A table in a panel has the panel's frame. */
+.rpanel-body.flush > .bz-table {
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-panel) - 1px)
+    calc(var(--radius-panel) - 1px);
+}
+.bz-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+}
+.bz-line {
+  white-space: nowrap;
+}
+.bz-two {
+  display: grid;
+  margin-block-start: var(--space-16);
+  gap: var(--space-16);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+}
+.bz-two.even {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+@media (max-width: 1100px) {
+  .bz-two:not(.even) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bz-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.bz-notes {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.bz-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+}
+.bz-file > .field {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.bz-file > button {
+  margin: 0;
+}
+.bz-plan {
+  max-block-size: 22rem;
+  overflow: auto;
+}
+.bz-reports,
+.bz-pick,
+.bz-org {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bz-reports,
+.bz-pick {
+  display: grid;
+  gap: var(--space-12);
+}
+.bz-pick {
+  max-block-size: 22rem;
+  overflow: auto;
+}
+
+/* The org chart: each person above the people who report to them. */
+.bz-org li {
+  position: relative;
+  padding-block-start: var(--space-8);
+}
+.bz-org a.bz-person {
+  display: inline-grid;
+  gap: var(--space-4);
+  max-inline-size: 100%;
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-inset);
+  color: var(--foreground);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.bz-org a.bz-person b {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.bz-org a.bz-person:hover {
+  background: var(--panel-raised);
+}
+.bz-org .bz-org {
+  padding-inline-start: clamp(1.25rem, 4vw, 2rem);
+}
+.bz-org .bz-org > li::before,
+.bz-org .bz-org > li::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1rem;
+  background: var(--edge);
+}
+.bz-org .bz-org > li::before {
+  inset-block: 0;
+  inline-size: 1px;
+}
+.bz-org .bz-org > li:last-child::before {
+  inset-block-end: auto;
+  block-size: 2.25rem;
+}
+.bz-org .bz-org > li::after {
+  inset-block-start: 2.25rem;
+  inline-size: 1rem;
+  block-size: 1px;
+}

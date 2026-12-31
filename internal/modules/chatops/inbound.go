@@ -68,7 +68,7 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c := list[0]
-	if strings.Contains(r.URL.Path, "/_matrix/") != (c.Provider == "matrix") {
+	if c.DialOut || strings.Contains(r.URL.Path, "/_matrix/") != (c.Provider == "matrix") {
 		refused()
 		return
 	}
@@ -92,14 +92,27 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		refused()
 		return
 	}
-	if in.Answer != nil {
-		platform.JSON(w, 200, in.Answer)
+	answer, start := m.deal(ctx, c, in)
+	start()
+	if answer == nil {
+		// Slack takes an empty answer as "received".
+		w.WriteHeader(200)
 		return
+	}
+	platform.JSON(w, 200, answer)
+}
+
+// deal answers a verified request: what the platform is told at once, and
+// the work that follows.
+func (m *Module) deal(ctx context.Context, c Connection, in Inbound) (any, func()) {
+	nothing := func() {}
+	if in.Answer != nil {
+		return in.Answer, nothing
 	}
 	if in.Ask != nil {
-		platform.JSON(w, 200, providers[c.Provider].Suggested(m.suggest(ctx, c, *in.Ask)))
-		return
+		return providers[c.Provider].Suggested(m.suggest(ctx, c, *in.Ask)), nothing
 	}
+	var work []Event
 	for _, e := range in.Events {
 		// A delivery already taken (a platform's retry, or a replay) is
 		// acknowledged and does nothing.
@@ -109,19 +122,17 @@ func (m *Module) receive(w http.ResponseWriter, r *http.Request) {
 		// Some platforms take a form only as the answer to the request.
 		if modal := providers[c.Provider].Modal; modal != nil && mayForm(e) {
 			if f := m.formFor(ctx, c, e); f != nil {
-				platform.JSON(w, 200, modal(*f))
-				return
+				return modal(*f), nothing
 			}
 		}
-		m.begin(func(ctx context.Context) { m.handle(ctx, c, e) }, ctx)
+		work = append(work, e)
 	}
 	_, _ = m.DB.Exec(ctx, `UPDATE chatops_connections SET last_event_at=$3 WHERE tenant_id=$1 AND id::text=$2`, tenantOf(ctx), c.ID, m.now())
-	if in.Ack == nil {
-		// Slack takes an empty answer as "received".
-		w.WriteHeader(200)
-		return
+	return in.Ack, func() {
+		for _, e := range work {
+			m.begin(func(ctx context.Context) { m.handle(ctx, c, e) }, ctx)
+		}
 	}
-	platform.JSON(w, 200, in.Ack)
 }
 
 // admit counts an event and says whether it is taken. The narrowest limit
@@ -210,6 +221,8 @@ type session struct {
 	// the whole channel.
 	cfg    Config
 	public bool
+	// incident is the number of the incident whose room this is, or 0.
+	room int64
 	// shown are the rules that say who sees the answer, where a shortcut
 	// runs a built-in command.
 	shown *Rules
@@ -264,7 +277,7 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 	}
 	s := &session{m: m, c: c, e: e}
 	var allowed bool
-	s.ch, allowed = c.channel(e.ChannelID)
+	s.ch, allowed = m.allowedIn(ctx, s)
 	var err error
 	if s.cfg, err = m.config(ctx); err != nil {
 		slog.ErrorContext(ctx, "ChatOps: the settings could not be read", "error", err)
@@ -282,6 +295,10 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 		return
 	}
 	linked := m.DB.QueryRow(ctx, `UPDATE chatops_links SET last_used_at=$4 WHERE tenant_id=$1 AND connection_id::text=$2 AND chat_user=$3 RETURNING id::text,user_id::text`, tenantOf(ctx), c.ID, e.UserID, m.now()).Scan(&s.link, &s.uid) == nil
+	if s.answersPublic(cmd, linked) {
+		s.publicStatus(ctx)
+		return
+	}
 	if cmd.name == "whoami" {
 		s.whoami(ctx, linked, allowed)
 		return
@@ -321,6 +338,12 @@ func (m *Module) handle(ctx context.Context, c Connection, e Event) {
 	if err == nil && s.openForm(ctx, cmd) {
 		return
 	}
+	if err == nil && cmd.asks() {
+		// The assistant takes longer than a command may.
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(context.WithoutCancel(ctx), askTime)
+		defer cancel()
+	}
 	if err == nil {
 		msg, err = s.run(ctx, cmd)
 	}
@@ -342,9 +365,6 @@ func (s *session) read(e Event) (parsed, error) {
 		}
 		return p, err
 	}
-	if s.c.tenant != tenant.Platform {
-		return p, nil
-	}
 	if p.name == "own" && e.Value != "" && len(p.args) == 2 {
 		if x, ok := s.cfg.ownID(p.args[0]); ok {
 			p.own, p.name = &x, x.Name
@@ -356,6 +376,10 @@ func (s *session) read(e Event) (parsed, error) {
 		return p, nil
 	}
 	if e.Slash != "" {
+		if e.Slash == "status" && s.cfg.publicIn(s.c) {
+			p.name = "public"
+			return p, nil
+		}
 		if x, ok := s.cfg.own(e.Slash); ok {
 			return own(x, split(clip(e.Text, 2000)))
 		}

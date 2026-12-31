@@ -9,7 +9,9 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import {
+  areaCopies,
   areaIds,
+  copiedIn,
   pageAreas,
   workspaceAreas,
   type Page,
@@ -71,10 +73,23 @@ export function pageSection(p: Page): string {
   return areaIds[pageAreas[p]] + "/" + pageSlug(p);
 }
 
+/** The section an area's own tab of a page is, such as
+ * infrastructure/alerts: it hides on its own. */
+export const copySection = (a: WorkspaceArea, p: Page) =>
+  areaIds[a] + "/" + pageSlug(p);
+
+// The section of the page each copy is of, by the copy's own section.
+const originals = new Map(
+  workspaceAreas.flatMap((a) =>
+    (areaCopies[a] ?? []).map((p) => [copySection(a, p), pageSection(p)]),
+  ),
+);
+
 export type SectionEntry = {
   area: WorkspaceArea;
   key: string;
-  pages: { page: Page; key: string }[];
+  /** copy: the area's own tab of a page that lives in another. */
+  pages: { page: Page; key: string; copy?: boolean }[];
 };
 
 /** Every workspace with its pages, in the order the app lists them. */
@@ -85,9 +100,14 @@ export function sectionCatalogue(
     .map((area) => ({
       area,
       key: areaSection(area),
-      pages: pages
-        .filter((p) => p !== "Settings" && pageAreas[p] === area)
-        .map((page) => ({ page, key: pageSection(page) })),
+      pages: [
+        ...pages
+          .filter((p) => p !== "Settings" && pageAreas[p] === area)
+          .map((page) => ({ page, key: pageSection(page) })),
+        ...pages
+          .filter((p) => copiedIn(area, p))
+          .map((page) => ({ page, key: copySection(area, page), copy: true })),
+      ],
     }))
     .filter((e) => e.pages.length > 0);
 }
@@ -99,9 +119,12 @@ export const emptyView: SectionView = {
 };
 
 /** Whether a section shows: a page hides with its workspace, and a lock
- * beats the person's own choice (internal/sections Effective.Visible). */
+ * beats the person's own choice (internal/sections Effective.Visible). A
+ * page an administrator hid is hidden in every workspace with a tab of it;
+ * one the person hid keeps those tabs. */
 export function visible(view: SectionView, key: string): boolean {
   if (!key) return true;
+  if (adminHidden(view, originals.get(key) ?? "")) return false;
   const [ws, page] = key.split("/");
   if (page !== undefined && !visible(view, ws)) return false;
   const lock = view.locks[key];
@@ -115,7 +138,9 @@ export function lockOf(
   view: SectionView,
   key: string,
 ): SectionLock | undefined {
-  const ws = key.split("/")[0];
+  const ws = key.split("/")[0],
+    original = originals.get(key);
+  if (original && adminHidden(view, original)) return lockOf(view, original);
   return (
     view.locks[key] ??
     (view.locks[ws]?.mode === "hidden" ? view.locks[ws] : undefined)

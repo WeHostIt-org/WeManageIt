@@ -174,7 +174,12 @@ import AppHeader, {
 import { switcherOf } from "./components/switcher/areas";
 import {
   areaIds,
+  areaOfHash,
   areaTitle,
+  copiedIn,
+  copyHash,
+  homeOf,
+  livesIn,
   pageAreas,
   pageHash,
   pageKeywords,
@@ -188,7 +193,6 @@ import {
   pluginFromLocation,
   pluginHash,
   pluginArea,
-  pluginOpensIn,
   detailParents,
   type Detail,
   type Page,
@@ -324,6 +328,7 @@ import { visibleCategories } from "./lib/settings-catalog";
 import { loadDateTimePrefs, useDateTimePrefs } from "./lib/datetime-sync";
 import {
   adminHidden,
+  copySection,
   pageSection,
   pageVisible,
   saveSections,
@@ -331,8 +336,11 @@ import {
   setSectionView,
   setSidebarCollapsed,
   useSectionView,
+  visible,
   type SectionView,
 } from "./lib/sections";
+import { cameFrom, opensIn, placeOf, setHere } from "./lib/place";
+import { GuestBar } from "./components/GuestBar";
 import { isProjectPage, routeEvent } from "./lib/workroute";
 import { WorkCreateButton, WorkNav } from "./modules/work/WorkNav";
 import { withChoices } from "./modules/work/choices";
@@ -743,6 +751,8 @@ const DeliveryMetrics = lazy(
 const CIPipelines = lazy(() => import("./modules/cipipelines/CIPipelines"));
 const Errors = lazy(() => import("./modules/errors/Errors"));
 const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
+const BusinessCompanies = lazy(() => import("./modules/business/Companies"));
+const BusinessDirectory = lazy(() => import("./modules/business/Directory"));
 const AdvertisingOverview = lazy(
   () => import("./modules/advertising/Overview"),
 );
@@ -850,7 +860,8 @@ export default function App() {
     [area, setArea] = useState<WorkspaceArea>(() => {
       const d = detailFromLocation();
       const p = d ? detailParents[d.kind] : pageFromLocation();
-      return p === "Settings" ? "Overview" : pageAreas[p];
+      // Reloading keeps the workspace the page was open in.
+      return placeOf(history.state).area ?? homeOf(p, location.hash);
     }),
     [stacks, setStacks] = useState<Stack[]>([]),
     [stacksLoaded, setStacksLoaded] = useState(false),
@@ -1042,6 +1053,8 @@ export default function App() {
     )
       clearAuthOutcome();
   }, [user]);
+  // The first entry keeps its workspace too (lib/place.ts).
+  useEffect(() => history.replaceState({ area }, ""), []);
   useEffect(() => {
     const navigate = () => {
       // Back, Forward or a link away from a Settings category with unsaved
@@ -1067,13 +1080,14 @@ export default function App() {
         );
       shownHash.current = next;
       apply();
+      setHere(next);
     };
     const apply = () => {
       setSettingsLink(location.hash);
       const w = wikiFromLocation();
       setWiki(w);
       setMobile(false);
-      if (w) return;
+      if (w) return void placeHere("Overview");
       const d = detailFromLocation();
       setPluginRoute(pluginFromLocation());
       if (d) {
@@ -1082,10 +1096,9 @@ export default function App() {
         if (
           pageAreas[pageRef.current as Exclude<Page, "Settings">] !==
           "Infrastructure"
-        ) {
+        )
           setPage(detailParents[d.kind]);
-          setArea("Infrastructure");
-        }
+        setArea(placeHere("Infrastructure"));
         return;
       }
       const next = pageFromLocation();
@@ -1099,13 +1112,11 @@ export default function App() {
       });
       setPage(next);
       if (next === "Search") setSearchRoute(parseSearchHash(location.hash));
-      if (next === "Plugin") {
-        // A plugin's page stays in the area it was opened in (kept in the
-        // history entry), else opens as pluginOpensIn says.
-        setArea(placedArea(pluginFromLocation()?.id));
-      } else if (next !== "Settings") {
-        setArea(pageAreas[next]);
-        lastPages.current[pageAreas[next]] = next;
+      if (next === "Plugin") setArea(placeHere(pluginHome()));
+      else if (next !== "Settings") {
+        const shown = placeHere(homeOf(next, location.hash));
+        setArea(shown);
+        if (livesIn(next, shown)) lastPages.current[shown] = next;
       }
     };
     window.addEventListener("popstate", navigate);
@@ -1144,7 +1155,7 @@ export default function App() {
   }, []);
   useEffect(() => {
     if (user && user.role !== "admin" && adminPages.includes(page))
-      go("Overview");
+      goTo("Overview");
   }, [user, page]);
   // A standalone app has no Overview: the address without a page, or one
   // naming Overview, opens the app's home in its place.
@@ -1152,7 +1163,7 @@ export default function App() {
     if (!user || detail || wiki || page !== "Overview") return;
     if (pageServed(edition, "Overview")) return;
     const p = home as Exclude<Page, "Settings">;
-    history.replaceState(null, "", pageHash(p));
+    history.replaceState({ area: pageAreas[p] }, "", pageHash(p));
     shownHash.current = location.hash;
     setMissing(null);
     setPage(p);
@@ -1238,6 +1249,14 @@ export default function App() {
         );
     document.title = parts.join(" · ");
   }, [user, wiki, missing, page, detailName, pluginTitle, instanceName]);
+  // What the way back to this page is called (lib/place.ts).
+  const hereTitle = wiki
+    ? "Wiki"
+    : detailName || (pluginTitle ?? pageTitle(page));
+  useEffect(
+    () => setHere(location.hash, hereTitle),
+    [page, detail, wiki, pluginRoute, hereTitle],
+  );
   // The mobile navigation drawer: opening it moves focus to its first item,
   // Tab and Shift+Tab stay inside it, Escape or the backdrop closes it, and
   // closing it returns focus to the menu button.
@@ -1351,7 +1370,11 @@ export default function App() {
       setPage("Overview");
       setArea("Overview");
       lastPages.current = {};
-      history.replaceState(null, "", location.pathname + location.search);
+      history.replaceState(
+        { area: "Overview", from: null },
+        "",
+        location.pathname + location.search,
+      );
     };
     window.addEventListener("session-expired", expired);
     // Core restarted into a database update while this page was open.
@@ -1596,7 +1619,7 @@ export default function App() {
     loadDashboardPreferences()
       .then((p) => {
         const first = landingPages[p.startPage];
-        if (first && first !== "Overview" && !location.hash) go(first);
+        if (first && first !== "Overview" && !location.hash) goTo(first);
       })
       .catch(() => undefined);
   }, [user?.id]);
@@ -1648,10 +1671,9 @@ export default function App() {
     const hash = detailHash(d);
     if (location.hash !== hash) history.pushState(null, "", hash);
     setDetail(d);
-    if (pageAreas[page as Exclude<Page, "Settings">] !== "Infrastructure") {
+    if (pageAreas[page as Exclude<Page, "Settings">] !== "Infrastructure")
       setPage(detailParents[d.kind]);
-      setArea("Infrastructure");
-    }
+    setArea(placeHere("Infrastructure"));
     setMobile(false);
     window.scrollTo(0, 0);
   }
@@ -1666,9 +1688,8 @@ export default function App() {
       setDetail(d);
     });
   }
-  // openPlugin opens an installed plugin's page: in inArea, else in the
-  // current area when its sidebar lists the plugin, else in the plugin's
-  // own area (pluginOpensIn).
+  // openPlugin opens an installed plugin's page: in inArea, else where the
+  // person is.
   function openPlugin(
     id: string,
     tab = "",
@@ -1677,18 +1698,25 @@ export default function App() {
   ) {
     guarded(() => openPluginNow(id, tab, inArea, connection));
   }
-  // placedArea is the area a plugin's page shows in after hash navigation:
-  // the one its history entry keeps, else as pluginOpensIn says.
-  function placedArea(id: string | undefined): WorkspaceArea {
-    const kept = (history.state as { pluginArea?: WorkspaceArea } | null)
-      ?.pluginArea;
-    const { plugins, area, available } = placing.current;
-    if (kept && workspaceAreas.includes(kept)) return kept;
-    return pluginOpensIn(
-      plugins.find((p) => p.id === id),
-      area,
-      available,
-    );
+  // placeHere is the area the address on screen shows in: the one its
+  // history entry keeps, else where the person is (lib/place.ts). It writes
+  // the answer to the entry, with the way back, so Back finds it.
+  function placeHere(home: WorkspaceArea): WorkspaceArea {
+    const kept = placeOf(history.state);
+    const { area, available } = placing.current;
+    const shown = kept.area ?? opensIn(home, area, available);
+    if (!kept.area)
+      history.replaceState(
+        { area: shown, from: cameFrom(location.hash, kept.from) },
+        "",
+      );
+    return shown;
+  }
+  // pluginHome is the area whose sidebar lists the plugin the address names.
+  function pluginHome(): WorkspaceArea {
+    const { plugins, available } = placing.current,
+      id = pluginFromLocation()?.id;
+    return pluginArea(plugins.find((p) => p.id === id) ?? {}, available);
   }
   function openPluginNow(
     id: string,
@@ -1699,45 +1727,55 @@ export default function App() {
     setWiki(null);
     setDetail(null);
     setPage("Plugin");
-    const shown =
-      inArea ??
-      pluginOpensIn(
-        plugins.find((p) => p.id === id),
-        area,
-        placing.current.available,
-      );
-    setArea(shown);
     setPluginRoute({ id, tab, ...(connection ? { connection } : {}) });
     const hash =
       pluginHash(id, tab) +
       (connection ? "?connection=" + encodeURIComponent(connection) : "");
-    if (location.hash !== hash)
-      history.pushState({ pluginArea: shown }, "", hash);
-    else history.replaceState({ pluginArea: shown }, "", hash);
+    const moved = inArea ? { area: inArea, from: null } : null;
+    if (location.hash !== hash) history.pushState(moved, "", hash);
+    else history.replaceState(moved, "", hash);
+    setArea(placeHere(pluginHome()));
     setMobile(false);
     window.scrollTo(0, 0);
   }
+  // go opens a page in the workspace the person is in; goTo moves them, to
+  // the page's own workspace or to one with its own tab of it.
   function go(p: Page) {
+    openPage(p);
+  }
+  function goTo(p: Page, to?: WorkspaceArea) {
+    openPage(p, to ?? homeOf(p));
+  }
+  function openPage(p: Page, moveTo?: WorkspaceArea) {
     if (p === "Settings") return openSettings();
     // A standalone app's home stands in for the Overview it does not have.
     const to =
       p === "Overview" && !pageServed(edition, p) ? homeRef.current : p;
     if (to === "Settings") return openSettings();
-    guarded(() => goNow(to));
+    guarded(() => goNow(to, moveTo && (to === p ? moveTo : homeOf(to))));
   }
   // Create Issue in Work's sidebar: the project it starts in, or closed.
   const [workCreate, setWorkCreate] = useState<string | null>(null);
-  function goNow(p: Exclude<Page, "Settings">) {
+  function goNow(p: Exclude<Page, "Settings">, moveTo?: WorkspaceArea) {
     setWiki(null);
     setDetail(null);
     setMissing(null);
     setPage(p);
     // #Search alone is an empty search; openSearch carries a query.
     if (p === "Search") setSearchRoute({ q: "", from: "", to: "" });
-    setArea(pageAreas[p]);
-    lastPages.current[pageAreas[p]] = p;
-    const hash = pageHash(p);
-    if (location.hash.split("?")[0] !== hash) history.pushState(null, "", hash);
+    // A workspace's own tab of a page opens on that workspace.
+    const hash =
+        moveTo && copiedIn(moveTo, p) ? copyHash(moveTo, p) : pageHash(p),
+      moves = !!moveTo && moveTo !== area;
+    if (
+      moves ||
+      location.hash.split("?")[0] !== hash.split("?")[0] ||
+      (copiedIn(area, p) && areaOfHash(location.hash) !== areaOfHash(hash))
+    )
+      history.pushState(moves ? { area: moveTo, from: null } : null, "", hash);
+    const shown = placeHere(pageAreas[p]);
+    setArea(shown);
+    if (livesIn(p, shown)) lastPages.current[shown] = p;
     shownHash.current = location.hash;
     window.dispatchEvent(new Event(routeEvent));
     setMobile(false);
@@ -1750,12 +1788,18 @@ export default function App() {
       : page === "Plugin" && pluginRoute
         ? pluginHash(pluginRoute.id, pluginRoute.tab)
         : pageHash(page);
-    history.pushState(
-      page === "Plugin" && !detail ? { pluginArea: area } : null,
-      "",
-      hash,
-    );
+    history.pushState(null, "", hash);
     window.scrollTo(0, 0);
+  }
+  // moveHome opens what is on screen in its own workspace: Open in
+  // <Workspace>. Back returns to where it was open.
+  function moveHome(to: WorkspaceArea) {
+    guarded(() => {
+      history.pushState({ area: to, from: null }, "", location.hash);
+      setArea(to);
+      if (!detail && page !== "Plugin" && livesIn(page, to))
+        lastPages.current[to] = page;
+    });
   }
   // openServer opens a Server's page on a tab, or on its overview when the
   // edition does not serve that tab.
@@ -1817,10 +1861,11 @@ export default function App() {
     setWiki(null);
     setDetail(null);
     setPage("Search");
-    setArea("Overview");
-    lastPages.current.Overview = "Search";
     const hash = searchHash(route);
     if (location.hash !== hash) history.pushState(null, "", hash);
+    const shown = placeHere("Overview");
+    setArea(shown);
+    if (shown === "Overview") lastPages.current.Overview = "Search";
     setMobile(false);
   }
   // Workspace items open on their editor's page, in their workspace.
@@ -2436,6 +2481,10 @@ export default function App() {
     ["Work teams", Users],
     ["Work automation", Workflow],
     ["Work settings", Settings2],
+    // Business: hidden until an administrator shows it; rights decide what
+    // each person sees.
+    ["Business companies", Building2],
+    ["Business directory", Users],
     // Advertising: everyone sees the ad accounts shared with them.
     ["Advertising overview", LayoutDashboard],
     ["Advertising campaigns", Megaphone],
@@ -2658,11 +2707,12 @@ export default function App() {
     page === "Welcome" &&
     !!started?.setup &&
     started.checklist.finished < started.checklist.total;
+  // An area's own tab of a page is a section of its own.
+  const shownSection = copiedIn(area, page)
+    ? copySection(area, page)
+    : pageSection(page);
   const hiddenByAdmin =
-    !detail &&
-    !wiki &&
-    !settingUp &&
-    adminHidden(sectionView, pageSection(page));
+    !detail && !wiki && !settingUp && adminHidden(sectionView, shownSection);
   // What tours, the checklist and What's New may mention: the pages this
   // person's navigation offers, and Settings.
   const offers = (p: Page) => p === "Settings" || allNav.some(([x]) => x === p);
@@ -2699,7 +2749,7 @@ export default function App() {
       edition={edition}
       title={title}
       homeLabel={`Go to ${pageTitle(start)}`}
-      onHome={() => go(start)}
+      onHome={() => goTo(start)}
     />
   );
   // A workspace the person hid while in it (from Settings, say) gives the
@@ -2801,6 +2851,22 @@ export default function App() {
               : []),
           ]
         : [{ label: pluginTitle ?? pageTitle(page) }];
+  // What is on screen may live in another workspace than the one it is open
+  // in: a bar leads back, and to its own workspace.
+  const livesAt: WorkspaceArea | undefined =
+    wiki || missing || trimmed || hiddenByAdmin
+      ? undefined
+      : detail
+        ? "Infrastructure"
+        : page === "Plugin"
+          ? navArea === "Integrations" || !openedPlugin
+            ? undefined
+            : pluginArea(openedPlugin, available)
+          : page === "Settings" || page === "Search" || livesIn(page, navArea)
+            ? undefined
+            : pageAreas[page];
+  const guestOf = livesAt !== navArea ? livesAt : undefined,
+    from = placeOf(history.state).from;
   // Plugins with a page: Integrations lists every one, other areas those
   // placed there (pluginArea).
   const pagePlugins = plugins.filter((p) => p.manifest.page),
@@ -2809,7 +2875,7 @@ export default function App() {
         ? []
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
   // The sidebar opens a page afresh, without what another page handed it.
-  function openFromNav(p: Page) {
+  function openFromNav(p: Page, inArea?: WorkspaceArea) {
     // With a Stack open beside it, that is the list alone.
     if (p === "Compose stacks" && stackOf(location.hash))
       history.pushState(null, "", pageHash(p));
@@ -2817,8 +2883,14 @@ export default function App() {
     setFindingFocus(undefined);
     setBackupServer(undefined);
     setBackupTab(undefined);
-    go(p);
+    goTo(p, inArea);
   }
+  // An area's own tabs of pages that live in another (areaCopies): those
+  // the person may open and has not hidden there.
+  const copiesIn = (a: WorkspaceArea) =>
+    servedNav.filter(
+      ([p]) => copiedIn(a, p) && visible(sectionView, copySection(a, p)),
+    );
   // Every workspace with its pages and plugins, for the sidebar's map.
   const navMap: NavMapGroup[] = available.map((a) => ({
     key: areaIds[a],
@@ -2833,9 +2905,17 @@ export default function App() {
           title: navTitle(p),
           words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
           icon,
-          current: page === p,
+          current: page === p && a === navArea,
           open: () => openFromNav(p),
         })),
+      ...copiesIn(a).map(([p, icon]) => ({
+        key: "copy-" + p,
+        title: navTitle(p),
+        words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
+        icon,
+        current: page === p && a === navArea,
+        open: () => openFromNav(p, a),
+      })),
       ...pagePlugins
         .filter((p) => pluginArea(p, available) === a)
         .map((p) => ({
@@ -2848,13 +2928,16 @@ export default function App() {
         })),
     ],
   }));
+  const areaCopied = copiesIn(navArea);
   function changeArea(next: WorkspaceArea) {
     const remembered = lastPages.current[next];
+    const offered = [
+      ...allNav.filter(([p]) => p !== "Settings" && pageAreas[p] === next),
+      ...copiesIn(next),
+    ].map(([p]) => p);
     const destination =
-      remembered && allNav.some(([p]) => p === remembered)
-        ? remembered
-        : allNav.find(([p]) => p !== "Settings" && pageAreas[p] === next)?.[0];
-    if (destination) go(destination);
+      remembered && offered.includes(remembered) ? remembered : offered[0];
+    if (destination) goTo(destination, next);
   }
   // routeKey changes on every navigation, so a page that failed to render
   // recovers once the user goes elsewhere.
@@ -3078,6 +3161,28 @@ export default function App() {
               })}
           </nav>
         )}
+        {areaCopied.length > 0 && (
+          <>
+            <div className="nav-label lower">Related Activity</div>
+            <nav aria-label="Related Activity">
+              {areaCopied.map(([p, Icon]) => {
+                const current = page === p && !detail && !wiki;
+                return (
+                  <button
+                    key={p}
+                    aria-current={current ? "page" : undefined}
+                    className={current ? "active" : ""}
+                    title={collapsed ? navTitle(p) : undefined}
+                    onClick={() => openFromNav(p, navArea)}
+                  >
+                    <Icon size={19} aria-hidden />
+                    <span className="nav-text">{navTitle(p)}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          </>
+        )}
         {areaPlugins.length > 0 && (
           <>
             <div className="nav-label lower">Plugins</div>
@@ -3229,7 +3334,7 @@ export default function App() {
             !detail &&
             !wiki &&
             !missing &&
-            !pageVisible(sectionView, page) && (
+            !visible(sectionView, shownSection) && (
               <div
                 className="notice live-notice hidden-page-notice"
                 role="status"
@@ -3241,8 +3346,8 @@ export default function App() {
                     void saveSections({
                       hidden: sectionView.hidden.filter(
                         (k) =>
-                          k !== pageSection(page) &&
-                          k !== pageSection(page).split("/")[0],
+                          k !== shownSection &&
+                          k !== shownSection.split("/")[0],
                       ),
                       sidebarCollapsed: sectionView.sidebarCollapsed,
                     }).catch((e) => setError(message(e)))
@@ -3253,6 +3358,15 @@ export default function App() {
               </div>
             )}
           <ChangeRefusedDialog />
+          {guestOf && (
+            <GuestBar
+              title={hereTitle}
+              from={from}
+              home={guestOf}
+              onBack={(hash) => guarded(() => openLink(hash))}
+              onMove={available.includes(guestOf) ? moveHome : undefined}
+            />
+          )}
           <Onboarding
             userId={user.id}
             page={page}
@@ -3279,7 +3393,12 @@ export default function App() {
               </Suspense>
             )}
             {detail && (
-              <div className="page-layer" hidden={!!wiki}>
+              <div
+                className={
+                  "page-layer" + (guestOf && from ? " guest-page" : "")
+                }
+                hidden={!!wiki}
+              >
                 {detailTrimmed ? (
                   notIncluded(pageTitle(detailParents[detail.kind]))
                 ) : (
@@ -3305,7 +3424,7 @@ export default function App() {
                   <NotFound
                     path={missing}
                     homeLabel={`Go to ${pageTitle(start)}`}
-                    onHome={() => go(start)}
+                    onHome={() => goTo(start)}
                   />
                 </Suspense>
               </div>
@@ -3324,7 +3443,7 @@ export default function App() {
                     <HiddenByAdministrator
                       title={pageTitle(page)}
                       homeLabel={`Go to ${pageTitle(start)}`}
-                      onHome={() => go(start)}
+                      onHome={() => goTo(start)}
                     />
                   ) : undefined
                 }
@@ -3354,7 +3473,7 @@ export default function App() {
                     user={user}
                     shown={offers}
                     onAddServer={() => setConnect(true)}
-                    onHome={() => go(start === "Welcome" ? home : start)}
+                    onHome={() => goTo(start === "Welcome" ? home : start)}
                   />
                 )}
                 {page === "Manage dashboards" && (
@@ -3634,7 +3753,12 @@ export default function App() {
                   <Suspense
                     fallback={<RouteLoading label="Loading recent changes…" />}
                   >
-                    <RecentChanges role={user.role} servers={environments} />
+                    <RecentChanges
+                      key={area}
+                      role={user.role}
+                      servers={environments}
+                      area={copiedIn(area, page) ? area : undefined}
+                    />
                   </Suspense>
                 )}
                 {page === "Runbooks" && (
@@ -3821,7 +3945,13 @@ export default function App() {
                   <InfrastructureOverview admin={admin} />
                 )}
                 {page === "Monitoring" && <Monitoring admin={admin} />}
-                {page === "Alerts" && <Alerts user={user} />}
+                {page === "Alerts" && (
+                  <Alerts
+                    key={area}
+                    user={user}
+                    area={copiedIn(area, page) ? area : undefined}
+                  />
+                )}
                 {page === "Notifications overview" && (
                   <NotificationsOverview user={user} />
                 )}
@@ -4005,6 +4135,20 @@ export default function App() {
                 {page === "Share Users" && <ShareUsers />}
                 {page === "Protocols" && <Protocols />}
                 {page === "File Connections" && <FileConnections user={user} />}
+                {page === "Business companies" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Companies…" />}
+                  >
+                    <BusinessCompanies />
+                  </Suspense>
+                )}
+                {page === "Business directory" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading Directory…" />}
+                  >
+                    <BusinessDirectory />
+                  </Suspense>
+                )}
                 {page === "Advertising overview" && (
                   <Suspense
                     fallback={<RouteLoading label="Loading Advertising…" />}

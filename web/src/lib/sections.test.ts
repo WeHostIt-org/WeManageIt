@@ -1,6 +1,7 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
   adminHidden,
+  copySection,
   lockReason,
   pageSection,
   pageSlug,
@@ -150,5 +151,41 @@ test("Recovery pages hide like any other", () => {
       "backup-recovery/recovery-objectives",
     ),
     false,
+  );
+});
+
+test("a workspace's own tab of a page hides on its own, and with an administrator's lock", () => {
+  const key = copySection("Infrastructure", "Alerts"),
+    view = { hidden: [] as string[], sidebarCollapsed: false, locks: {} };
+  assert.equal(key, "infrastructure/alerts");
+  assert.ok(
+    sectionCatalogue().some((e) =>
+      e.pages.some((p) => p.key === key && p.copy && p.page === "Alerts"),
+    ),
+  );
+  assert.ok(visible(view, key));
+  // Hiding the page keeps the tab, and hiding the tab keeps the page.
+  assert.ok(visible({ ...view, hidden: ["overview/alerts", "overview"] }, key));
+  const without = { ...view, hidden: [key] };
+  assert.ok(!visible(without, key) && visible(without, "overview/alerts"));
+  assert.ok(visible(without, copySection("Status", "Alerts")));
+  assert.ok(!visible({ ...view, hidden: ["infrastructure"] }, key));
+  // An administrator who hid the page, or its workspace, hid it everywhere,
+  // even where they always show the tab.
+  for (const lock of ["overview/alerts", "overview"]) {
+    const locked: SectionView = {
+      ...view,
+      locks: {
+        [lock]: { mode: "hidden", source: "instance" },
+        [key]: { mode: "shown", source: "instance" },
+      },
+    };
+    assert.ok(!visible(locked, key) && adminHidden(locked, key), lock);
+  }
+  assert.ok(
+    adminHidden(
+      { ...view, locks: { [key]: { mode: "hidden", source: "instance" } } },
+      key,
+    ),
   );
 });

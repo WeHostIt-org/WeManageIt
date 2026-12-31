@@ -270,6 +270,7 @@ func (s *session) incident(ctx context.Context, args []string) (Message, error) 
 	if err != nil {
 		return Message{}, err
 	}
+	args = s.here(args)
 	if len(args) == 0 {
 		msg := Message{Title: fmt.Sprintf("Open Incidents: %d", len(list)), Links: s.appLink(ctx, "Open Incidents", "Incidents")}
 		for i, x := range list {
@@ -306,9 +307,12 @@ func (s *session) incident(ctx context.Context, args []string) (Message, error) 
 		return msg, nil
 	}
 	step := strings.ToLower(args[1])
+	if step == "note" {
+		return s.note(ctx, x, what, strings.Join(args[2:], " "))
+	}
 	words, ok := incidentSteps[step]
 	if !ok {
-		return Message{}, refuse(400, "An incident takes acknowledge, investigate, mitigate or resolve.")
+		return Message{}, refuse(400, "An incident takes acknowledge, investigate, mitigate, resolve or note.")
 	}
 	if !slices.Contains(s.ch.Commands, "incidents") {
 		return Message{}, refuse(403, "This channel does not allow changing incidents.")

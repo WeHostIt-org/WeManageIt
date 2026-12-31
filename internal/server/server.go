@@ -38,6 +38,7 @@ import (
 	"wemanageit/internal/modules/backups"
 	"wemanageit/internal/modules/builders"
 	"wemanageit/internal/modules/builds"
+	"wemanageit/internal/modules/business"
 	"wemanageit/internal/modules/certificates"
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/chatops"
@@ -2720,7 +2721,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	componentModule.API = chatModule.API
 	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
-	wireChatOps(db, chatModule, alertModule, incidentModule, runbookModule, has)
+	wireChatOps(db, chatModule, alertModule, incidentModule, runbookModule, uptimeModule, aiModule, has)
 	chatModule.Register(route("chatops", private))
 	chatModule.RegisterPublic(route("chatops", public))
 	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
@@ -4219,6 +4220,18 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	advertisingModule.Register(route("advertising", private))
 	advertisingModule.RegisterPublic(route("advertising", public))
 	lead("advertising", func(ctx context.Context) error { advertisingModule.Start(ctx); return nil })
+	// Business: companies, contacts and the people who work here
+	// (docs/BUSINESS.md). Organisations of Work are companies too.
+	businessModule, err := business.New(migrationCtx, db, has("work"))
+	if err != nil {
+		return nil, err
+	}
+	businessModule.HoldsRight, businessModule.Staff = a.HoldsRight, staffAccounts(db)
+	businessModule.Register(route("business", private))
+	if has("business") {
+		workModule.OrgsChanged = businessModule.OrgsChanged
+	}
+	lead("business", func(ctx context.Context) error { businessModule.OrgsChanged(tenant.AsPlatform(ctx)); return nil })
 	// Errors: what applications report, grouped into issues
 	// (docs/ERROR-TRACKING.md).
 	errorTracking, err := errortracking.New(migrationCtx, db, vault)

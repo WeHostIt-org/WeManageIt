@@ -37,6 +37,7 @@ var categories = []Node{
 	{"iac", "Infrastructure as code"},
 	{"work", "Work"},
 	{"advertising", "Advertising"},
+	{"business", "Business"},
 }
 
 // pages are every workspace's pages.
@@ -166,6 +167,8 @@ var pages = []Node{
 	{"advertising/advertising-insights", "Advertising insights"},
 	{"advertising/advertising-rules", "Advertising rules"},
 	{"advertising/advertising-connections", "Advertising connections"},
+	{"business/business-companies", "Business companies"},
+	{"business/business-directory", "Business directory"},
 	{"websites/sites", "Sites"},
 	{"websites/content", "Content"},
 	{"websites/assets", "Assets"},

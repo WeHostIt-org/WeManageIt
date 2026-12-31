@@ -23,6 +23,7 @@ export const workspaceAreas = [
   "Infrastructure as code",
   "Work",
   "Advertising",
+  "Business",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -49,6 +50,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   "Infrastructure as code": "iac",
   Work: "work",
   Advertising: "advertising",
+  Business: "business",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -63,16 +65,6 @@ export function pluginArea(
 ): WorkspaceArea {
   const a = areaById(plugin.area);
   return available.includes(a) ? a : "Integrations";
-}
-/** The area a plugin's page opens in: the current one when its sidebar
- * lists the plugin (Integrations lists all), else the plugin's own. */
-export function pluginOpensIn(
-  plugin: { area?: string } | undefined,
-  current: WorkspaceArea,
-  available: readonly WorkspaceArea[],
-): WorkspaceArea {
-  if (!plugin || current === "Integrations") return "Integrations";
-  return pluginArea(plugin, available);
 }
 export const pageAreas = {
   Dashboard: "Dashboard",
@@ -295,6 +287,9 @@ export const pageAreas = {
   "IaC resources": "Infrastructure as code",
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
+  // Business (docs/BUSINESS.md).
+  "Business companies": "Business",
+  "Business directory": "Business",
   // Advertising (docs/ADVERTISING.md).
   "Advertising overview": "Advertising",
   "Advertising campaigns": "Advertising",
@@ -333,6 +328,40 @@ export const pageAreas = {
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+
+/** Pages that also have a tab in other workspaces, in the sidebar's Related
+ * Activity group: the same page over the same data, opened on what belongs
+ * to that workspace (#Alerts?workspace=infrastructure). */
+export const areaCopies: Partial<
+  Record<WorkspaceArea, readonly Exclude<Page, "Settings">[]>
+> = {
+  Infrastructure: ["Alerts", "Recent changes"],
+  "Backup & recovery": ["Alerts", "Recent changes"],
+  "Security & access": ["Alerts", "Recent changes"],
+  Status: ["Alerts"],
+  Observe: ["Alerts"],
+};
+/** Whether an area has its own tab of a page that lives in another. */
+export const copiedIn = (a: WorkspaceArea, p: Page): boolean =>
+  p !== "Settings" && !!areaCopies[a]?.includes(p);
+/** Whether a page belongs to an area: it lives there, or has a tab there. */
+export const livesIn = (p: Page, a: WorkspaceArea) =>
+  p !== "Settings" && (pageAreas[p] === a || copiedIn(a, p));
+/** The area a page opens in on its own: the one whose tab the address
+ * names, else the one it lives in. */
+export function homeOf(p: Page, hash = ""): WorkspaceArea {
+  if (p === "Settings") return "Overview";
+  const named = areaOfHash(hash);
+  return named && copiedIn(named, p) ? named : pageAreas[p];
+}
+/** The address of an area's own tab of a page. */
+export const copyHash = (a: WorkspaceArea, p: Page) =>
+  "#" + encodeURIComponent(p) + "?workspace=" + areaIds[a];
+/** The area an address narrows a page to (workspace=<id>), if it names one. */
+export function areaOfHash(hash: string): WorkspaceArea | undefined {
+  const id = new URLSearchParams(hash.split("?")[1] ?? "").get("workspace");
+  return id ? workspaceAreas.find((a) => areaIds[a] === id) : undefined;
+}
 
 // Words a title keeps in lowercase unless they open or close it.
 const minorWords = new Set(
@@ -393,6 +422,8 @@ const navNames: Partial<Record<Page, string>> = {
   "AI evaluations": "Evaluations",
   "AI local models": "Local Models",
   "AI knowledge": "Knowledge",
+  "Business companies": "Companies",
+  "Business directory": "Directory",
   "Advertising overview": "Overview",
   "Advertising campaigns": "Campaigns",
   "Advertising create": "Create Ads",
@@ -836,6 +867,22 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "stack trace",
     "source maps",
     "releases",
+  ],
+  "Business companies": [
+    "customers",
+    "contacts",
+    "crm",
+    "clients",
+    "suppliers",
+    "prospects",
+  ],
+  "Business directory": [
+    "people",
+    "employees",
+    "staff",
+    "org chart",
+    "hr",
+    "managers",
   ],
   "Advertising overview": [
     "ads",

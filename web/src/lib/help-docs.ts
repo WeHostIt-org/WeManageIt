@@ -69,6 +69,7 @@ export const helpTopics = {
   "network-quality": { file: "NETWORK-QUALITY.md" },
   "error-tracking": { file: "ERROR-TRACKING.md" },
   "web-analytics": { file: "WEB-ANALYTICS.md" },
+  business: { file: "BUSINESS.md" },
   advertising: { file: "ADVERTISING.md" },
   "ci-pipelines": { file: "CI-PIPELINES.md" },
   "delivery-metrics": { file: "DELIVERY-METRICS.md" },
