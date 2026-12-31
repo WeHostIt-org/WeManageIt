@@ -130,6 +130,7 @@ Rights grant features rather than resources:
 | Errors | [Errors](ERROR-TRACKING.md) of applications: one right reads every project's issues and events, the other also works with issues and changes projects, keys, releases and source maps |
 | Web analytics | [Web Analytics](WEB-ANALYTICS.md): one right reads the reports of every site, the other also changes sites, secrets, share links and imports. Neither lets the holder choose a Server's access log |
 | Advertising | [Advertising](ADVERTISING.md): one right sees every ad account, the other also adds the networks' apps, signs in, chooses accounts, decides who may use each, sets spending limits and approvals, and lifts Pause All Ads. People without either see only the accounts they or their groups were given |
+| CI pipelines | [CI Pipelines](CI-PIPELINES.md): one right reads the pipelines and job logs of every project the connected Git accounts can see, the other also retries, cancels and approves them as those accounts, which can start deployments |
 | Delivery metrics | [Delivery Metrics](DELIVERY-METRICS.md) of every service whatever the holder's other permissions, what counts as a deployment or a failure, services, webhook sources with their secrets, and sending the report |
 | Alerting and SLOs | Alert and recording rules, silences, SLOs and organization-wide annotations in Observe |
 | Read SLOs (`slo.read`) | [Service Level Objectives](OBSERVABILITY.md#slos), their error budgets, breaches and reports; never one about a monitor, Flow, Action or backup policy its holder could not otherwise read |

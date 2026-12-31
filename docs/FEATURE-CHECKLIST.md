@@ -976,6 +976,19 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3412 — Rate limits per chat account, channel and connection, an optional list of source addresses, and secrets masked in everything sent to chat.
 - [x] WMI-3413 — ChatOps inside tenants: a tenant's own connections on public addresses, kept apart from other tenants.
 - [x] WMI-3414 — The ChatOps page: connections with setup steps, a test message, linked accounts, requests that wait for a confirmation, and activity.
+- [x] WMI-4446 — Your own chat commands that run an Action, a Procedure or a Flow or post a saved reply, with typed inputs, channels, a WeManageIt group, a wait between uses and a choice of who sees the answer.
+- [x] WMI-4447 — Drafts for ChatOps commands and messages, published with a recent sign-in, with kept versions that can be restored.
+- [x] WMI-4448 — Designs for alerts, answers, confirmations and errors in chat, with a preview, a test message, and alert buttons that run your commands or start a Runbook.
+- [x] WMI-4449 — Commands from chat confirmed by a second person.
+- [x] WMI-4450 — Try a chat command as a linked person in a channel, step by step, without running it.
+- [x] WMI-4451 — CI Pipelines: the pipelines of every connected GitLab, GitHub, Gitea and Forgejo project in one live view, by what is happening or by project.
+- [x] WMI-4452 — Each person's own choice of CI projects and layout, with projects that join when the person starts a pipeline in them.
+- [x] WMI-4453 — Retry, cancel and approve CI pipelines, and read the end of a job's log.
+- [x] WMI-4454 — Suggestions while typing a chat command, and forms for what a command still needs, from what the person may see.
+- [x] WMI-4455 — Chat commands for logs, starting and stopping containers, deploying, backing up, image updates, silences, incidents and Kill Switches.
+- [x] WMI-4456 — Chart pictures in chat, for the chart command and for alerts about CPU, memory or disk.
+- [x] WMI-4457 — Command packs, your own names for built-in commands, and chat commands exported to and read from a file.
+- [x] WMI-4458 — The end of an execution told to whoever started it from chat, and a button that starts the Runbook linked to an alert.
 
 #### Schedules
 
