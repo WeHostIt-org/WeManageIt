@@ -34,6 +34,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/cipipelines"
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
 	"wemanageit/internal/modules/components"
@@ -1089,6 +1090,12 @@ var catalog = []route{
 	{"PUT", "/api/network-quality/hosts/{id}", "Set a server's network quality address", "NetworkQualityHostInput", "NetworkQualityHostInput", "admin", 200, "override is the address or host name others measure it at, for servers behind address translation; empty uses the address its agent connects from. Addresses an agent reports are never used. Audited as netmesh.host.update."},
 	{"GET", "/api/network-quality/settings", "Read Network Quality settings", "", "NetworkQualitySettings", "user", 200, "How long minutes and hours are kept, the packets each server may send a second and how often healthy paths are taken again."},
 	{"PUT", "/api/network-quality/settings", "Change Network Quality settings", "NetworkQualitySettings", "NetworkQualitySettings", "admin", 200, "Current revision required. Audited as netmesh.settings."},
+	{"GET", "/api/ci-pipelines", "Read CI pipelines", "", "CIPipelines", "user", 200, "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise."},
+	{"GET", "/api/ci-pipelines/projects", "List projects with CI pipelines", "", "CIProjectList", "user", 200, "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first."},
+	{"PUT", "/api/ci-pipelines/preferences", "Choose your CI projects", "CIPreferences", "CIPreferences", "user", 200, "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them."},
+	{"GET", "/api/ci-pipelines/pipeline", "Read a CI pipeline", "", "CIPipelineDetail", "user", 200, "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it."},
+	{"GET", "/api/ci-pipelines/log", "Read the end of a CI job's log", "", "CILog", "user", 200, "Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored."},
+	{"POST", "/api/ci-pipelines/{action}", "Retry, cancel or approve a CI pipeline", "CIAction", "OK", "user", 200, "Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited."},
 	{"GET", "/api/delivery-metrics", "Read delivery metrics", "", "DeliveryMetrics", "user", 200, "Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events."},
 	{"GET", "/api/delivery-metrics/deployments", "List measured deployments", "", "DeliveryDeployments", "user", 200, "The deployments behind a number, newest first: metric is frequency, lead or failed, all when left out; the filters are those of the metrics. total counts all, items holds up to 500. failures says why one counts as a failed change: failed, rollback, hotfix, incident or unhealthy."},
 	{"GET", "/api/delivery-metrics/incidents", "List measured incidents", "", "DeliveryIncidents", "user", 200, "The incidents behind time to restore; open=true adds those not restored yet. One the caller may not open has no ID, number or title."},
@@ -3847,6 +3854,14 @@ var catalog = []route{
 	{"DELETE", "/api/chatops/connections/{id}", "Remove a chat connection", "", "OK", "session", 200, "Those who manage connections. Needs a sign-in in the last five minutes. Its channels, linked accounts and activity go with it; the audit trail stays. Audited."},
 	{"POST", "/api/chatops/connections/{id}/register", "Set up the chat platform", "", "ChatOpsRegistered", "session", 200, "Those who manage connections. Registers the command (Discord) or the webhook (Telegram), or checks the bot's token (Slack, Matrix and Mattermost). Needs the public https address. Audited."},
 	{"POST", "/api/chatops/connections/{id}/test", "Post a test message", "ChatOpsTest", "OK", "session", 200, "Those who manage connections. channel is one of the connection's channels."},
+	{"GET", "/api/chatops/config", "Read ChatOps commands and messages", "", "ChatOpsConfig", "user", 200, "Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are."},
+	{"PUT", "/api/chatops/config", "Save the ChatOps draft", "ChatOpsConfigInput", "ChatOpsConfig", "session", 200, "Those who manage connections; not served inside a tenant. Needs the version read: a stale one answers 409. Replaces the whole draft. Chat keeps following what is published. Audited."},
+	{"POST", "/api/chatops/config/discard", "Discard the ChatOps draft", "ChatOpsConfigVersionInput", "ChatOpsConfig", "session", 200, "Those who manage connections; not served inside a tenant. The draft becomes what is published. Needs the version read. Audited."},
+	{"POST", "/api/chatops/config/publish", "Publish the ChatOps draft", "ChatOpsConfigVersionInput", "ChatOpsConfig", "session", 200, "Those who manage connections; not served inside a tenant. Needs a sign-in in the last five minutes and the version read. Chat follows it at once, and Discord and Telegram are told the new commands; told says how each took them. Audited."},
+	{"GET", "/api/chatops/config/versions", "List published ChatOps versions", "", "ChatOpsConfigVersion[]", "user", 200, "Those who manage connections; not served inside a tenant. Newest first."},
+	{"POST", "/api/chatops/config/versions/{number}/restore", "Restore a ChatOps version to the draft", "ChatOpsConfigVersionInput", "ChatOpsConfig", "session", 200, "Those who manage connections; not served inside a tenant. Replaces the draft; publish it to use it. Needs the version read. Audited."},
+	{"POST", "/api/chatops/config/try", "Try a ChatOps command as someone", "ChatOpsTry", "ChatOpsTryResult", "session", 200, "Those who manage connections; not served inside a tenant. Checks the draft's command for a linked chat account (link) in a channel, step by step, with their permissions as they are now. Nothing runs."},
+	{"POST", "/api/chatops/config/test", "Post a test of a message design", "ChatOpsDesignTest", "OK", "session", 200, "Those who manage connections; not served inside a tenant. channel is the ID of one of the connection's channels. The message has sample values."},
 	{"POST", "/api/chatops/links/code", "Make a chat link code", "ChatOpsCodeInput", "ChatOpsCode", "session", 201, "Needs a sign-in in the last five minutes. A one-time code, shown once and valid for ten minutes: the chat account that sends it to the bot acts as you from then on. A new code replaces the old one. Audited."},
 	{"DELETE", "/api/chatops/links/{id}", "Unlink a chat account", "", "OK", "session", 200, "Your own, or anyone's for those who manage connections. What it was waiting to do goes with it. Audited."},
 	{"POST", "/api/chatops/requests/{id}/confirm", "Confirm a command from chat", "", "ChatOpsResult", "session", 200, "Only yours, once, within ten minutes, with a sign-in in the last five minutes. The command then runs as you, with your permissions as they are now. Audited."},
@@ -4368,6 +4383,17 @@ func specification(routes []route) schema {
 			params = append(params, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 100}},
 				schema{"name": "offset", "in": "query", "schema": schema{"type": "integer", "minimum": 0}})
 		}
+		if r.path == "/api/ci-pipelines" {
+			params = append(params, schema{"name": "scope", "in": "query", "schema": schema{"type": "string", "enum": []string{"mine", "all"}, "default": "mine"}})
+		}
+		if r.path == "/api/ci-pipelines/pipeline" || r.path == "/api/ci-pipelines/log" {
+			id := "id"
+			if strings.HasSuffix(r.path, "/log") {
+				id = "job"
+			}
+			params = append(params, schema{"name": "project", "in": "query", "required": true, "schema": schema{"type": "string", "maxLength": 238}},
+				schema{"name": id, "in": "query", "required": true, "schema": schema{"type": "integer", "minimum": 1}})
+		}
 		if r.path == "/api/workspaces/{id}/storage/objects" {
 			params = append(params, schema{"name": "prefix", "in": "query", "schema": schema{"type": "string", "maxLength": 1024}},
 				schema{"name": "page", "in": "query", "schema": schema{"type": "string"}}, schema{"name": "limit", "in": "query", "schema": schema{"type": "integer", "minimum": 1, "maximum": 1000, "default": 200}})
@@ -4885,6 +4911,10 @@ func schemas() schema {
 		"ChatOps": typed(chatops.Overview{}), "ChatOpsActivity": typed(chatops.Activity{}), "ChatOpsConnection": typed(chatops.Connection{}),
 		"ChatOpsConnectionInput": required(typed(chatops.ConnectionInput{}), "provider", "name", "enabled"), "ChatOpsRegistered": fields("message"), "ChatOpsTest": required(typed(chatops.TestInput{}), "channel"),
 		"ChatOpsCodeInput": required(typed(chatops.CodeInput{}), "connectionId"), "ChatOpsCode": typed(chatops.Code{}), "ChatOpsResult": fields("result"),
+		"CIPipelines": typed(cipipelines.View{}), "CIProjectList": typed(cipipelines.ProjectList{}), "CIPreferences": required(typed(cipipelines.Preferences{}), "projects", "layout"), "CIPipelineDetail": typed(cipipelines.Detail{}),
+		"CILog": typed(cipipelines.Log{}), "CIAction": required(typed(cipipelines.Action{}), "project", "id"),
+		"ChatOpsConfig": typed(chatops.ConfigView{}), "ChatOpsConfigInput": required(typed(chatops.ConfigInput{}), "version", "draft"), "ChatOpsConfigVersionInput": required(typed(chatops.ConfigVersionInput{}), "version"),
+		"ChatOpsConfigVersion": typed(chatops.ConfigVersion{}), "ChatOpsTry": required(typed(chatops.TryInput{}), "command", "link", "channel"), "ChatOpsTryResult": typed(chatops.TryResult{}), "ChatOpsDesignTest": required(typed(chatops.DesignTest{}), "connectionId", "channel", "kind", "design"),
 		"WorkIssueType": typed(work.IssueType{}), "WorkIssueTypeInput": required(typed(work.IssueTypeInput{}), "name", "level"), "WorkStatus": typed(work.Status{}),
 		"WorkStatusInput": required(typed(work.StatusInput{}), "name", "category"), "WorkLinkType": typed(work.LinkType{}), "WorkLinkTypeInput": required(typed(work.LinkTypeInput{}), "name", "outward", "inward"),
 		"WorkField": typed(work.Field{}), "WorkFieldInput": required(typed(work.FieldInput{}), "name", "type"), "WorkScreen": typed(work.Screen{}), "WorkScreenInput": required(typed(work.ScreenInput{}), "kind", "fields"),

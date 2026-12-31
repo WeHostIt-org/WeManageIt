@@ -371,7 +371,7 @@ var opened = []Opened{
 		// handlers check); commands from chat call the tenant's own routes
 		// as the person who sent them.
 		Key: "chatops", Section: "tenant/chatops", Confined: true,
-		Tables: []string{"chatops_activity", "chatops_channels", "chatops_codes", "chatops_connections", "chatops_links", "chatops_posts", "chatops_rate", "chatops_requests", "chatops_seen"},
+		Tables: []string{"chatops_activity", "chatops_channels", "chatops_codes", "chatops_config", "chatops_config_versions", "chatops_connections", "chatops_links", "chatops_posts", "chatops_rate", "chatops_requests", "chatops_runs", "chatops_seen"},
 		Routes: []Route{
 			{"GET /api/chatops", "viewer"},
 			{"GET /api/chatops/activity", "admin"},

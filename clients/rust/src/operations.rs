@@ -5001,6 +5001,64 @@ impl Client {
         self.call("PUT", "/api/network-quality/settings", &[], Some(serde_json::to_value(body)?)).await
     }
 
+    /// Read CI pipelines.
+    ///
+    /// Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. docs/CI-PIPELINES.md. The latest pipelines of the person's own projects, or with scope=all of the 50 most recently active ones, from every Git account with a token: GitLab, GitHub, Gitea and Forgejo. state is running, queued, waiting (for a person), failed, passed, canceled or skipped. problems names what could not be read. Core reads a project again after 10 seconds while something runs in it, and after a minute otherwise.
+    ///
+    /// `GET /api/ci-pipelines` · requires any role.
+    pub async fn read_c_i_pipelines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-pipelines", query, None).await
+    }
+
+    /// List projects with CI pipelines.
+    ///
+    /// Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Every project the Git accounts can see, up to 200 of each, the most recently active first.
+    ///
+    /// `GET /api/ci-pipelines/projects` · requires any role.
+    pub async fn list_projects_with_c_i_pipelines(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-pipelines/projects", query, None).await
+    }
+
+    /// Choose your CI projects.
+    ///
+    /// Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. Your own choice: up to 50 project keys, layout state or project, and your usernames on the Git servers. With follow, a project is added when a pipeline in it was started by one of them.
+    ///
+    /// `PUT /api/ci-pipelines/preferences` · requires any role.
+    ///
+    /// Body schema: `CIPreferences` in the OpenAPI contract.
+    pub async fn choose_your_c_i_projects<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/ci-pipelines/preferences", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a CI pipeline.
+    ///
+    /// Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and id the pipeline's ID: one of the project's latest 20. can lists what you may do with it.
+    ///
+    /// `GET /api/ci-pipelines/pipeline` · requires any role.
+    pub async fn read_c_i_pipeline(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-pipelines/pipeline", query, None).await
+    }
+
+    /// Read the end of a CI job's log.
+    ///
+    /// Needs the CI pipelines permission (cipipelines.read or cipipelines.manage) or an administrator. project is the project's key and job the job's ID. The last 300 lines, without colors and time stamps. Nothing is stored.
+    ///
+    /// `GET /api/ci-pipelines/log` · requires any role.
+    pub async fn read_end_of_c_i_job_s_log(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/ci-pipelines/log", query, None).await
+    }
+
+    /// Retry, cancel or approve a CI pipeline.
+    ///
+    /// Needs cipipelines.manage or an administrator. action is retry (the failed jobs; on Gitea the whole run), cancel or approve. approve starts the GitLab job named in job, or approves every environment a GitHub run waits for that the account may approve. Done as the Git account. Audited.
+    ///
+    /// `POST /api/ci-pipelines/{action}` · requires any role.
+    ///
+    /// Body schema: `CIAction` in the OpenAPI contract.
+    pub async fn retry_cancel_or_approve_c_i_pipeline<B: Serialize + ?Sized>(&self, action: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/ci-pipelines/{action}", &[("action", action)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Read delivery metrics.
     ///
     /// Deployment frequency (a day), lead time and time to restore (median seconds) and change failure rate (0 to 1) over days (30 by default, up to 730) or from and to (RFC 3339), the same length before, a trend by day, week or month and each service. service, team and environment filter; without environment only production ones count. Only stacks and servers the caller may read. band is reference guidance, empty for fewer than 5 events.
@@ -31682,6 +31740,24 @@ impl Client {
     /// `GET /api/chatops/activity` · requires any role.
     pub async fn list_commands_from_chat(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/chatops/activity", query, None).await
+    }
+
+    /// Read ChatOps commands and messages.
+    ///
+    /// Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+    ///
+    /// `GET /api/chatops/config` · requires any role.
+    pub async fn read_chat_ops_commands_and_messages(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/config", query, None).await
+    }
+
+    /// List published ChatOps versions.
+    ///
+    /// Those who manage connections; not served inside a tenant. Newest first.
+    ///
+    /// `GET /api/chatops/config/versions` · requires any role.
+    pub async fn list_published_chat_ops_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/config/versions", query, None).await
     }
 
     /// Mark a notification read.

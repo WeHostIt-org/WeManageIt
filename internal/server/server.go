@@ -42,6 +42,7 @@ import (
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/checkouts"
+	"wemanageit/internal/modules/cipipelines"
 	"wemanageit/internal/modules/clienterrors"
 	"wemanageit/internal/modules/cloud"
 	"wemanageit/internal/modules/compliance"
@@ -2719,7 +2720,7 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	chatModule.API = auditModule.Outer(perf.Writes(a.InProcess(perfcache.Note(auditModule.Inner(guarded)))))
 	componentModule.API = chatModule.API
 	chatModule.ActiveUser, chatModule.Recent, chatModule.Base, chatModule.Serves = a.ActiveUser, a.Recent, actionModule.PublicURL, has
-	wireChatOps(db, chatModule, alertModule, incidentModule, has)
+	wireChatOps(db, chatModule, alertModule, incidentModule, runbookModule, has)
 	chatModule.Register(route("chatops", private))
 	chatModule.RegisterPublic(route("chatops", public))
 	lead("chatops", func(ctx context.Context) error { go chatModule.Run(ctx); return nil })
@@ -4155,6 +4156,14 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	deliveryMetrics.Register(route("deliverymetrics", private))
 	deliveryMetrics.RegisterPublic(route("deliverymetrics", public))
 	lead("deliverymetrics", func(ctx context.Context) error { deliveryMetrics.Start(ctx); return nil })
+	// CI Pipelines: the pipelines of the connected Git accounts' projects
+	// (docs/CI-PIPELINES.md).
+	ciPipelines, err := cipipelines.New(migrationCtx, db, gitModule)
+	if err != nil {
+		return nil, err
+	}
+	ciPipelines.HasRight = a.HasRight
+	ciPipelines.Register(route("cipipelines", private))
 	// Web Analytics: visits of websites, without cookies or identities
 	// (docs/WEB-ANALYTICS.md).
 	webAnalytics, err := webanalytics.New(migrationCtx, db, vault)

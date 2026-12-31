@@ -588,6 +588,11 @@
           "pages": ["Change calendar"]
         },
         {
+          "file": "CI-PIPELINES.md",
+          "label": "CI Pipelines",
+          "pages": ["CI pipelines"]
+        },
+        {
           "file": "DELIVERY-METRICS.md",
           "label": "Delivery Metrics",
           "pages": ["Delivery metrics"]

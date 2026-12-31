@@ -31,9 +31,8 @@ var _ = provider(&Provider{
 		return checkServer(c)
 	},
 	Verify: verifyMatrix,
-	Reply: func(ctx context.Context, m *Module, c Connection, e Event, msg Message) error {
-		_, err := m.matrixSend(ctx, c, e.ChannelID, e.MessageID, "", msg)
-		return err
+	Reply: func(ctx context.Context, m *Module, c Connection, e Event, msg Message) (string, error) {
+		return m.matrixSend(ctx, c, e.ChannelID, e.MessageID, "", msg)
 	},
 	Post: func(ctx context.Context, m *Module, c Connection, channel, thread string, msg Message) (string, error) {
 		return m.matrixSend(ctx, c, channel, thread, "", msg)
@@ -57,6 +56,9 @@ var _ = provider(&Provider{
 })
 
 func (m *Module) matrixSend(ctx context.Context, c Connection, room, thread, replace string, msg Message) (string, error) {
+	if replace == "" && !m.matrixPicture(ctx, c, room, thread, msg.Picture) {
+		msg = msg.unpictured()
+	}
 	msg.Code = false
 	text := markdown(msg, "", 12000)
 	for _, b := range msg.Buttons {
@@ -67,7 +69,11 @@ func (m *Module) matrixSend(ctx context.Context, c Connection, room, thread, rep
 	for _, l := range msg.Links {
 		text += "\n" + l.Label + ": " + l.URL
 	}
-	content := map[string]any{"msgtype": "m.notice", "body": text, "m.mentions": map[string]any{}}
+	return m.matrixEvent(ctx, c, room, thread, replace, map[string]any{"msgtype": "m.notice", "body": text, "m.mentions": map[string]any{}})
+}
+
+func (m *Module) matrixEvent(ctx context.Context, c Connection, room, thread, replace string, content map[string]any) (string, error) {
+	text := content["body"].(string)
 	switch {
 	case replace != "":
 		inner := map[string]any{"msgtype": "m.notice", "body": text}

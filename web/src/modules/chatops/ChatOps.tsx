@@ -1,10 +1,11 @@
 // ChatOps: chat platform connections for administrators, everyone's own
 // linked chat accounts, and commands from chat that wait for a confirmation
 // (docs/CHATOPS.md). Inside a tenant the same panels show on its ChatOps tab.
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Copy, Link2, MessageSquarePlus, Plus, Trash2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
+import { leave } from "../../lib/leave-guard";
 import { useList } from "../../lib/liststate";
 import { targetTitle } from "../../lib/target";
 import ActionGroup from "../../components/ActionGroup";
@@ -19,7 +20,28 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
-import { Ago, Panel, Status } from "../../components/workspace";
+import {
+  Ago,
+  MetricStrip,
+  Panel,
+  Status,
+  Tabs,
+} from "../../components/workspace";
+import { SuggestInput } from "../../components/Combobox";
+import AccessTab from "./AccessTab";
+import type { Group } from "./CommandBuilder";
+import CommandsTab, { type Open } from "./CommandsTab";
+import MessagesTab from "./MessagesTab";
+import {
+  makeIn,
+  newCommand,
+  tabIn,
+  type ConfigVersion,
+  type PanelConfig,
+  type PanelTab,
+  type PanelView,
+  type Told,
+} from "./panel";
 import "./chatops.css";
 import {
   body,
@@ -124,28 +146,40 @@ export function ChatOpsPanels({
         </div>
       )}
       <ListState read={read} loading="Loading ChatOps…" empty={null}>
-        {data && (
-          <>
-            <Waiting
-              requests={data.requests}
-              busy={busy || readOnly}
-              act={act}
-            />
-            <Links data={data} busy={busy} readOnly={readOnly} act={act} />
-            {data.manage && (
-              <>
-                <Connections
-                  data={data}
-                  busy={busy}
-                  readOnly={readOnly}
-                  act={act}
-                  onEdit={setEditing}
-                  onSetup={setSetup}
-                />
-                <Activity />
-              </>
-            )}
-          </>
+        {data && title && data.manage && !tenant ? (
+          <ControlPanel
+            data={data}
+            busy={busy}
+            act={act}
+            say={setNotice}
+            reload={read.reload}
+            onEdit={setEditing}
+            onSetup={setSetup}
+          />
+        ) : (
+          data && (
+            <>
+              <Waiting
+                requests={data.requests}
+                busy={busy || readOnly}
+                act={act}
+              />
+              <Links data={data} busy={busy} readOnly={readOnly} act={act} />
+              {data.manage && (
+                <>
+                  <Connections
+                    data={data}
+                    busy={busy}
+                    readOnly={readOnly}
+                    act={act}
+                    onEdit={setEditing}
+                    onSetup={setSetup}
+                  />
+                  <Activity />
+                </>
+              )}
+            </>
+          )
         )}
       </ListState>
       {editing && data && (
@@ -183,6 +217,550 @@ export function ChatOpsPanels({
 }
 
 type Act = (fn: () => Promise<string>) => Promise<void>;
+
+/** ControlPanel is the page of those who manage ChatOps: six tabs. */
+function ControlPanel({
+  data,
+  busy,
+  act,
+  say,
+  reload,
+  onEdit,
+  onSetup,
+}: {
+  data: ChatOverview;
+  busy: boolean;
+  act: Act;
+  say: (notice: string) => void;
+  reload: () => Promise<unknown> | void;
+  onEdit: (c: ChatConnection | "new") => void;
+  onSetup: (c: ChatConnection) => void;
+}) {
+  const [tab, setTab] = useState<PanelTab>(() =>
+      makeIn(location.hash) ? "commands" : tabIn(location.hash),
+    ),
+    [open, setOpen] = useState<Open>(null),
+    [groups, setGroups] = useState<Group[]>([]),
+    [view, setView] = useState<PanelView | null>(null),
+    [told, setTold] = useState<Told[]>([]);
+  const read = useList<PanelView>("/chatops/config", {
+    maxAge: 15_000,
+    isEmpty: () => false,
+  });
+  useEffect(() => {
+    if (read.data) setView(read.data);
+  }, [read.data]);
+  useEffect(() => {
+    api<Group[]>("/iam/groups")
+      .then(setGroups)
+      .catch(() => {
+        /* Not readable: commands keep the group they have. */
+      });
+  }, []);
+  useEffect(() => {
+    // Make a Chat Command, from an Action, a Procedure or a Flow.
+    const make = async () => {
+      const m = makeIn(location.hash);
+      if (!m) return;
+      const list = await api<{ id: string; name: string }[]>(
+        `/${m.kind}s`,
+      ).catch(() => []);
+      const name = list.find((x) => x.id === m.target)?.name ?? "";
+      history.replaceState(null, "", "#ChatOps?tab=commands");
+      setTab("commands");
+      setOpen({
+        own: newCommand(crypto.randomUUID(), { ...m, name }),
+        isNew: true,
+      });
+    };
+    const on = () => {
+      if (makeIn(location.hash)) void make();
+      else if (/^#ChatOps(\?|$)/.test(location.hash)) {
+        setTab(tabIn(location.hash));
+        setOpen(null);
+      }
+    };
+    void make();
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  const choose = (id: string) =>
+    leave(() => {
+      history.replaceState(null, "", "#ChatOps?tab=" + id);
+      setOpen(null);
+      setTab(id as PanelTab);
+    });
+  const save = async (draft: PanelConfig) => {
+    const next = await api<PanelView>("/chatops/config", "PUT", {
+      version: view?.version ?? 0,
+      draft,
+    });
+    setView(next);
+    setTold([]);
+    return next;
+  };
+  const changes = view?.changes.length ?? 0;
+  return (
+    <Tabs
+      label="ChatOps"
+      active={tab}
+      onChange={choose}
+      tabs={[
+        { id: "overview", label: "Overview" },
+        { id: "connections", label: "Connections" },
+        { id: "commands", label: "Commands", badge: changes || undefined },
+        { id: "messages", label: "Messages" },
+        { id: "access", label: "Access" },
+        { id: "activity", label: "Activity" },
+      ]}
+    >
+      <div className="chatops-stack">
+        {changes > 0 && view && !open && (
+          <Unpublished
+            view={view}
+            busy={busy}
+            act={act}
+            onView={(v) => {
+              setView(v);
+              setTold(v.told ?? []);
+            }}
+          />
+        )}
+        {told.some((t) => !t.ok || t.message) && (
+          <Panel title="What the Bots Said">
+            <ul className="plain-list chatops-waiting">
+              {told
+                .filter((t) => !t.ok || t.message)
+                .map((t) => (
+                  <li key={t.connection}>
+                    <div>
+                      <Status tone={t.ok ? "good" : "warn"}>
+                        {t.connection}
+                      </Status>
+                      <small>
+                        {t.ok ? "" : "The commands could not be registered: "}
+                        {t.message}
+                      </small>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          </Panel>
+        )}
+        {tab === "overview" && (
+          <PanelOverview
+            data={data}
+            busy={busy}
+            act={act}
+            onSetup={onSetup}
+            onTab={choose}
+          />
+        )}
+        {tab === "connections" && (
+          <>
+            <Connections
+              data={data}
+              busy={busy}
+              readOnly={false}
+              act={act}
+              onEdit={onEdit}
+              onSetup={onSetup}
+            />
+            {view && <Defaults view={view} busy={busy} act={act} save={save} />}
+          </>
+        )}
+        {(tab === "commands" || tab === "messages" || tab === "access") && (
+          <ListState read={read} loading="Loading commands…" empty={null}>
+            {view &&
+              (tab === "commands" ? (
+                <CommandsTab
+                  view={view}
+                  data={data}
+                  groups={groups}
+                  open={open}
+                  onOpen={setOpen}
+                  save={save}
+                  act={act}
+                />
+              ) : tab === "messages" ? (
+                <MessagesTab view={view} data={data} save={save} />
+              ) : (
+                <AccessTab
+                  view={view}
+                  data={data}
+                  groups={groups}
+                  save={save}
+                  onSaved={(said) => {
+                    say(said);
+                    void reload();
+                  }}
+                />
+              ))}
+          </ListState>
+        )}
+        {tab === "access" && (
+          <Links data={data} busy={busy} readOnly={false} act={act} />
+        )}
+        {tab === "activity" && <Activity />}
+        {tab === "commands" && !open && view && view.number > 0 && (
+          <Versions
+            key={view.number}
+            view={view}
+            busy={busy}
+            act={act}
+            onView={setView}
+          />
+        )}
+      </div>
+    </Tabs>
+  );
+}
+
+const changeWords = (c: { name: string; what: string }) =>
+  `${c.name} ${c.what}`;
+
+/** Unpublished says that the draft differs from what chat follows. */
+function Unpublished({
+  view,
+  busy,
+  act,
+  onView,
+}: {
+  view: PanelView;
+  busy: boolean;
+  act: Act;
+  onView: (v: PanelView) => void;
+}) {
+  const n = view.changes.length,
+    words = n === 1 ? "1 Unpublished Change" : `${n} Unpublished Changes`;
+  const list =
+    view.changes.slice(0, 6).map(changeWords).join(", ") +
+    (n > 6 ? ` and ${n - 6} more` : "");
+  return (
+    <section className="chatops-unpublished" aria-label="Unpublished changes">
+      <div>
+        <Status tone="warn">{words}</Status>
+        <p>{list}. Nothing changes in chat until you publish.</p>
+      </div>
+      <div className="button-row">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={async () => {
+            const ok = await confirmAction({
+              title: "Discard the Draft?",
+              body: `These changes are lost: ${list}.`,
+              confirmLabel: "Discard Draft",
+              danger: true,
+            });
+            if (ok)
+              await act(async () => {
+                onView(
+                  await api("/chatops/config/discard", "POST", {
+                    version: view.version,
+                  }),
+                );
+                return "The draft is back to what is published.";
+              });
+          }}
+        >
+          Discard
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() =>
+            void act(async () => {
+              onView(
+                await api("/chatops/config/publish", "POST", {
+                  version: view.version,
+                }),
+              );
+              return "Published. Discord may take a few minutes to show new commands.";
+            })
+          }
+        >
+          Publish
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function PanelOverview({
+  data,
+  busy,
+  act,
+  onSetup,
+  onTab,
+}: {
+  data: ChatOverview;
+  busy: boolean;
+  act: Act;
+  onSetup: (c: ChatConnection) => void;
+  onTab: (tab: PanelTab) => void;
+}) {
+  const on = data.connections.filter((c) => c.enabled).length;
+  const attention: {
+    key: string;
+    what: string;
+    detail: ReactNode;
+    label: string;
+    go: () => void;
+  }[] = [];
+  if (!data.base.startsWith("https://"))
+    attention.push({
+      key: "base",
+      what: "WeManageIt has no public https address",
+      detail: "Chat platforms post to it, so commands cannot arrive.",
+      label: "Open Settings",
+      go: () => (location.hash = "#Settings"),
+    });
+  for (const c of data.connections) {
+    if (c.enabled && !c.lastEventAt)
+      attention.push({
+        key: "new" + c.id,
+        what: c.name + " has not received a command yet",
+        detail: "Finish its setup on the chat platform, then send whoami.",
+        label: "Set Up",
+        go: () => onSetup(c),
+      });
+    if (c.enabled && c.channels.length === 0)
+      attention.push({
+        key: "ch" + c.id,
+        what: c.name + " has no channels",
+        detail: "Commands are taken from listed channels only.",
+        label: "Open Connections",
+        go: () => onTab("connections"),
+      });
+    if (
+      c.lastRefusedAt &&
+      Date.now() - new Date(c.lastRefusedAt).getTime() < 24 * 3600_000
+    )
+      attention.push({
+        key: "ref" + c.id,
+        what: c.name + " refused a request it could not verify",
+        detail: (
+          <>
+            <Ago at={c.lastRefusedAt} />. Its secret may have changed, or
+            someone else sent it.
+          </>
+        ),
+        label: "Open Connections",
+        go: () => onTab("connections"),
+      });
+  }
+  return (
+    <>
+      <MetricStrip
+        label="ChatOps today"
+        items={[
+          {
+            label: "Commands Today",
+            value: data.stats
+              ? data.stats.commands.toLocaleString()
+              : "Unknown",
+          },
+          {
+            label: "Refused",
+            value: data.stats ? data.stats.refused.toLocaleString() : "Unknown",
+          },
+          {
+            label: "Linked Accounts",
+            value: data.links.length.toLocaleString(),
+          },
+          { label: "Bots On", value: `${on} of ${data.connections.length}` },
+        ]}
+      />
+      <Waiting requests={data.requests} busy={busy} act={act} />
+      {data.connections.length === 0 ? (
+        <Panel title="Get Started">
+          <Empty title="No Bots Yet">
+            Add a connection to Discord, Slack, Telegram, Matrix or Mattermost.
+            Then link your own chat account and send a command.
+          </Empty>
+        </Panel>
+      ) : (
+        <Panel title="Needs Attention">
+          {attention.length === 0 ? (
+            <Status tone="good">Nothing needs attention.</Status>
+          ) : (
+            <ul className="plain-list chatops-waiting">
+              {attention.map((a) => (
+                <li key={a.key}>
+                  <div>
+                    <Status tone="warn">{a.what}</Status>
+                    <small>{a.detail}</small>
+                  </div>
+                  <button type="button" onClick={a.go}>
+                    {a.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      )}
+      {data.links.some((l) => l.mine) ? null : (
+        <p className="muted">
+          Your own chat account is not linked yet. Choose Link Chat Account to
+          send commands as yourself.
+        </p>
+      )}
+    </>
+  );
+}
+
+function zones(): string[] {
+  const intl = Intl as unknown as {
+    supportedValuesOf?: (k: string) => string[];
+  };
+  return ["UTC", ...(intl.supportedValuesOf?.("timeZone") ?? [])];
+}
+
+/** Defaults hold where a command does not say otherwise. */
+function Defaults({
+  view,
+  busy,
+  act,
+  save,
+}: {
+  view: PanelView;
+  busy: boolean;
+  act: Act;
+  save: (draft: PanelConfig) => Promise<PanelView>;
+}) {
+  const now = view.draft.defaults;
+  const [d, setD] = useState(now);
+  const dirty = d.answer !== now.answer || d.timeZone !== now.timeZone;
+  return (
+    <Panel title="Message Defaults">
+      <div className="form-grid">
+        <Field label="Who Sees Answers" hint="Each command can change this.">
+          <select
+            value={d.answer}
+            onChange={(e) =>
+              setD({ ...d, answer: e.target.value as typeof d.answer })
+            }
+          >
+            <option value="person">Only the Person Who Asked</option>
+            <option value="channel">The Channel</option>
+          </select>
+        </Field>
+        <Field label="Time Zone in Messages" hint="Empty is UTC.">
+          <SuggestInput
+            value={d.timeZone}
+            suggestions={zones()}
+            placeholder="UTC"
+            onChange={(e) => setD({ ...d, timeZone: e.target.value.trim() })}
+          />
+        </Field>
+      </div>
+      {d.answer === "channel" && (
+        <p className="notice warning" role="note">
+          Everyone in a channel then reads answers such as open alerts and
+          server names, also people without an account here.
+        </p>
+      )}
+      <div className="form-actions">
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !dirty}
+          onClick={() =>
+            void act(async () => {
+              await save({ ...view.draft, defaults: d });
+              return "Saved as a draft.";
+            })
+          }
+        >
+          Save Draft
+        </button>
+      </div>
+    </Panel>
+  );
+}
+
+/** Versions are the earlier published settings. */
+function Versions({
+  view,
+  busy,
+  act,
+  onView,
+}: {
+  view: PanelView;
+  busy: boolean;
+  act: Act;
+  onView: (v: PanelView) => void;
+}) {
+  const read = useList<ConfigVersion[]>("/chatops/config/versions", {
+    maxAge: 5_000,
+  });
+  return (
+    <Panel title="Published Versions" flush={read.phase === "loaded"}>
+      <ListState read={read} loading="Loading versions…" empty={null}>
+        <TableWrap label="Published versions">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Version</th>
+                <th scope="col">Published</th>
+                <th scope="col">Changes</th>
+                <th scope="col">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(read.data ?? []).map((v) => (
+                <tr key={v.number}>
+                  <th scope="row">
+                    {v.number}
+                    {v.number === view.number && <small>In use</small>}
+                  </th>
+                  <td>
+                    {formatDateTime(v.publishedAt)}
+                    <small>{v.publishedBy}</small>
+                  </td>
+                  <td>{v.changes.map(changeWords).join(", ")}</td>
+                  <td>
+                    <button
+                      type="button"
+                      disabled={busy || v.number === view.number}
+                      aria-label={`Restore version ${v.number} to the draft`}
+                      onClick={async () => {
+                        const ok =
+                          view.changes.length === 0 ||
+                          (await confirmAction({
+                            title: "Replace the Draft?",
+                            body: "The draft has changes that are not published. They are lost.",
+                            confirmLabel: "Replace Draft",
+                            danger: true,
+                          }));
+                        if (ok)
+                          await act(async () => {
+                            onView(
+                              await api(
+                                `/chatops/config/versions/${v.number}/restore`,
+                                "POST",
+                                { version: view.version },
+                              ),
+                            );
+                            return `Version ${v.number} is in the draft. Publish it to use it.`;
+                          });
+                      }}
+                    >
+                      Restore to Draft
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      </ListState>
+    </Panel>
+  );
+}
 
 /** Waiting are the person's own commands that need a confirmation here. */
 function Waiting({
@@ -238,23 +816,27 @@ function Waiting({
               >
                 Cancel
               </button>
-              <button
-                type="button"
-                className="danger"
-                disabled={busy}
-                aria-label={"Confirm: " + r.summary}
-                onClick={() =>
-                  void act(async () => {
-                    const out = await api<{ result: string }>(
-                      `/chatops/requests/${r.id}/confirm`,
-                      "POST",
-                    );
-                    return out.result;
-                  })
-                }
-              >
-                Confirm
-              </button>
+              {r.confirmIn === "second" ? (
+                <span>Another person confirms it in the channel.</span>
+              ) : (
+                <button
+                  type="button"
+                  className="danger"
+                  disabled={busy}
+                  aria-label={"Confirm: " + r.summary}
+                  onClick={() =>
+                    void act(async () => {
+                      const out = await api<{ result: string }>(
+                        `/chatops/requests/${r.id}/confirm`,
+                        "POST",
+                      );
+                      return out.result;
+                    })
+                  }
+                >
+                  Confirm
+                </button>
+              )}
             </div>
           </li>
         ))}
@@ -485,8 +1067,32 @@ function Activity() {
   const read = useList<ChatActivity[]>("/chatops/activity", {
     maxAge: 15_000,
   });
+  const [only, setOnly] = useState("all");
+  const shown = (read.data ?? []).filter(
+    (a) => only === "all" || a.outcome === "refused" || a.outcome === "failed",
+  );
   return (
-    <Panel title="Recent Commands" flush={read.phase === "loaded"}>
+    <Panel
+      title="Recent Commands"
+      flush={read.phase === "loaded"}
+      action={
+        <div className="segmented" role="group" aria-label="Show">
+          {[
+            ["all", "All"],
+            ["wrong", "Refused and Failed"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={only === id}
+              onClick={() => setOnly(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      }
+    >
       <ListState
         read={read}
         loading="Loading recent commands…"
@@ -509,7 +1115,12 @@ function Activity() {
               </tr>
             </thead>
             <tbody>
-              {(read.data ?? []).map((a) => {
+              {shown.length === 0 && (
+                <tr>
+                  <td colSpan={5}>No refused or failed commands.</td>
+                </tr>
+              )}
+              {shown.map((a) => {
                 const [label, tone] = outcomeNames[a.outcome] ?? [
                   a.outcome,
                   "neutral",
@@ -597,7 +1208,7 @@ function LinkDialog({
             {formatDateTime(code.expiresAt)}. It works once.
           </p>
           <CopyRow label="the link command" value={code.command} />
-          <p className="warning" role="note">
+          <p className="notice warning" role="note">
             Whoever sends this code acts as you. Send it in a private chat with
             the bot, and do not share it.
           </p>
@@ -651,7 +1262,7 @@ function SetupDialog({
   return (
     <Modal title={"Set Up " + c.name} onClose={onClose} medium>
       {!base.startsWith("https://") && (
-        <p className="warning" role="note">
+        <p className="notice warning" role="note">
           Set WeManageIt's public https address in Settings first. The chat
           platform posts to it.
         </p>
@@ -872,7 +1483,7 @@ function ConnectionEditor({
             </Field>
           </div>
           {provider.appOnly && (
-            <p className="warning" role="note">
+            <p className="notice warning" role="note">
               {provider.label} does not prove who sent a command: whoever has
               the command token can use any name. Every change is therefore
               confirmed in WeManageIt. Allow only your server's address, so that
@@ -880,7 +1491,7 @@ function ConnectionEditor({
             </p>
           )}
           {!provider.appOnly && d.confirmIn === "chat" && (
-            <p className="warning" role="note">
+            <p className="notice warning" role="note">
               Whoever holds a linked chat account can then restart containers
               and run what the channels allow, without signing in to WeManageIt.
             </p>

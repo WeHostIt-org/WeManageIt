@@ -740,6 +740,7 @@ const ObservePolicies = lazy(
 const DeliveryMetrics = lazy(
   () => import("./modules/deliverymetrics/DeliveryMetrics"),
 );
+const CIPipelines = lazy(() => import("./modules/cipipelines/CIPipelines"));
 const Errors = lazy(() => import("./modules/errors/Errors"));
 const WebAnalytics = lazy(() => import("./modules/webanalytics/WebAnalytics"));
 const AdvertisingOverview = lazy(
@@ -2575,6 +2576,7 @@ export default function App() {
       : []),
     // After the workspace pages, so Automation still opens on Workspace home.
     ["Change calendar", CalendarRange],
+    ["CI pipelines", GitBranch],
     ["Delivery metrics", Gauge],
     ["Recent changes", FileClock],
     ...(admin || automation.length > 0
@@ -3602,6 +3604,13 @@ export default function App() {
                 )}
                 {page === "Procedures" && admin && (
                   <Procedures workspace={workspaceId || undefined} />
+                )}
+                {page === "CI pipelines" && (
+                  <Suspense
+                    fallback={<RouteLoading label="Loading CI Pipelines…" />}
+                  >
+                    <CIPipelines />
+                  </Suspense>
                 )}
                 {page === "Delivery metrics" && (
                   <Suspense

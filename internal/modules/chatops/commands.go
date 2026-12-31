@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"math"
 	"net/url"
 	"regexp"
@@ -22,6 +23,11 @@ type parsed struct {
 	args []string
 	// values are the name=value arguments of run.
 	values map[string]string
+	// own is the administrators' command it is, and typed its inputs by name.
+	own   *OwnCommand
+	typed map[string]string
+	// target is what run starts, as kind:ID, where a form names it so.
+	target string
 }
 
 var plainWord = regexp.MustCompile(`^[a-z]{1,12}$`)
@@ -30,6 +36,9 @@ var plainWord = regexp.MustCompile(`^[a-z]{1,12}$`)
 // command may be anything, a link code for one, so only a short word of
 // letters is kept.
 func (p parsed) word() string {
+	if p.own != nil {
+		return "/" + p.own.Name
+	}
 	if !plainWord.MatchString(p.name) {
 		return "unknown command"
 	}
@@ -40,6 +49,18 @@ func (p parsed) word() string {
 // and are left out, and so is everything after a word that is no command:
 // a mistyped link command holds its code.
 func (p parsed) label() string {
+	if p.own != nil {
+		out := []string{"/" + p.own.Name}
+		for _, in := range p.own.Inputs {
+			if _, given := p.typed[in.Name]; given {
+				out = append(out, in.Name+"=…")
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	if p.name == "runbook" {
+		return p.name
+	}
 	if _, known := specOf(p.name); !known && p.name != "confirm" && p.name != "cancel" {
 		return p.word()
 	}
@@ -57,23 +78,37 @@ func (p parsed) label() string {
 type spec struct {
 	name, group, module, usage, help string
 	tenant                           bool
+	// under is the group Discord lists it in: /wmi takes at most 25 entries.
+	under string
+	// later marks a command that came after own commands did: an own command
+	// may have its name, and then goes before it.
+	later bool
 }
 
 var specs = []spec{
-	{"status", "status", "environments", "status [server or monitor]", "Servers and monitors, or one of them", true},
-	{"alerts", "alerts", "alerts", "alerts", "Open alerts you may see", false},
-	{"oncall", "oncall", "incidents", "oncall", "Who is on call now", false},
-	{"chart", "observe", "observability", "chart <server> cpu|memory|disk|load [6h]", "A small chart of a server's metrics", false},
-	{"ack", "alert-actions", "alerts", "ack <alert number>", "Acknowledge an alert", false},
-	{"silence", "alert-actions", "observability", "silence <alert number> [1h]", "Silence an Observe alert", false},
-	{"resolve", "alert-actions", "alerts", "resolve <alert number>", "Resolve an alert", false},
-	{"page", "page", "incidents", "page <escalation policy or schedule> <message>", "Page on-call: opens an incident", false},
-	{"restart", "containers", "containers", "restart <server>/<container>", "Restart a container, after a confirmation", true},
-	{"run", "run", "", "run <Action or Procedure> [name=value …]", "Run one the channel allows, after a confirmation", false},
-	{"approvals", "approvals", "approvals", "approvals", "Approvals waiting for you", false},
-	{"approve", "approvals", "approvals", "approve <approval>", "Approve one, where its policy allows it from chat", false},
-	{"deny", "approvals", "approvals", "deny <approval> [reason]", "Reject one", false},
-	{"issue", "issues", "work", "issue <project key> <summary>", "Create a Work issue", false},
+	{name: "status", group: "status", module: "environments", usage: "status [server or monitor]", help: "Servers and monitors, or one of them", tenant: true},
+	{name: "updates", group: "status", module: "updates", usage: "updates", help: "Image updates that are available", under: "list", later: true},
+	{name: "alerts", group: "alerts", module: "alerts", usage: "alerts", help: "Open alerts you may see"},
+	{name: "silences", group: "alerts", module: "observability", usage: "silences", help: "What is silenced now", under: "list", later: true},
+	{name: "oncall", group: "oncall", module: "incidents", usage: "oncall", help: "Who is on call now"},
+	{name: "incident", group: "oncall", module: "incidents", usage: "incident [number] [acknowledge|investigate|mitigate|resolve]", help: "Open incidents, one of them, or move one on", later: true},
+	{name: "chart", group: "observe", module: "observability", usage: "chart <server> cpu|memory|disk|load [6h]", help: "A chart of a server's metrics"},
+	{name: "ack", group: "alert-actions", module: "alerts", usage: "ack <alert number>", help: "Acknowledge an alert"},
+	{name: "silence", group: "alert-actions", module: "observability", usage: "silence <alert number> [1h]", help: "Silence an Observe alert"},
+	{name: "resolve", group: "alert-actions", module: "alerts", usage: "resolve <alert number>", help: "Resolve an alert"},
+	{name: "page", group: "page", module: "incidents", usage: "page <escalation policy or schedule> <message>", help: "Page on-call: opens an incident"},
+	{name: "restart", group: "containers", module: "containers", usage: "restart <server>/<container>", help: "Restart a container, after a confirmation", tenant: true},
+	{name: "start", group: "power", module: "containers", usage: "start <server>/<container>", help: "Start a container, after a confirmation", tenant: true, under: "container", later: true},
+	{name: "stop", group: "power", module: "containers", usage: "stop <server>/<container>", help: "Stop a container, after a confirmation", tenant: true, under: "container", later: true},
+	{name: "logs", group: "logs", module: "containers", usage: "logs <server>/<container> [lines]", help: "The end of a container's log", under: "container", later: true},
+	{name: "deploy", group: "deploy", module: "stacks", usage: "deploy <Stack>", help: "Deploy a Stack again, after a confirmation", later: true},
+	{name: "backup", group: "backups", module: "backuppolicies", usage: "backup [policy]", help: "Back up now, after a confirmation", later: true},
+	{name: "run", group: "run", usage: "run <Action or Procedure> [name=value …]", help: "Run one the channel allows, after a confirmation"},
+	{name: "approvals", group: "approvals", module: "approvals", usage: "approvals", help: "Approvals waiting for you"},
+	{name: "approve", group: "approvals", module: "approvals", usage: "approve <approval>", help: "Approve one, where its policy allows it from chat"},
+	{name: "deny", group: "approvals", module: "approvals", usage: "deny <approval> [reason]", help: "Reject one"},
+	{name: "issue", group: "issues", module: "work", usage: "issue <project key> <summary>", help: "Create a Work issue"},
+	{name: "killswitch", group: "killswitch", usage: "killswitch [switch or all]", help: "Kill switches, or stop one or everything, after a confirmation", later: true},
 }
 
 func specOf(name string) (spec, bool) {
@@ -96,6 +131,10 @@ func parse(e Event) parsed {
 		case "do":
 			name, arg, _ := strings.Cut(rest, ":")
 			return parsed{name: name, args: []string{arg}}
+		case "own":
+			return parsed{name: "own", args: strings.SplitN(rest, ":", 2)}
+		case "book":
+			return parsed{name: "runbook", args: strings.SplitN(rest, ":", 2)}
 		}
 		return parsed{name: "unknown"}
 	}
@@ -165,8 +204,13 @@ func (s *session) help(listed bool) Message {
 	msg := Message{Title: "WeManageIt Commands"}
 	if listed {
 		for _, x := range specs {
-			if s.offered(x) && slices.Contains(s.ch.Commands, x.group) {
+			if s.offered(x) && slices.Contains(s.ch.Commands, x.group) && !s.hidden(x.name) {
 				msg.Lines = append(msg.Lines, x.usage+": "+x.help)
+			}
+		}
+		for _, x := range s.cfg.Commands {
+			if !x.Off && slices.Contains(x.Channels, s.ch.ID) {
+				msg.Lines = append(msg.Lines, x.Name+": "+x.Help)
 			}
 		}
 	} else {
@@ -176,20 +220,46 @@ func (s *session) help(listed bool) Message {
 	return msg
 }
 
+// hidden says whether a built-in command is off here by its rules.
+func (s *session) hidden(name string) bool {
+	r := s.cfg.BuiltIn[name]
+	return r.Off || (len(r.Channels) > 0 && !slices.Contains(r.Channels, s.ch.ID))
+}
+
 func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
+	if cmd.own != nil {
+		return s.runOwn(ctx, *cmd.own, cmd.typed)
+	}
 	switch cmd.name {
 	case "confirm", "cancel":
 		return s.answerRequest(ctx, cmd)
+	case "runbook":
+		return s.runbook(ctx, cmd.args)
 	}
 	x, ok := specOf(cmd.name)
 	if !ok {
 		return Message{}, refuse(400, "That is not a command. Send help for the list.")
 	}
-	if !s.offered(x) {
-		return Message{}, refuse(404, "That command is not available here.")
+	if err := s.ready(ctx, x); err != nil {
+		return Message{}, err
 	}
-	if !slices.Contains(s.ch.Commands, x.group) {
-		return Message{}, refuse(403, "This channel does not allow "+x.name+".")
+	rule, key := s.cfg.BuiltIn[x.name], "wmi:"+x.name
+	s.public = s.cfg.visible(rule)
+	if s.shown != nil {
+		s.public = s.cfg.visible(*s.shown)
+		rule.Answer = s.shown.Answer
+	}
+	// A log is for the channel only where its own rule says so.
+	if x.name == "logs" && rule.Answer != "channel" {
+		s.public = false
+	}
+	// A command that waits for a confirmation is counted when it runs.
+	uses := s.m.claim
+	if s.waits(x.name, cmd) || (s.c.appOnly() && (x.group == "alert-actions" || x.group == "page" || (x.name == "incident" && len(cmd.args) > 1))) {
+		uses = s.m.resting
+	}
+	if err := uses(ctx, key, x.name, rule.Wait); err != nil {
+		return Message{}, err
 	}
 	switch x.name {
 	case "status":
@@ -204,8 +274,22 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 		return s.alertAction(ctx, x.name, cmd.args)
 	case "page":
 		return s.page(ctx, cmd.args)
-	case "restart":
-		return s.restart(ctx, cmd.args)
+	case "restart", "start", "stop":
+		return s.power(ctx, x.name, cmd.args)
+	case "logs":
+		return s.logs(ctx, cmd.args)
+	case "deploy":
+		return s.deploy(ctx, cmd.args)
+	case "backup":
+		return s.backup(ctx, cmd.args)
+	case "updates":
+		return s.updates(ctx)
+	case "silences":
+		return s.silences(ctx)
+	case "incident":
+		return s.incident(ctx, cmd.args)
+	case "killswitch":
+		return s.killSwitch(ctx, cmd.args)
 	case "run":
 		return s.runItem(ctx, cmd)
 	case "approvals":
@@ -213,7 +297,27 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 	case "approve", "deny":
 		return s.answerApproval(ctx, x.name, cmd.args)
 	}
-	return s.issue(ctx, cmd.args)
+	return s.issue(ctx, cmd.args, cmd.values["description"])
+}
+
+// ready says whether a built-in command can be used here by this person.
+func (s *session) ready(ctx context.Context, x spec) error {
+	if !s.offered(x) {
+		return refuse(404, "That command is not available here.")
+	}
+	if !slices.Contains(s.ch.Commands, x.group) {
+		return refuse(403, "This channel does not allow "+x.name+".")
+	}
+	return s.narrowed(ctx, x.name, s.cfg.BuiltIn[x.name], false)
+}
+
+// waits says whether a command will wait for a confirmation. Two of them
+// only show a list when nothing is named.
+func (s *session) waits(name string, cmd parsed) bool {
+	if (name == "backup" || name == "killswitch") && len(cmd.args) == 0 {
+		return false
+	}
+	return slices.Contains(waitingOnes, name)
 }
 
 func (s *session) appLink(ctx context.Context, label, page string) []Link {
@@ -427,7 +531,7 @@ func (s *session) oncall(ctx context.Context) (Message, error) {
 		if x.OnCall != nil {
 			line = x.Name + ": " + x.OnCall.Name
 			if x.OnCall.Until != nil {
-				line += ", until " + x.OnCall.Until.UTC().Format("Mon 15:04") + " UTC"
+				line += ", until " + x.OnCall.Until.In(s.cfg.zone()).Format("Mon 15:04 MST")
 			}
 		}
 		msg.Lines = append(msg.Lines, line)
@@ -507,7 +611,7 @@ var chartQueries = map[string]string{
 func (s *session) series(ctx context.Context, id, metric string, back time.Duration) ([]float64, error) {
 	to := s.m.now()
 	in := map[string]any{"from": strconv.FormatInt(to.Add(-back).UnixMilli(), 10), "to": strconv.FormatInt(to.UnixMilli(), 10),
-		"queries": []map[string]any{{"refId": "A", "datasource": map[string]string{"uid": "wmi-metrics"}, "expr": fmt.Sprintf(chartQueries[metric], id), "maxDataPoints": 40, "intervalMs": max(back.Milliseconds()/40, 15000)}}}
+		"queries": []map[string]any{{"refId": "A", "datasource": map[string]string{"uid": "wmi-metrics"}, "expr": fmt.Sprintf(chartQueries[metric], id), "maxDataPoints": 120, "intervalMs": max(back.Milliseconds()/120, 15000)}}}
 	var out struct {
 		Results map[string]struct {
 			Error  string `json:"error"`
@@ -574,9 +678,12 @@ func (s *session) chart(ctx context.Context, args []string) (Message, error) {
 	if metric == "load" {
 		unit = ""
 	}
-	return Message{Title: title, Code: true, Lines: []string{spark(values, metric != "load"),
-		fmt.Sprintf("Now %.1f%s  Low %.1f%s  High %.1f%s", values[len(values)-1], unit, slices.Min(values), unit, slices.Max(values), unit)},
-		Links: s.appLink(ctx, "Open Observe", "Metrics")}, nil
+	msg := Message{Title: title, Lines: []string{fmt.Sprintf("Now %.1f%s  Low %.1f%s  High %.1f%s", values[len(values)-1], unit, slices.Min(values), unit, slices.Max(values), unit)},
+		Links: s.appLink(ctx, "Open Observe", "Metrics")}
+	if len(values) > 1 {
+		msg.Picture = chartOf{Title: title, Values: values, Unit: unit, Percent: metric != "load", To: s.m.now(), Back: back, Zone: s.cfg.zone()}.picture()
+	}
+	return msg, nil
 }
 
 // spark draws values as a line of blocks; percent fixes the scale at 0 to
@@ -758,59 +865,48 @@ func (s *session) containers(ctx context.Context, x server) ([]container, error)
 	return out, nil
 }
 
-func (s *session) restart(ctx context.Context, args []string) (Message, error) {
-	host, name, ok := strings.Cut(strings.Join(args, " "), "/")
-	if !ok || name == "" {
-		return Message{}, refuse(400, "Use restart <server>/<container>.")
+// confirmIn is where a built-in command is confirmed: by its rule, or the
+// connection's.
+func (s *session) confirmIn(name string) string {
+	if c := s.cfg.BuiltIn[name].Confirm; c != "" {
+		return c
 	}
-	list, err := s.servers(ctx)
-	if err != nil {
-		return Message{}, err
-	}
-	x, err := find(list, func(x server) string { return x.Name }, host, "server")
-	if err != nil {
-		return Message{}, err
-	}
-	all, err := s.containers(ctx, x)
-	if err != nil {
-		return Message{}, err
-	}
-	c, err := find(all, func(c container) string { return c.name }, name, "container")
-	if err != nil {
-		return Message{}, err
-	}
-	path := "/api/environments/" + x.ID
-	if s.c.tenant != 1 {
-		path = "/api/tenant/servers/" + x.ID
-	}
-	return s.wait(ctx, "restart", "Restart the container "+c.name+" on "+x.Name, s.c.ConfirmIn,
-		request{Method: "POST", Path: path + "/containers/" + url.PathEscape(c.id) + "/restart", Done: "Restarted " + c.name + " on " + x.Name + "."})
+	return s.c.ConfirmIn
 }
 
 // Actions and Procedures.
 
-func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
-	if len(s.ch.Runnable) == 0 {
-		return Message{}, refuse(403, "No Actions or Procedures are allowed from this channel.")
-	}
-	type item struct {
-		ID          string `json:"id"`
-		Name        string `json:"name"`
-		Version     int    `json:"version"`
-		InputSchema struct {
-			Properties map[string]struct {
-				Type any `json:"type"`
-			} `json:"properties"`
-		} `json:"inputSchema"`
-		kind string
-	}
-	var all []item
+// runnable is an Action or Procedure the channel allows.
+type runnable struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Version     int    `json:"version"`
+	InputSchema struct {
+		Properties map[string]struct {
+			Type        any    `json:"type"`
+			Description string `json:"description"`
+			Enum        []any  `json:"enum"`
+		} `json:"properties"`
+		Required []string `json:"required"`
+	} `json:"inputSchema"`
+	kind string
+}
+
+// fields are the names of its values, by name.
+func (x runnable) fields() []string {
+	return slices.Sorted(maps.Keys(x.InputSchema.Properties))
+}
+
+// runnables are the ones the person may see; the error says why some are
+// missing.
+func (s *session) runnables(ctx context.Context) ([]runnable, error) {
+	var all []runnable
 	var denied error
 	for _, kind := range []string{"action", "procedure"} {
 		if !s.m.serves(kind + "s") {
 			continue
 		}
-		var list []item
+		var list []runnable
 		if err := s.api(ctx, "GET", "/api/"+kind+"s?schemas=1", nil, &list); err != nil {
 			denied = err
 			continue
@@ -822,7 +918,15 @@ func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
 			}
 		}
 	}
-	if len(cmd.args) == 0 {
+	return all, denied
+}
+
+func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
+	if len(s.ch.Runnable) == 0 {
+		return Message{}, refuse(403, "No Actions or Procedures are allowed from this channel.")
+	}
+	all, denied := s.runnables(ctx)
+	if len(cmd.args) == 0 && cmd.target == "" {
 		names := []string{}
 		for _, x := range all {
 			names = append(names, x.Name)
@@ -832,7 +936,16 @@ func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
 		}
 		return Message{Title: "Allowed Here", Lines: names}, nil
 	}
-	x, err := find(all, func(x item) string { return x.Name }, strings.Join(cmd.args, " "), "allowed Action or Procedure")
+	x, err := runnable{}, error(nil)
+	if cmd.target != "" {
+		if i := slices.IndexFunc(all, func(x runnable) bool { return x.kind+":"+x.ID == cmd.target }); i >= 0 {
+			x = all[i]
+		} else {
+			err = refuse(403, "This channel does not allow that Action or Procedure.")
+		}
+	} else {
+		x, err = find(all, func(x runnable) string { return x.Name }, strings.Join(cmd.args, " "), "allowed Action or Procedure")
+	}
 	if err != nil {
 		if denied != nil && len(all) == 0 {
 			err = denied
@@ -861,7 +974,7 @@ func (s *session) runItem(ctx context.Context, cmd parsed) (Message, error) {
 	if len(names) > 0 {
 		summary += " with " + strings.Join(names, ", ")
 	}
-	return s.wait(ctx, "run", summary, s.c.ConfirmIn, request{Runnable: x.kind + ":" + x.ID, Method: "POST", Path: "/api/" + x.kind + "s/" + url.PathEscape(x.ID) + "/run", Body: body, Done: "Started " + x.Name + ".", Page: "Executions"})
+	return s.wait(ctx, "run", summary, s.confirmIn("run"), request{Runnable: x.kind + ":" + x.ID, Method: "POST", Path: "/api/" + x.kind + "s/" + url.PathEscape(x.ID) + "/run", Body: body, Done: "Started " + x.Name + ".", Page: "Executions"})
 }
 
 // Approvals.
@@ -931,8 +1044,8 @@ func (s *session) answerApproval(ctx context.Context, name string, args []string
 
 // Work.
 
-func (s *session) issue(ctx context.Context, args []string) (Message, error) {
-	if len(args) < 2 {
+func (s *session) issue(ctx context.Context, args []string, description string) (Message, error) {
+	if len(args) < 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(strings.Join(args[1:], "")) == "" {
 		return Message{}, refuse(400, "Use issue <project key> <summary>.")
 	}
 	var projects []struct {
@@ -973,6 +1086,9 @@ func (s *session) issue(ctx context.Context, args []string) (Message, error) {
 	}
 	summary := clip(oneLine(strings.Join(args[1:], " ")), 255)
 	body := map[string]any{"projectId": projects[i].ID, "typeId": typeID, "summary": summary}
+	if description != "" {
+		body["description"] = description
+	}
 	if s.c.appOnly() {
 		return s.wait(ctx, "issue", "Create an issue in "+projects[i].Key+": "+summary, "app", request{Method: "POST", Path: "/api/work/issues", Body: body, Done: "Created the issue."})
 	}

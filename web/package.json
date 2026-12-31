@@ -25,6 +25,8 @@
     "test:browse-first": "node tests/browse-first.mjs",
     "test:stack-services": "node tests/stack-services.mjs",
     "test:item-stars": "node tests/item-stars.mjs",
+    "test:chatops-panel": "node tests/chatops-panel.mjs",
+    "test:ci-pipelines": "node tests/ci-pipelines.mjs",
     "test:page-width": "node tests/page-width.mjs",
     "test:network-quality": "node tests/network-quality.mjs",
     "test:delivery-metrics": "node tests/delivery-metrics.mjs",
