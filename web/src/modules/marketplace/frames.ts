@@ -1,6 +1,7 @@
 // Which page a frame section shows (plugin API 25, pluginkit/api25.go). The
-// plugin's handler answers a path; the address is the connection's own, so a
-// plugin cannot show another site here, or one that looks like WeManageIt.
+// plugin's handler answers a path; the address is the connection's own, which
+// an administrator entered, so a plugin cannot choose the site. Where that site
+// sends the frame afterwards is not checked: the browser does not tell.
 import { ownHost } from "../webviews/model";
 
 export type FrameAnswer = {
@@ -10,6 +11,19 @@ export type FrameAnswer = {
   open?: unknown;
   note?: unknown;
 };
+
+// Addresses are the settings that are no secret of every connection, by id;
+// a plugin with one connection has it under "".
+export type Addresses = Record<string, Record<string, string> | undefined>;
+
+/** addressOf is a connection's own address, never another connection's. */
+export function addressOf(
+  all: Addresses,
+  connection: string,
+  field: string | undefined,
+): string | undefined {
+  return all[connection]?.[field ?? ""];
+}
 
 /** pageAt is a path on an address, or "" for anything that leaves it. */
 export function pageAt(address: string | undefined, path: unknown): string {

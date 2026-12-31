@@ -2,6 +2,7 @@ package pluginkit
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"wemanageit/internal/plaintext"
@@ -21,6 +22,25 @@ type OwnArea struct {
 	Title string `json:"title"`
 	// Line says in a few words what is there.
 	Line string `json:"line"`
+}
+
+// reservedTitles are the names of WeManageIt's own areas and places, which a
+// plugin's area may not go by.
+var reservedTitles = []string{
+	"Dashboard", "Overview", "Infrastructure", "Automation", "Backup & Recovery", "Security & Access", "Integrations", "Websites", "Web Views", "File Sharing",
+	"Status", "Incidents", "Notifications", "Observe", "Remote Access", "Docs", "Artificial Intelligence", "Infrastructure as Code", "Work", "Advertising",
+	"Settings", "Marketplace", "Wiki", "Account", "WeManageIt",
+}
+
+// plainTitle is a title without case, spaces and signs, to compare; "&" is
+// "and".
+func plainTitle(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, strings.ReplaceAll(s, "&", "and"))
 }
 
 // HasArea says whether id is a place this plugin's page may appear in.
@@ -64,6 +84,11 @@ func (m *Manifest) api25Problems(conn map[string]Field, bad func(string, ...any)
 					bad("ownArea %s is 1-%d characters", name, v.max)
 				}
 			}
+			for _, t := range reservedTitles {
+				if plainTitle(a.Title) == plainTitle(t) {
+					bad("ownArea title: %s is WeManageIt's own", t)
+				}
+			}
 		}
 	}
 	if m.Page != nil {
@@ -88,6 +113,8 @@ func (m *Manifest) api25Problems(conn map[string]Field, bad func(string, ...any)
 		uses = true
 		if f, ok := conn[v.Address]; !ok || f.Type != "url" {
 			bad("frame %q: address names a url field of the connection", v.Title)
+		} else if f.Default != nil && f.Default != "" {
+			bad("frame %q: its address has no default, so an administrator enters it", v.Title)
 		}
 		if strings.TrimSpace(v.Title) == "" {
 			bad("a frame needs a title, which screen readers read")

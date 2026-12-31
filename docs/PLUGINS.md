@@ -1692,6 +1692,8 @@ A plugin of a whole product, with several pages people keep open, can be a works
 "area": "own",
 "ownArea": { "title": "Streaming", "line": "Events, live screens and installs" },
 "icon": "lucide:clapperboard",
+
+The title may not be the name of one of WeManageIt's own areas or places, such as Security & Access or Marketplace.
 "page": { "title": "Streaming", "tabs": [ { "id": "overview", "label": "Overview", "icon": "lucide:layout-dashboard", "sections": [] } ] }
 ```
 
@@ -1715,7 +1717,8 @@ A `frame` section shows a page of the connected service itself, such as a live v
 - It takes a tab's width: a frame may be in a tab, or in a detail with `page`, whose bound values the handler gets. It needs a `title`.
 - A detail with `page` may have up to 20 sections (10 before API 25).
 - **The person signs in there as themselves.** Core passes nothing to the page and reads nothing from it: no session, no secret of the connection and no address of the page around it (`referrerpolicy="no-referrer"`). The service must allow WeManageIt's address to frame it (`frame-ancestors`), and most need both under one domain, since browsers keep sign-in cookies from the frames of other sites.
-- The frame is sandboxed: the page runs its own scripts and forms and opens links in new tabs, but cannot move the page around it, download or open dialogs. A page on WeManageIt's own host is never framed, on any port, since it could act as the person here; nor is an http:// page while WeManageIt is served over https://. Both keep the button to open them.
+- The frame is sandboxed: the page runs its own scripts and forms and opens links in new tabs, but cannot move the page around it, download or open dialogs. A page on WeManageIt's own host is never framed, on any port, since it could act as the person here; nor is an http:// page while WeManageIt is served over https://. Both keep the button to open them. The check is on the address asked for: where the service sends the frame next is not known to WeManageIt.
+- An administrator enters the address: the field takes no `default`.
 - Installing asks for consent with `frame:<field>`, listed in the review as **Pages of the Service**. The embed policy of Web Views does not apply: the address is the one an administrator typed into the connection.
 - Inside a tenant a frame shows only on a connection whose address the person may read.
 

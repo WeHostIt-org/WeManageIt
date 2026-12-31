@@ -1377,7 +1377,7 @@ function AccessList({
           <div>
             <strong>Pages of the Service</strong>
             <span>
-              {`Shows pages of ${frameNames(m)} inside WeManageIt, in a closed frame. They run that service's own code, and people sign in there as themselves.`}
+              {`Shows pages of ${frameNames(m)} inside WeManageIt, in a closed frame. The plugin chooses which page. They run that service's own code, and people sign in there as themselves.`}
             </span>
           </div>
           <Status tone="warn">Wider access</Status>

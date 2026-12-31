@@ -2,6 +2,8 @@ package pluginkit
 
 import (
 	"encoding/json"
+	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -45,6 +47,8 @@ func TestOwnAreaAndFrames(t *testing.T) {
 		"another area":     {`"area":"own"`, `"area":"observe"`, "go together"},
 		"long title":       {`"title":"Streaming","line"`, `"title":"Streaming Of Every Event We Have","line"`, "ownArea title"},
 		"no line":          {`"line":"Events and live screens"`, `"line":" "`, "ownArea line"},
+		"an area's title":  {`"title":"Streaming","line"`, `"title":"security  AND Access","line"`, "WeManageIt's own"},
+		"a default":        {`"label":"Address","type":"url"`, `"label":"Address","type":"url","default":"https://login.example.com"`, "has no default"},
 		"icon file":        {`lucide:play`, `play.svg`, "icon is lucide"},
 		"no such field":    {`"address":"url"`, `"address":"other"`, "names a url field"},
 		"not a url field":  {`"address":"url"`, `"address":"name"`, "names a url field"},
@@ -55,6 +59,26 @@ func TestOwnAreaAndFrames(t *testing.T) {
 	} {
 		if _, problems := check(c[0], c[1]); !strings.Contains(strings.Join(problems, "\n"), c[2]) {
 			t.Errorf("%s: %v", name, problems)
+		}
+	}
+}
+
+// TestReservedTitles: no area of the web is missing from the names a plugin's
+// own area may not have.
+func TestReservedTitles(t *testing.T) {
+	raw, err := os.ReadFile("../../web/src/lib/workspaces.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(raw), "export const workspaceAreas = [")
+	list, _, there := strings.Cut(list, "]")
+	names := regexp.MustCompile(`"([^"]+)"`).FindAllStringSubmatch(list, -1)
+	if !there || len(names) != len(Areas) {
+		t.Fatalf("read %d areas of %d", len(names), len(Areas))
+	}
+	for _, n := range names {
+		if !slices.ContainsFunc(reservedTitles, func(r string) bool { return plainTitle(r) == plainTitle(n[1]) }) {
+			t.Errorf("%s is not reserved", n[1])
 		}
 	}
 }

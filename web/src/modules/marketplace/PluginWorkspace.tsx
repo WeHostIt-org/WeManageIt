@@ -38,6 +38,7 @@ import { PluginChart } from "./Chart";
 import { EventsPanel } from "./Events";
 import { PluginConsole } from "./Console";
 import { FrameSection } from "./Frame";
+import { addressOf, type Addresses } from "./frames";
 import {
   Ago,
   Facts,
@@ -112,7 +113,7 @@ import "./marketplace.css";
 const ConnectionContext = createContext("");
 // AddressContext holds the chosen connection's settings that are no secret,
 // for a frame's address (API 25).
-const AddressContext = createContext<Record<string, string>>({});
+const AddressContext = createContext<Addresses>({});
 // ConnectionsContext lists the plugin's instance connections that are set
 // up, for tables with rows from every connection (API 17).
 type ConnectionRef = { id: string; name: string };
@@ -358,6 +359,9 @@ export default function PluginWorkspace({
     setSelected(c);
     remember(plugin.id, c);
   };
+  const addresses: Addresses = multiple
+    ? Object.fromEntries((connections ?? []).map((c) => [c.id, c.values]))
+    : { "": plugin.values };
   const instanceConnections: ConnectionRef[] = (connections ?? [])
     .filter((c) => !c.workspace && c.configured)
     .map((c) => ({ id: c.id, name: c.name }));
@@ -531,7 +535,7 @@ export default function PluginWorkspace({
           {m.page && <AppearsIn plugin={plugin} onSaved={setPlugin} />}
         </>
       ) : !active ? null : (
-        <AddressContext.Provider value={state?.values ?? {}}>
+        <AddressContext.Provider value={addresses}>
           <ConnectionContext.Provider value={selected}>
             <ConnectionsContext.Provider value={instanceConnections}>
               <CapabilitiesContext.Provider value={caps}>
@@ -966,7 +970,13 @@ function useSource(
 // FrameView shows a page of the connected service (API 25).
 function FrameView({ plugin, view }: { plugin: Installed; view: View }) {
   const { data, error } = useSource(plugin, view.source, view.args ?? {});
-  const address = useContext(AddressContext)[view.address ?? ""];
+  // The connection the answer is from: a row of a table across connections
+  // may be of another one than the page shows.
+  const address = addressOf(
+    useContext(AddressContext),
+    useContext(ConnectionContext),
+    view.address,
+  );
   return (
     <FrameSection
       title={view.title ?? plugin.manifest.name}
