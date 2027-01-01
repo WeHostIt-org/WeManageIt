@@ -6,6 +6,7 @@ import { confirmAction } from "../../components/ConfirmDialog";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import { Ago } from "../../components/workspace";
+import { WorkspacesField } from "../../components/WorkspaceScope";
 import {
   accessLabels,
   childrenOf,
@@ -463,6 +464,7 @@ const iconLabels: Record<string, string> = {
 export function SpaceForm({
   space,
   settings,
+  workspace,
   tree,
   canChangeOwner,
   onSaved,
@@ -471,6 +473,8 @@ export function SpaceForm({
 }: {
   space?: Space;
   settings: DocsSettings;
+  /** The id of the workspace a new space is made in. */
+  workspace?: string;
   tree?: TreeNode[];
   canChangeOwner?: boolean;
   onSaved: (s: Space) => void;
@@ -484,6 +488,9 @@ export function SpaceForm({
   const [icon, setIcon] = useState(space?.icon ?? "book");
   const [visibility, setVisibility] = useState<Visibility>(
     space?.visibility ?? settings.defaultVisibility,
+  );
+  const [workspaces, setWorkspaces] = useState(
+    space ? (space.workspaces ?? []) : workspace ? [workspace] : [],
   );
   const [ownerId, setOwnerId] = useState(space?.ownerId ?? "");
   const [homePageId, setHomePageId] = useState(space?.homePageId ?? "");
@@ -507,6 +514,7 @@ export function SpaceForm({
         description: description.trim(),
         icon,
         visibility,
+        ...(settings.tenant ? {} : { workspaces }),
         ownerId: space ? ownerId : "",
         homePageId: space ? homePageId : "",
         version: space?.version ?? 0,
@@ -620,6 +628,16 @@ export function SpaceForm({
           </label>
         ))}
       </fieldset>
+      {!settings.tenant && (
+        <WorkspacesField
+          page="Spaces"
+          value={workspaces}
+          onChange={setWorkspaces}
+        >
+          The space shows in these workspaces' Docs tabs too, for people who may
+          read it.
+        </WorkspacesField>
+      )}
       {space && canChangeOwner && (
         <Field label="Owner">
           <select value={ownerId} onChange={(e) => setOwnerId(e.target.value)}>

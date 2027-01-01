@@ -73,7 +73,7 @@ func (k *suggestions) put(now time.Time, key string, list []Choice) {
 func (m *Module) enter(ctx context.Context, c Connection, e Event) (*session, bool) {
 	s := &session{m: m, c: c, e: e}
 	var ok bool
-	if s.ch, ok = c.channel(e.ChannelID); !ok {
+	if s.ch, ok = m.allowedIn(ctx, s); !ok {
 		return nil, false
 	}
 	if m.DB.QueryRow(ctx, `SELECT id::text,user_id::text FROM chatops_links WHERE tenant_id=$1 AND connection_id::text=$2 AND chat_user=$3`, tenantOf(ctx), c.ID, e.UserID).Scan(&s.link, &s.uid) != nil {
@@ -103,7 +103,7 @@ func (m *Module) suggest(ctx context.Context, c Connection, a Ask) []Choice {
 	if e.Slash != "" {
 		x, known := s.cfg.own(e.Slash)
 		i := slices.IndexFunc(x.Inputs, func(in Input) bool { return in.Name == a.Input })
-		if !known || c.tenant != tenant.Platform || i < 0 || !x.Inputs[i].live() || s.narrowed(ctx, "/"+x.Name, x.Rules, true) != nil {
+		if !known || i < 0 || !x.Inputs[i].live() || s.narrowed(ctx, "/"+x.Name, x.Rules, true) != nil {
 			return nil
 		}
 		kind = x.Inputs[i].Type

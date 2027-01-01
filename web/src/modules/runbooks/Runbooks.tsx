@@ -66,9 +66,29 @@ import { poll } from "../../lib/poll";
 import { InTenant } from "../../lib/in-tenant";
 import { HelpTip } from "../../components/HelpTip";
 import { AIHelperButton } from "../ai/assistant/AIHelp";
+import { routeEvent } from "../../lib/workroute";
+import {
+  NoneInWorkspace,
+  WorkspaceScope,
+  useWorkspace,
+} from "../../components/WorkspaceScope";
+import {
+  areaById,
+  areaIds,
+  areaTitle,
+  copiedIn,
+  copyHash,
+  withWorkspace,
+  workspaceAreas,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
 
 /** MayWrite says the person may make Runbooks here. */
 export const MayWrite = createContext(true);
+
+/** A link's name; a workspace goes by its title. */
+const linkName = (l: Link) =>
+  l.kind === "workspace" ? areaTitle(areaById(l.ref)) : l.name || l.ref;
 
 /** What a step can be inside a tenant (docs/RUNBOOKS.md). */
 const tenantKinds: StepKind[] = ["instruction", "check", "input"];
@@ -106,38 +126,63 @@ function Text({ source }: { source?: string }) {
 
 /** The Runbooks page: the list, a Runbook (#runbook/<id>/<tab>) or a run
  * (#runbook-run/<number>), following the address as it changes. */
-export default function Runbooks({ workspace }: { workspace?: string }) {
+export default function Runbooks({
+  workspace,
+  area,
+}: {
+  /** The id of the Automation workspace whose Runbooks list. */
+  workspace?: string;
+  /** The workspace whose own tab this is; its Runbooks come first. */
+  area?: WorkspaceArea;
+}) {
+  const list = area ? copyHash(area, "Runbooks") : "#Runbooks";
   const [route, setRoute] = useState<Route>(() => routeFromLocation());
   useEffect(() => {
     const update = () => setRoute(routeFromLocation());
     addEventListener("hashchange", update);
     addEventListener("popstate", update);
+    addEventListener(routeEvent, update);
     return () => {
       removeEventListener("hashchange", update);
       removeEventListener("popstate", update);
+      removeEventListener(routeEvent, update);
     };
   }, []);
   if (route.kind === "runbook")
-    return <RunbookPage key={route.id} id={route.id} tab={route.tab} />;
+    return (
+      <RunbookPage key={route.id} id={route.id} tab={route.tab} list={list} />
+    );
   if (route.kind === "run")
-    return <RunPage key={route.number} number={route.number} />;
-  return <RunbookList workspace={workspace} tab={route.tab} />;
+    return <RunPage key={route.number} number={route.number} list={list} />;
+  return <RunbookList workspace={workspace} tab={route.tab} area={area} />;
 }
 
 function RunbookList({
   workspace,
+  area,
   tab,
 }: {
   workspace?: string;
+  area?: WorkspaceArea;
   tab: "runbooks" | "runs";
 }) {
-  const [items, setItems] = useState<Runbook[] | null>(null),
-    [runs, setRuns] = useState<Run[] | null>(null),
+  const view = useWorkspace(area, /^#Runbooks(\?|$)/);
+  const [every, setItems] = useState<Runbook[] | null>(null),
+    [everyRun, setRuns] = useState<Run[] | null>(null),
     [deleted, setDeleted] = useState(false),
     [error, setError] = useState(""),
     [creating, setCreating] = useState(false);
   const inTenant = useContext(InTenant);
   const mayWrite = useContext(MayWrite);
+  const items =
+    every && view.id
+      ? every.filter((b) => b.workspaces?.includes(view.id))
+      : every;
+  // A run belongs where its Runbook does.
+  const runs =
+    everyRun && view.id
+      ? everyRun.filter((r) => items?.some((b) => b.id === r.runbookId))
+      : everyRun;
   const scope = workspace ? "workspace=" + workspace : "";
   const load = useCallback(async () => {
     try {
@@ -173,6 +218,9 @@ function RunbookList({
         }
       />
       <ErrorBox error={error} />
+      {view.own && (
+        <WorkspaceScope area={view.own} all={view.all} onChange={view.show} />
+      )}
       <Tabs
         label="Runbooks"
         tabs={[
@@ -185,7 +233,14 @@ function RunbookList({
           },
         ]}
         active={tab}
-        onChange={(t) => go(t === "runs" ? "#Runbooks?tab=runs" : "#Runbooks")}
+        onChange={(t) =>
+          go(
+            withWorkspace(
+              t === "runs" ? "#Runbooks?tab=runs" : "#Runbooks",
+              view.id,
+            ),
+          )
+        }
       >
         {tab === "runbooks" ? (
           <>
@@ -199,6 +254,11 @@ function RunbookList({
             </label>
             {items === null ? (
               <LoadingPlaceholder label="Loading Runbooks…" />
+            ) : items.length === 0 && view.id && !deleted ? (
+              <NoneInWorkspace of="Runbooks" view={view}>
+                A Runbook shows here when it was written here, or when Applies
+                To names this workspace or something of it.
+              </NoneInWorkspace>
             ) : items.length === 0 ? (
               <Empty
                 title={
@@ -238,10 +298,7 @@ function RunbookList({
                           <td>
                             {b.links.length === 0
                               ? "Not linked"
-                              : b.links
-                                  .slice(0, 3)
-                                  .map((l) => l.name || l.ref)
-                                  .join(", ") +
+                              : b.links.slice(0, 3).map(linkName).join(", ") +
                                 (b.links.length > 3
                                   ? ` and ${b.links.length - 3} more`
                                   : "")}
@@ -278,6 +335,10 @@ function RunbookList({
           </>
         ) : runs === null ? (
           <LoadingPlaceholder label="Loading runs…" />
+        ) : runs.length === 0 && !!everyRun?.length ? (
+          <NoneInWorkspace of="Runs" view={view}>
+            No Runbook of this workspace has run.
+          </NoneInWorkspace>
         ) : runs.length === 0 ? (
           <Empty title="No Runs Yet">
             {inTenant
@@ -295,6 +356,7 @@ function RunbookList({
       {creating && (
         <CreateRunbook
           workspace={workspace}
+          area={area && areaIds[area]}
           onClose={() => setCreating(false)}
         />
       )}
@@ -304,9 +366,12 @@ function RunbookList({
 
 function CreateRunbook({
   workspace,
+  area,
   onClose,
 }: {
   workspace?: string;
+  /** The id of the workspace it is written in: it is linked to it. */
+  area?: string;
   onClose: () => void;
 }) {
   const [name, setName] = useState(""),
@@ -320,6 +385,7 @@ function CreateRunbook({
         name,
         description,
         workspaceId: workspace ?? "",
+        area,
       });
       onClose();
       go(runbookHash(b.id));
@@ -388,7 +454,16 @@ function useItems(workspace: string, inTenant: boolean) {
   return items;
 }
 
-function RunbookPage({ id, tab }: { id: string; tab: string }) {
+function RunbookPage({
+  id,
+  tab,
+  list,
+}: {
+  id: string;
+  tab: string;
+  /** The address of the list it was opened from. */
+  list: string;
+}) {
   const [b, setB] = useState<Runbook | null>(null),
     [error, setError] = useState(""),
     [draft, setDraft] = useState<Definition | null>(null),
@@ -465,7 +540,7 @@ function RunbookPage({ id, tab }: { id: string; tab: string }) {
     <>
       <ResourceHeader
         crumbs={[
-          { label: "Runbooks", onClick: () => go("#Runbooks") },
+          { label: "Runbooks", onClick: () => go(list) },
           { label: b.name },
         ]}
         title={b.name}
@@ -1279,7 +1354,11 @@ function AppliesTo({
   const [links, setLinks] = useState<Link[]>(b.links),
     [kind, setKind] = useState("environment"),
     [ref, setRef] = useState(""),
-    [options, setOptions] = useState<Record<string, Item[]>>({}),
+    [options, setOptions] = useState<Record<string, Item[]>>({
+      workspace: workspaceAreas
+        .filter((a) => copiedIn(a, "Runbooks"))
+        .map((a) => ({ id: areaIds[a], name: areaTitle(a) })),
+    }),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   useEffect(() => setLinks(b.links), [b.links]);
@@ -1314,7 +1393,8 @@ function AppliesTo({
       <HelpTip doc="runbooks" className="rb-muted">
         Where this Runbook is offered: on these Servers&rsquo; and Stacks&rsquo;
         pages, and on incidents that name them or come from these alert types.
-        Notifications sent through linked Alerters link to it.
+        Notifications sent through linked Alerters link to it. A linked
+        workspace lists it in its own Runbooks tab.
       </HelpTip>
       <ErrorBox error={error} />
       {links.length === 0 ? (
@@ -1326,7 +1406,7 @@ function AppliesTo({
           {links.map((l) => (
             <li key={l.kind + l.ref}>
               <span className="kind-tag">{linkLabels[l.kind] ?? l.kind}</span>{" "}
-              {l.name || l.ref}
+              {linkName(l)}
               {edit && (
                 <Button
                   busyLabel="Removing…"
@@ -1523,7 +1603,7 @@ function RunbookRuns({ runbook: b }: { runbook: Runbook }) {
   );
 }
 
-function RunPage({ number }: { number: string }) {
+function RunPage({ number, list }: { number: string; list: string }) {
   const [run, setRun] = useState<Run | null>(null),
     [error, setError] = useState(""),
     [ending, setEnding] = useState<"finish" | "fail" | "abandon" | null>(null),
@@ -1566,7 +1646,11 @@ function RunPage({ number }: { number: string }) {
     <>
       <ResourceHeader
         crumbs={[
-          { label: "Runbooks", onClick: () => go("#Runbooks?tab=runs") },
+          {
+            label: "Runbooks",
+            onClick: () =>
+              go(list + (list.includes("?") ? "&" : "?") + "tab=runs"),
+          },
           {
             label: run.runbookName,
             onClick: () => go(runbookHash(run.runbookId)),

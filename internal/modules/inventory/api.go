@@ -484,6 +484,30 @@ func (d *ctxData) workspaceName(id string) string {
 	return id
 }
 
+// Seen are those of the assets that the request's person may see, by name.
+// An asset merged into another keeps the ID it was asked for by.
+func (m *Module) Seen(r *http.Request, ids []string) ([]Summary, error) {
+	d, err := m.prepare(r)
+	if err != nil {
+		return nil, err
+	}
+	out, had := []Summary{}, map[string]bool{}
+	for _, id := range ids {
+		at := d.s.canon(id)
+		if had[at] || !d.vis.has(at) {
+			continue
+		}
+		if _, ok := d.s.nodes[at]; ok {
+			had[at] = true
+			sum := d.summary(at)
+			sum.ID = id
+			out = append(out, sum)
+		}
+	}
+	slices.SortFunc(out, func(a, b Summary) int { return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)) })
+	return out, nil
+}
+
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit, offset := 50, 0

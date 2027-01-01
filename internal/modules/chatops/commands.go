@@ -30,6 +30,8 @@ type parsed struct {
 	target string
 }
 
+const notACommand = "That is not a command. Send help for the list."
+
 var plainWord = regexp.MustCompile(`^[a-z]{1,12}$`)
 
 // word is the command's name as it is recorded. What was typed instead of a
@@ -58,7 +60,7 @@ func (p parsed) label() string {
 		}
 		return strings.Join(out, " ")
 	}
-	if p.name == "runbook" {
+	if p.name == "runbook" || p.name == "board" || p.name == "ask" {
 		return p.name
 	}
 	if _, known := specOf(p.name); !known && p.name != "confirm" && p.name != "cancel" {
@@ -91,7 +93,7 @@ var specs = []spec{
 	{name: "alerts", group: "alerts", module: "alerts", usage: "alerts", help: "Open alerts you may see"},
 	{name: "silences", group: "alerts", module: "observability", usage: "silences", help: "What is silenced now", under: "list", later: true},
 	{name: "oncall", group: "oncall", module: "incidents", usage: "oncall", help: "Who is on call now"},
-	{name: "incident", group: "oncall", module: "incidents", usage: "incident [number] [acknowledge|investigate|mitigate|resolve]", help: "Open incidents, one of them, or move one on", later: true},
+	{name: "incident", group: "oncall", module: "incidents", usage: "incident [number] [acknowledge|investigate|mitigate|resolve|note]", help: "Open incidents, one of them, or move one on", later: true},
 	{name: "chart", group: "observe", module: "observability", usage: "chart <server> cpu|memory|disk|load [6h]", help: "A chart of a server's metrics"},
 	{name: "ack", group: "alert-actions", module: "alerts", usage: "ack <alert number>", help: "Acknowledge an alert"},
 	{name: "silence", group: "alert-actions", module: "observability", usage: "silence <alert number> [1h]", help: "Silence an Observe alert"},
@@ -108,6 +110,7 @@ var specs = []spec{
 	{name: "approve", group: "approvals", module: "approvals", usage: "approve <approval>", help: "Approve one, where its policy allows it from chat"},
 	{name: "deny", group: "approvals", module: "approvals", usage: "deny <approval> [reason]", help: "Reject one"},
 	{name: "issue", group: "issues", module: "work", usage: "issue <project key> <summary>", help: "Create a Work issue"},
+	{name: "ask", group: "ask", module: "ai", usage: "ask <question>", help: "Ask the AI Assistant, which only reads", later: true},
 	{name: "killswitch", group: "killswitch", usage: "killswitch [switch or all]", help: "Kill switches, or stop one or everything, after a confirmation", later: true},
 }
 
@@ -130,9 +133,14 @@ func parse(e Event) parsed {
 			return parsed{name: "cancel", args: []string{rest}}
 		case "do":
 			name, arg, _ := strings.Cut(rest, ":")
+			if name == "incident" {
+				return parsed{name: name, args: strings.Fields(arg)}
+			}
 			return parsed{name: name, args: []string{arg}}
 		case "own":
 			return parsed{name: "own", args: strings.SplitN(rest, ":", 2)}
+		case "board":
+			return parsed{name: "board", args: []string{rest}}
 		case "book":
 			return parsed{name: "runbook", args: strings.SplitN(rest, ":", 2)}
 		}
@@ -235,10 +243,12 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 		return s.answerRequest(ctx, cmd)
 	case "runbook":
 		return s.runbook(ctx, cmd.args)
+	case "board":
+		return s.refresh(ctx, cmd.args)
 	}
 	x, ok := specOf(cmd.name)
 	if !ok {
-		return Message{}, refuse(400, "That is not a command. Send help for the list.")
+		return Message{}, refuse(400, notACommand)
 	}
 	if err := s.ready(ctx, x); err != nil {
 		return Message{}, err
@@ -249,8 +259,9 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 		s.public = s.cfg.visible(*s.shown)
 		rule.Answer = s.shown.Answer
 	}
-	// A log is for the channel only where its own rule says so.
-	if x.name == "logs" && rule.Answer != "channel" {
+	// A log and what the assistant found are for the channel only where their
+	// own rule says so.
+	if (x.name == "logs" || x.name == "ask") && rule.Answer != "channel" {
 		s.public = false
 	}
 	// A command that waits for a confirmation is counted when it runs.
@@ -296,6 +307,8 @@ func (s *session) run(ctx context.Context, cmd parsed) (Message, error) {
 		return s.approvals(ctx)
 	case "approve", "deny":
 		return s.answerApproval(ctx, x.name, cmd.args)
+	case "ask":
+		return s.ask(ctx, cmd.args)
 	}
 	return s.issue(ctx, cmd.args, cmd.values["description"])
 }
@@ -395,10 +408,14 @@ func find[T any](list []T, name func(T) string, want, what string) (T, error) {
 }
 
 type monitor struct {
+	ID    string `json:"id"`
 	Name  string `json:"name"`
 	State struct {
 		Status  string `json:"status"`
 		Message string `json:"message"`
+		Cert    *struct {
+			NotAfter time.Time `json:"notAfter"`
+		} `json:"cert"`
 	} `json:"state"`
 }
 

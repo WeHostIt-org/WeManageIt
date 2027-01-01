@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -131,6 +132,13 @@ func TestParseRefuses(t *testing.T) {
 	}
 }
 
+// Letters, quotes and purchase orders are not reports: a company sends them to
+// its own people, customers and suppliers in its own name.
+var companyPapers = []string{
+	filepath.Join("..", "modules", "business", "letters.go"),
+	filepath.Join("..", "modules", "business", "paper.go"),
+}
+
 // TestEveryReportHasTheLogo looks at the modules' own code: a file that
 // starts a PDF draws the logo in it.
 func TestEveryReportHasTheLogo(t *testing.T) {
@@ -143,7 +151,7 @@ func TestEveryReportHasTheLogo(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if n := bytes.Count(code, []byte("fpdf.New(")); n > 0 {
+		if n := bytes.Count(code, []byte("fpdf.New(")); n > 0 && !slices.Contains(companyPapers, name) {
 			reports += n
 			if bytes.Count(code, []byte("pdflogo.Draw(")) < n {
 				t.Errorf("%s makes a PDF without the logo", name)

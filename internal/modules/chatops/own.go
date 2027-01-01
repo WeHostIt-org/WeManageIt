@@ -213,7 +213,7 @@ func (s *session) inputs(ctx context.Context, x OwnCommand, typed map[string]str
 }
 
 // narrowed holds the session to a command's rules: whether it is on, the
-// channel and the group.
+// channel, the group and the Discord role.
 func (s *session) narrowed(ctx context.Context, name string, r Rules, own bool) error {
 	if r.Off {
 		return refuse(404, name+" is turned off.")
@@ -223,6 +223,12 @@ func (s *session) narrowed(ctx context.Context, name string, r Rules, own bool) 
 	}
 	if r.Group != "" && (s.m.InGroup == nil || !s.m.InGroup(ctx, s.u.ID, r.Group)) {
 		return refuse(403, "Only members of a certain group use "+name+". Ask an administrator.")
+	}
+	// Only what comes from Discord itself (it carries a token) says which
+	// roles its person has. What is confirmed in the app was checked when it
+	// was sent.
+	if len(r.Roles) > 0 && s.c.Provider == "discord" && s.e.Token != "" && !slices.ContainsFunc(r.Roles, func(id string) bool { return slices.Contains(s.e.Roles, id) }) {
+		return refuse(403, "Only people with a certain Discord role use "+name+" here. Ask an administrator.")
 	}
 	return nil
 }
@@ -253,7 +259,7 @@ func (s *session) target(ctx context.Context, x OwnCommand) (target, error) {
 // runOwn answers one of the administrators' commands. Whatever it runs waits
 // for a confirmation; only a saved reply is answered at once.
 func (s *session) runOwn(ctx context.Context, x OwnCommand, typed map[string]string) (Message, error) {
-	if s.c.tenant != tenant.Platform {
+	if s.c.tenant != tenant.Platform && x.tenantCheck() != nil {
 		return Message{}, refuse(404, "That command is not available here.")
 	}
 	if err := s.narrowed(ctx, "/"+x.Name, x.Rules, true); err != nil {

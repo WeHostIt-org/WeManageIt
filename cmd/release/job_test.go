@@ -83,6 +83,8 @@ func TestReleaseJobPassesVersionToSigning(t *testing.T) {
 	}
 	// As plan writes it for a release (RELEASE_REASON is empty then).
 	write("release/release.env", "RELEASE=true\nRELEASE_REASON=\nVERSION=1.19.0\nPREVIOUS_VERSION=1.18.2\nBUMP=minor\nVERSION_MAJOR=1\nVERSION_MINOR=1.19\n")
+	write("release/CHANGELOG.md", "## 1.19.0\n")
+	write("CHANGELOG.md", "## 1.18.2\n")
 	// docker logs its arguments and, like buildx, writes the digest a build
 	// produced to --metadata-file: a…a for linux/amd64, b…b for the others.
 	write("bin/docker", `#!/bin/sh
@@ -95,6 +97,7 @@ if [ -n "$meta" ]; then
 	case $plat in linux/amd64) c=a ;; *) c=b ;; esac
 	printf '{\n  "buildx.build.ref": "wmi/wmi0/x",\n  "containerimage.digest": "sha256:%s",\n  "image.name": "x"\n}\n' "$(printf '%064d' 0 | tr 0 $c)" >"$meta"
 fi
+case "$*" in "buildx build "*) grep -q 1.19.0 CHANGELOG.md || { echo "built without this release's changelog"; exit 1; } ;; esac
 echo "docker $*" >>docker.log
 cat >/dev/null 2>&1 || true
 `)

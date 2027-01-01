@@ -34,6 +34,7 @@ var reviewed = map[string]string{
 	"internal/modules/flows/pgtrigger.go: listen":            "DialFunc with egressDialer",
 	"internal/modules/flows/rabbitmqnode.go: openAMQP":       "Dial with egressDialer",
 	"internal/modules/fileshare/remote.go: fetchCertificate": "DialWithDialer with remoteDialer", "internal/modules/fileshare/remote.go: get": "DialWithDialer with remoteDialer",
+	"internal/modules/chatops/dial.go: socket":            "the Connection's guarded client",
 	"internal/modules/plugins/consoles.go: consoleSocket": "the plugin's guarded client",
 	"internal/modules/plugins/sockets.go: socket":         "the plugin's guarded client",
 	"internal/modules/proxmox/console.go: termProxy":      "the cluster's guarded client",

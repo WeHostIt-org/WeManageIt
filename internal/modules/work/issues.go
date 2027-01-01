@@ -130,6 +130,9 @@ type IssueInput struct {
 	// SecurityID sets the security level. Without it the issue takes its
 	// parent's, or the project's default; none asks for no level.
 	SecurityID string `json:"securityId"`
+	// Workspace is the id of the workspace it is created in, when that is
+	// not Work: it lists there too.
+	Workspace string `json:"workspace,omitempty"`
 }
 
 // IssueUpdate changes the fields it names, from the issue's current
@@ -338,6 +341,14 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		} else {
 			cond = append(cond, "i.archived_at IS NULL")
 		}
+	}
+	if id := q.Get("workspace"); id != "" {
+		if err := madeIn(id); err != nil {
+			fail(w, err, "Issues")
+			return
+		}
+		in, more := m.inWorkspace(ctx, id, len(args)+1)
+		args, cond = append(args, more...), append(cond, in)
 	}
 	if q.Get("flagged") == "true" {
 		cond = append(cond, "i.flagged_at IS NOT NULL")
@@ -809,6 +820,10 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
+	if err = madeIn(in.Workspace); err != nil {
+		fail(w, err, "Issue")
+		return
+	}
 	var plan func(pgx.Tx, string) error
 	if in.SprintID != "" {
 		if !can["schedule"] {
@@ -817,7 +832,17 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		}
 		plan = func(tx pgx.Tx, id string) error { return plannedTx(ctx, tx, v, p, can, id, in.SprintID) }
 	}
-	id, _, err := m.insertIssue(ctx, r, v, p, c, values, plan)
+	id, _, err := m.insertIssue(ctx, r, v, p, c, values, func(tx pgx.Tx, id string) error {
+		if in.Workspace != "" {
+			if _, err := tx.Exec(ctx, `UPDATE work_issues SET made_in=$3 WHERE tenant_id=$1 AND id=$2`, tenantOf(ctx), id, in.Workspace); err != nil {
+				return err
+			}
+		}
+		if plan != nil {
+			return plan(tx, id)
+		}
+		return nil
+	})
 	if err != nil {
 		fail(w, err, "Issue")
 		return

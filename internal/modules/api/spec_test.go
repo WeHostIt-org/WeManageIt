@@ -135,3 +135,23 @@ func TestClientsFresh(t *testing.T) {
 		}
 	}
 }
+
+// TestPathParametersAreUsableNames refuses a path parameter whose name is a
+// reserved word of TypeScript or Python: the generated clients name an
+// argument after it, and would not compile.
+func TestPathParametersAreUsableNames(t *testing.T) {
+	reserved := map[string]bool{}
+	for _, w := range strings.Fields(`and as assert async await break case catch class const continue debugger def default
+		del delete do elif else enum except export extends false finally for from function global if implements import in
+		instanceof interface is lambda let new nonlocal not null or package pass private protected public query raise return
+		self static super switch this throw true try typeof var void while with yield`) {
+		reserved[w] = true
+	}
+	for _, c := range clientRoutes() {
+		for _, p := range c.params {
+			if reserved[p] {
+				t.Errorf("%s %s: name the parameter {%s} otherwise, a generated client can't have an argument of that name", c.method, c.path, p)
+			}
+		}
+	}
+}

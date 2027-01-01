@@ -659,7 +659,7 @@ func (m *Module) reports(w http.ResponseWriter, r *http.Request) {
 		var team string
 		err := rows.Scan(&i.ID, &i.Number, &i.Title, &i.Summary, &i.Severity, &i.Urgency, &i.State, &i.Source, &i.DedupKey, &i.RuleID, &i.IntegrationID,
 			&i.EscalationPolicyID, &i.EscalationStep, &i.EscalationRound, &i.NextEscalationAt, &i.Suppressed, &i.WorkspaceID, &i.SignalCount, &i.LastSignalAt,
-			&i.TriggeredAt, &i.AcknowledgedAt, &i.MitigatedAt, &i.ResolvedAt, &i.AcknowledgedBy, &i.ResolvedBy, &i.ResolveReason, &i.MergedInto, &i.CreatedBy, &i.Version, &i.UpdatedAt, &team)
+			&i.TriggeredAt, &i.AcknowledgedAt, &i.MitigatedAt, &i.ResolvedAt, &i.AcknowledgedBy, &i.ResolvedBy, &i.ResolveReason, &i.MergedInto, &i.CreatedBy, &i.Version, &i.UpdatedAt, &i.MadeIn, &team)
 		if err == nil {
 			i.Resources, i.Responders = []Resource{}, []Responder{}
 			teams[i.ID] = team

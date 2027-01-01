@@ -28,6 +28,9 @@ type Project struct {
 	CreatedAt    time.Time  `json:"createdAt"`
 	UpdatedAt    time.Time  `json:"updatedAt"`
 	ArchivedAt   *time.Time `json:"archivedAt"`
+	// Workspaces are the ids of the other workspaces its issues list in, such
+	// as infrastructure.
+	Workspaces []string `json:"workspaces"`
 	// Can is what the caller may do in the project.
 	Can []string `json:"can"`
 	// Open and Total count the project's issues (not in the trash).
@@ -60,6 +63,9 @@ type ProjectInput struct {
 	LeadID       string   `json:"leadId"`
 	IssueTypeIDs []string `json:"issueTypeIds"`
 	Version      int      `json:"version"`
+	// Workspaces are the ids of the workspaces its issues list in too, such
+	// as infrastructure; a change that leaves them out keeps them.
+	Workspaces *[]string `json:"workspaces,omitempty"`
 	// Custom is the set-up of a new project whose template is custom.
 	Custom *CustomProject `json:"custom,omitempty"`
 }
@@ -322,6 +328,11 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 		}
 		in.Custom, fields = &custom, own
 	}
+	areas, err := workspacesOf(in.Workspaces, nil)
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
 	leadName, _ := m.person(ctx, in.LeadID)
 	id := platform.ID()
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
@@ -338,8 +349,8 @@ func (m *Module) createProject(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		if _, err := tx.Exec(ctx, `INSERT INTO work_projects(tenant_id,id,key,name,description,template,category,icon,lead_id,lead_name,issue_type_ids,created_by)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID); err != nil {
+		if _, err := tx.Exec(ctx, `INSERT INTO work_projects(tenant_id,id,key,name,description,template,category,icon,lead_id,lead_name,issue_type_ids,created_by,workspaces)
+ VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`, tenantOf(ctx), id, in.Key, in.Name, in.Description, in.Template, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, v.UserID, areas); err != nil {
 			return err
 		}
 		if in.Custom != nil {
@@ -409,10 +420,15 @@ func (m *Module) updateProject(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Enable at least one issue type")
 		return
 	}
+	areas, err := workspacesOf(in.Workspaces, p.Workspaces)
+	if err != nil {
+		fail(w, err, "Project")
+		return
+	}
 	leadName, _ := m.person(ctx, in.LeadID)
 	err = pgx.BeginFunc(ctx, m.DB, func(tx pgx.Tx) error {
-		tag, err := tx.Exec(ctx, `UPDATE work_projects SET name=$3,description=$4,category=$5,icon=$6,lead_id=$7,lead_name=$8,issue_type_ids=$9,version=version+1,updated_at=now()
- WHERE tenant_id=$1 AND id=$2 AND version=$10`, tenantOf(ctx), p.ID, in.Name, in.Description, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, in.Version)
+		tag, err := tx.Exec(ctx, `UPDATE work_projects SET name=$3,description=$4,category=$5,icon=$6,lead_id=$7,lead_name=$8,issue_type_ids=$9,workspaces=$11,version=version+1,updated_at=now()
+ WHERE tenant_id=$1 AND id=$2 AND version=$10`, tenantOf(ctx), p.ID, in.Name, in.Description, in.Category, in.Icon, in.LeadID, leadName, in.IssueTypeIDs, in.Version, areas)
 		if err != nil {
 			return err
 		}

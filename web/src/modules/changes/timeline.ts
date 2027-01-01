@@ -2,7 +2,12 @@
 // it (docs/CHANGE-TIMELINE.md): what changed, by reference, never a value.
 import type { Tone } from "../../components/workspace";
 import { assetHash } from "../inventory/types";
-import { detailHash } from "../../lib/workspaces";
+import {
+  areaIds,
+  areaOfHash,
+  detailHash,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
 
 export type ChangeObject = { kind: string; id: string; name: string };
 
@@ -69,6 +74,28 @@ export const areas: [string, string][] = [
   ["plugins", "Plugins"],
   ["other", "Other"],
 ];
+// The workspace each area of changes belongs to; those of none are left out.
+const areaWorkspaces: Record<string, WorkspaceArea> = {
+  deployments: "Infrastructure",
+  restarts: "Infrastructure",
+  upgrades: "Infrastructure",
+  cloud: "Infrastructure",
+  inventory: "Infrastructure",
+  automation: "Automation",
+  firewall: "Security & access",
+  secrets: "Security & access",
+  access: "Security & access",
+  backups: "Backup & recovery",
+  monitoring: "Observe",
+  plugins: "Integrations",
+};
+/** The id of the workspace an area of changes belongs to, if any. */
+export const workspaceOf = (area: string): string | undefined =>
+  areaIds[areaWorkspaces[area]];
+/** The areas of changes that belong to a workspace; every one without it. */
+export const areasIn = (workspace: string) =>
+  areas.filter(([id]) => !workspace || workspaceOf(id) === workspace);
+
 export const areaLabel = (area: string) =>
   areas.find(([id]) => id === area)?.[1] ?? area;
 
@@ -79,6 +106,8 @@ export type Filters = {
   q: string;
   /** Hours back from now, or "" with from and to. */
   hours: string;
+  /** A workspace's id: only the areas that belong to it. */
+  workspace: string;
 };
 export const noFilters: Filters = {
   areas: [],
@@ -86,6 +115,7 @@ export const noFilters: Filters = {
   actor: "",
   q: "",
   hours: "24",
+  workspace: "",
 };
 export const spans: [string, string][] = [
   ["1", "Last Hour"],
@@ -98,15 +128,19 @@ export const spans: [string, string][] = [
 
 export function filtersFrom(hash: string): Filters {
   const q = new URLSearchParams(hash.split("?")[1] ?? "");
-  const hours = q.get("hours") ?? "";
+  const hours = q.get("hours") ?? "",
+    named = areaIds[areaOfHash(hash)!] ?? "",
+    // A workspace no area belongs to has nothing to narrow to.
+    workspace = areasIn(named).length ? named : "";
   return {
     areas: (q.get("areas") ?? "")
       .split(",")
-      .filter((a) => areas.some(([id]) => id === a)),
+      .filter((a) => areasIn(workspace).some(([id]) => id === a)),
     server: q.get("server") ?? "",
     actor: q.get("actor") ?? "",
     q: q.get("q") ?? "",
     hours: spans.some(([h]) => h === hours) ? hours : noFilters.hours,
+    workspace,
   };
 }
 
@@ -124,6 +158,7 @@ export function changesHref(f: Partial<Filters> = {}) {
   const all = { ...noFilters, ...f };
   const q = params(all);
   if (all.hours !== noFilters.hours) q.set("hours", all.hours);
+  if (all.workspace) q.set("workspace", all.workspace);
   const s = q.toString();
   return "#Recent%20changes" + (s ? "?" + s : "");
 }
@@ -134,6 +169,13 @@ export const narrowed = (f: Filters) => params(f).toString() !== "";
  * before a page's next. */
 export function timelinePath(f: Filters, now: number, before = "") {
   const q = params(f);
+  if (f.workspace && !f.areas.length)
+    q.set(
+      "areas",
+      areasIn(f.workspace)
+        .map(([id]) => id)
+        .join(","),
+    );
   q.set("from", new Date(now - Number(f.hours) * 3600_000).toISOString());
   if (before) q.set("before", before);
   return "/changes/timeline?" + q;

@@ -224,6 +224,7 @@ var moduleRules = map[string]string{
 	"/api/ci-pipelines":                           "cipipelines",
 	"/api/delivery-metrics":                       "deliverymetrics",
 	"/api/advertising":                            "advertising",
+	"/api/business":                               "business",
 	"/api/web-analytics":                          "webanalytics",
 	"/api/errors":                                 "errortracking",
 	"/api/readiness":                              "readiness",

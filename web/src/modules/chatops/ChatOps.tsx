@@ -2,7 +2,14 @@
 // linked chat accounts, and commands from chat that wait for a confirmation
 // (docs/CHATOPS.md). Inside a tenant the same panels show on its ChatOps tab.
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { Copy, Link2, MessageSquarePlus, Plus, Trash2 } from "lucide-react";
+import {
+  Copy,
+  Download,
+  Link2,
+  MessageSquarePlus,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { leave } from "../../lib/leave-guard";
@@ -32,7 +39,10 @@ import AccessTab from "./AccessTab";
 import type { Group } from "./CommandBuilder";
 import CommandsTab, { type Open } from "./CommandsTab";
 import MessagesTab from "./MessagesTab";
+import MyMessages from "./MyMessages";
+import PostsTab from "./PostsTab";
 import {
+  commandName,
   makeIn,
   newCommand,
   tabIn,
@@ -43,9 +53,11 @@ import {
   type Told,
 } from "./panel";
 import "./chatops.css";
+import { InTenant, useInTenant } from "./tenant";
 import {
   body,
   draftOf,
+  fieldsOf,
   groupName,
   outcomeNames,
   fieldNames,
@@ -121,20 +133,20 @@ export function ChatOpsPanels({
     </div>
   );
   return (
-    <>
+    <InTenant.Provider value={tenant}>
       {title ? (
         <SectionTitle
           helpDoc="chatops"
           eyebrow="NOTIFICATIONS"
           title="ChatOps"
-          description="Work from Discord, Slack, Telegram, Matrix or Mattermost: read status, answer alerts and run what a channel allows, always with your own permissions."
+          description="Work from Discord, Slack, Microsoft Teams, Google Chat, Telegram, Matrix or Mattermost: read status, answer alerts and run what a channel allows, always with your own permissions."
           action={actions}
         />
       ) : (
         <>
           <p className="help-text">
-            Work from your team's chat. Every command runs with the permissions
-            of the person who sent it.
+            Your own bot. It reaches only your servers, and every command runs
+            with the permissions of the person who sent it.
           </p>
           {actions}
         </>
@@ -146,8 +158,9 @@ export function ChatOpsPanels({
         </div>
       )}
       <ListState read={read} loading="Loading ChatOps…" empty={null}>
-        {data && title && data.manage && !tenant ? (
+        {data && data.manage && !readOnly ? (
           <ControlPanel
+            tenant={tenant}
             data={data}
             busy={busy}
             act={act}
@@ -165,12 +178,15 @@ export function ChatOpsPanels({
                 act={act}
               />
               <Links data={data} busy={busy} readOnly={readOnly} act={act} />
+              {!tenant && !readOnly && (
+                <MyMessages links={data.links} reload={read.reload} />
+              )}
               {data.manage && (
                 <>
                   <Connections
                     data={data}
                     busy={busy}
-                    readOnly={readOnly}
+                    readOnly
                     act={act}
                     onEdit={setEditing}
                     onSetup={setSetup}
@@ -212,14 +228,16 @@ export function ChatOpsPanels({
           }}
         />
       )}
-    </>
+    </InTenant.Provider>
   );
 }
 
 type Act = (fn: () => Promise<string>) => Promise<void>;
 
-/** ControlPanel is the page of those who manage ChatOps: six tabs. */
+/** ControlPanel is for those who manage ChatOps, here or in a tenant: seven
+ * tabs. */
 function ControlPanel({
+  tenant,
   data,
   busy,
   act,
@@ -228,6 +246,7 @@ function ControlPanel({
   onEdit,
   onSetup,
 }: {
+  tenant: boolean;
   data: ChatOverview;
   busy: boolean;
   act: Act;
@@ -237,11 +256,17 @@ function ControlPanel({
   onSetup: (c: ChatConnection) => void;
 }) {
   const [tab, setTab] = useState<PanelTab>(() =>
-      makeIn(location.hash) ? "commands" : tabIn(location.hash),
+      // A tenant's page keeps its own address.
+      tenant
+        ? "overview"
+        : makeIn(location.hash)
+          ? "commands"
+          : tabIn(location.hash),
     ),
     [open, setOpen] = useState<Open>(null),
     [groups, setGroups] = useState<Group[]>([]),
     [view, setView] = useState<PanelView | null>(null),
+    [editingPost, setEditingPost] = useState(false),
     [told, setTold] = useState<Told[]>([]);
   const read = useList<PanelView>("/chatops/config", {
     maxAge: 15_000,
@@ -251,13 +276,15 @@ function ControlPanel({
     if (read.data) setView(read.data);
   }, [read.data]);
   useEffect(() => {
+    if (tenant) return;
     api<Group[]>("/iam/groups")
       .then(setGroups)
       .catch(() => {
         /* Not readable: commands keep the group they have. */
       });
-  }, []);
+  }, [tenant]);
   useEffect(() => {
+    if (tenant) return;
     // Make a Chat Command, from an Action, a Procedure or a Flow.
     const make = async () => {
       const m = makeIn(location.hash);
@@ -283,10 +310,10 @@ function ControlPanel({
     void make();
     window.addEventListener("hashchange", on);
     return () => window.removeEventListener("hashchange", on);
-  }, []);
+  }, [tenant]);
   const choose = (id: string) =>
     leave(() => {
-      history.replaceState(null, "", "#ChatOps?tab=" + id);
+      if (!tenant) history.replaceState(null, "", "#ChatOps?tab=" + id);
       setOpen(null);
       setTab(id as PanelTab);
     });
@@ -310,12 +337,13 @@ function ControlPanel({
         { id: "connections", label: "Connections" },
         { id: "commands", label: "Commands", badge: changes || undefined },
         { id: "messages", label: "Messages" },
+        { id: "posts", label: "Posts" },
         { id: "access", label: "Access" },
         { id: "activity", label: "Activity" },
       ]}
     >
       <div className="chatops-stack">
-        {changes > 0 && view && !open && (
+        {changes > 0 && view && !open && !editingPost && (
           <Unpublished
             view={view}
             busy={busy}
@@ -354,6 +382,18 @@ function ControlPanel({
             act={act}
             onSetup={onSetup}
             onTab={choose}
+            reload={reload}
+            onMake={(word) => {
+              choose("commands");
+              setOpen({
+                own: {
+                  ...newCommand(crypto.randomUUID()),
+                  ...(tenant ? { kind: "shortcut" as const } : {}),
+                  name: commandName(word),
+                },
+                isNew: true,
+              });
+            }}
           />
         )}
         {tab === "connections" && (
@@ -369,7 +409,10 @@ function ControlPanel({
             {view && <Defaults view={view} busy={busy} act={act} save={save} />}
           </>
         )}
-        {(tab === "commands" || tab === "messages" || tab === "access") && (
+        {(tab === "commands" ||
+          tab === "messages" ||
+          tab === "posts" ||
+          tab === "access") && (
           <ListState read={read} loading="Loading commands…" empty={null}>
             {view &&
               (tab === "commands" ? (
@@ -384,6 +427,15 @@ function ControlPanel({
                 />
               ) : tab === "messages" ? (
                 <MessagesTab view={view} data={data} save={save} />
+              ) : tab === "posts" ? (
+                <PostsTab
+                  view={view}
+                  data={data}
+                  busy={busy}
+                  save={save}
+                  act={act}
+                  onEditing={setEditingPost}
+                />
               ) : (
                 <AccessTab
                   view={view}
@@ -494,13 +546,19 @@ function PanelOverview({
   act,
   onSetup,
   onTab,
+  reload,
+  onMake,
 }: {
   data: ChatOverview;
   busy: boolean;
   act: Act;
   onSetup: (c: ChatConnection) => void;
   onTab: (tab: PanelTab) => void;
+  reload: () => Promise<unknown> | void;
+  /** onMake starts a command of one's own with a name people tried. */
+  onMake: (word: string) => void;
 }) {
+  const tenant = useInTenant();
   const on = data.connections.filter((c) => c.enabled).length;
   const attention: {
     key: string;
@@ -509,15 +567,24 @@ function PanelOverview({
     label: string;
     go: () => void;
   }[] = [];
-  if (!data.base.startsWith("https://"))
+  const called = data.connections.filter((c) => c.enabled && !c.dialOut);
+  if (!data.base.startsWith("https://") && called.length > 0)
     attention.push({
       key: "base",
       what: "WeManageIt has no public https address",
-      detail: "Chat platforms post to it, so commands cannot arrive.",
-      label: "Open Settings",
-      go: () => (location.hash = "#Settings"),
+      detail: `${called.map((c) => c.name).join(", ")} ${called.length === 1 ? "needs" : "need"} one, so commands cannot arrive. Discord and Slack also work without: have WeManageIt connect to them.`,
+      label: tenant ? "Open Connections" : "Open Settings",
+      go: () => (tenant ? onTab("connections") : (location.hash = "#Settings")),
     });
   for (const c of data.connections) {
+    if (c.enabled && c.dialState === "problem")
+      attention.push({
+        key: "dial" + c.id,
+        what: c.name + " is not connected",
+        detail: c.dialProblem,
+        label: "Open Connections",
+        go: () => onTab("connections"),
+      });
     if (c.enabled && !c.lastEventAt)
       attention.push({
         key: "new" + c.id,
@@ -577,8 +644,9 @@ function PanelOverview({
       {data.connections.length === 0 ? (
         <Panel title="Get Started">
           <Empty title="No Bots Yet">
-            Add a connection to Discord, Slack, Telegram, Matrix or Mattermost.
-            Then link your own chat account and send a command.
+            Add a connection to the chat app your team uses. Discord and Slack
+            also work without a public address. Then link your own chat account
+            and send a command.
           </Empty>
         </Panel>
       ) : (
@@ -602,6 +670,32 @@ function PanelOverview({
           )}
         </Panel>
       )}
+      {data.unknown.length > 0 && (
+        <Panel title="Words That Are No Command">
+          <ul className="plain-list chatops-waiting">
+            {data.unknown.map((x) => (
+              <li key={x.word}>
+                <div>
+                  <span className="mono">{x.word}</span>
+                  <small>
+                    {x.people === 1 ? "1 person" : `${x.people} people`} sent it
+                    in the last two weeks
+                    {x.times > x.people && `, ${x.times} times in all`}
+                  </small>
+                </div>
+                <button
+                  type="button"
+                  aria-label={"Make the command " + x.word}
+                  onClick={() => onMake(x.word)}
+                >
+                  Make Command
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+      {!tenant && <MyMessages links={data.links} reload={reload} />}
       {data.links.some((l) => l.mine) ? null : (
         <p className="muted">
           Your own chat account is not linked yet. Choose Link Chat Account to
@@ -928,6 +1022,18 @@ function Links({
   );
 }
 
+/** stateOf is what the list says of a connection. */
+const stateOf = (c: ChatConnection): [string, "good" | "warn" | "neutral"] =>
+  !c.enabled
+    ? ["Off", "neutral"]
+    : c.dialState === "problem"
+      ? ["Not Connected", "warn"]
+      : c.dialState === "connecting"
+        ? ["Connecting", "neutral"]
+        : c.dialState === "connected"
+          ? ["Connected", "good"]
+          : ["On", "good"];
+
 function Connections({
   data,
   busy,
@@ -994,10 +1100,9 @@ function Connections({
                     <small>{label(c.provider)}</small>
                   </td>
                   <td>
-                    {c.enabled ? (
-                      <Status tone="good">On</Status>
-                    ) : (
-                      <Status tone="neutral">Off</Status>
+                    <Status tone={stateOf(c)[1]}>{stateOf(c)[0]}</Status>
+                    {c.enabled && c.dialState === "problem" && (
+                      <small>{c.dialProblem}</small>
                     )}
                     {c.lastRefusedAt && (
                       <small>
@@ -1258,20 +1363,31 @@ function SetupDialog({
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false);
-  const endpoint = base + c.endpoint;
+  const endpoint = base + c.endpoint,
+    tenant = useInTenant();
   return (
     <Modal title={"Set Up " + c.name} onClose={onClose} medium>
-      {!base.startsWith("https://") && (
-        <p className="notice warning" role="note">
-          Set WeManageIt's public https address in Settings first. The chat
-          platform posts to it.
+      {c.dialOut ? (
+        <p>
+          WeManageIt connects to the chat platform itself, so it needs no public
+          address.
         </p>
+      ) : (
+        <>
+          {!base.startsWith("https://") && (
+            <p className="notice warning" role="note">
+              {tenant
+                ? "This service has no public https address yet, so the chat platform cannot reach it. Ask your provider."
+                : "Set WeManageIt's public https address in Settings first. The chat platform posts to it."}
+            </p>
+          )}
+          <Field label="Address the Platform Posts To">
+            <input readOnly value={endpoint} className="mono" />
+          </Field>
+        </>
       )}
-      <Field label="Address the Platform Posts To">
-        <input readOnly value={endpoint} className="mono" />
-      </Field>
       <ol className="chatops-steps">
-        {setupSteps(c.provider, endpoint).map((s) => (
+        {setupSteps(c.provider, endpoint, c.dialOut).map((s) => (
           <li key={s}>{s}</li>
         ))}
       </ol>
@@ -1285,6 +1401,15 @@ function SetupDialog({
         <button type="button" onClick={onClose}>
           Close
         </button>
+        {c.provider === "teams" && base.startsWith("https://") && (
+          <a
+            className="button"
+            href={`/api/chatops/connections/${encodeURIComponent(c.id)}/teams-app`}
+            download
+          >
+            <Download size={16} aria-hidden="true" /> Download App Package
+          </a>
+        )}
         <button
           type="button"
           className="primary"
@@ -1328,13 +1453,25 @@ function ConnectionEditor({
   onClose: () => void;
   onSaved: (c: ChatConnection, made: boolean) => void;
 }) {
-  const [d, setD] = useState<ConnectionDraft>(() => draftOf(connection)),
+  const [d, setD] = useState<ConnectionDraft>(() =>
+      connection
+        ? draftOf(connection)
+        : {
+            ...draftOf(),
+            provider: data.providers[0]?.name ?? "discord",
+            // This way works with and without a public address.
+            dialOut: true,
+          },
+    ),
     [items, setItems] = useState<Runnable[]>([]),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const provider =
     data.providers.find((p) => p.name === d.provider) ?? data.providers[0];
   const runs = data.groups.includes("run");
+  const dialOut = d.dialOut && provider.dials,
+    need = fieldsOf(provider, dialOut),
+    reachable = data.base.startsWith("https://");
   useEffect(() => {
     if (!runs) return;
     for (const kind of ["action", "procedure"])
@@ -1357,6 +1494,13 @@ function ConnectionEditor({
       ...d,
       channels: d.channels.map((c, n) => (n === i ? { ...c, ...change } : c)),
     });
+  const secret = (k: string, stored: boolean) => ({
+    required: !stored,
+    placeholder: stored ? "Stored" : undefined,
+    value: d.secrets[k] ?? "",
+    onChange: (e: { target: { value: string } }) =>
+      setD({ ...d, secrets: { ...d.secrets, [k]: e.target.value } }),
+  });
   const toggle = (list: string[], v: string, on: boolean) =>
     on ? [...list, v] : list.filter((x) => x !== v);
   async function save(e: FormEvent) {
@@ -1388,7 +1532,14 @@ function ConnectionEditor({
               <select
                 value={d.provider}
                 disabled={!!connection}
-                onChange={(e) => setD({ ...d, provider: e.target.value })}
+                onChange={(e) =>
+                  setD({
+                    ...d,
+                    provider: e.target.value,
+                    settings: {},
+                    secrets: {},
+                  })
+                }
               >
                 {data.providers.map((p) => (
                   <option key={p.name} value={p.name}>
@@ -1405,7 +1556,36 @@ function ConnectionEditor({
                 onChange={(e) => setD({ ...d, name: e.target.value })}
               />
             </Field>
-            {provider.settings.map((k) => (
+            {provider.dials && (
+              <fieldset className="chatops-checks chatops-how">
+                <legend>How It Connects</legend>
+                <div className="segmented">
+                  {(
+                    [
+                      [true, "WeManageIt Connects to " + provider.label],
+                      [false, provider.label + " Calls WeManageIt"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      aria-pressed={dialOut === v}
+                      onClick={() => setD({ ...d, dialOut: v })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="muted chatops-note">
+                  {dialOut
+                    ? "Works behind a home router. No public address is needed."
+                    : "Needs a public https address that " +
+                      provider.label +
+                      " can reach."}
+                </p>
+              </fieldset>
+            )}
+            {need.settings.map((k) => (
               <Field
                 key={k}
                 label={fieldNames[k]?.[0] ?? k}
@@ -1423,7 +1603,7 @@ function ConnectionEditor({
                 />
               </Field>
             ))}
-            {provider.secrets.map((k) => {
+            {need.secrets.map((k) => {
               const stored = !!connection?.configured.includes(k);
               return (
                 <Field
@@ -1435,19 +1615,21 @@ function ConnectionEditor({
                       : fieldNames[k]?.[1] || undefined
                   }
                 >
-                  <input
-                    type="password"
-                    autoComplete="off"
-                    required={!stored}
-                    placeholder={stored ? "Stored" : undefined}
-                    value={d.secrets[k] ?? ""}
-                    onChange={(e) =>
-                      setD({
-                        ...d,
-                        secrets: { ...d.secrets, [k]: e.target.value },
-                      })
-                    }
-                  />
+                  {k === "serviceAccount" ? (
+                    <textarea
+                      rows={4}
+                      className="mono"
+                      autoComplete="off"
+                      spellCheck={false}
+                      {...secret(k, stored)}
+                    />
+                  ) : (
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      {...secret(k, stored)}
+                    />
+                  )}
                 </Field>
               );
             })}
@@ -1470,18 +1652,26 @@ function ConnectionEditor({
                 </select>
               </Field>
             )}
-            <Field
-              label="Allowed Source Addresses (Optional)"
-              hint={`Addresses or ranges ${provider.label} posts from, one on each line. Empty allows any.`}
-            >
-              <textarea
-                rows={2}
-                className="mono"
-                value={d.addresses}
-                onChange={(e) => setD({ ...d, addresses: e.target.value })}
-              />
-            </Field>
+            {!dialOut && (
+              <Field
+                label="Allowed Source Addresses (Optional)"
+                hint={`Addresses or ranges ${provider.label} posts from, one on each line. Empty allows any.`}
+              >
+                <textarea
+                  rows={2}
+                  className="mono"
+                  value={d.addresses}
+                  onChange={(e) => setD({ ...d, addresses: e.target.value })}
+                />
+              </Field>
+            )}
           </div>
+          {!dialOut && !reachable && (
+            <p className="notice warning" role="note">
+              WeManageIt has no public https address yet, so {provider.label}{" "}
+              cannot reach it.
+            </p>
+          )}
           {provider.appOnly && (
             <p className="notice warning" role="note">
               {provider.label} does not prove who sent a command: whoever has

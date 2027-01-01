@@ -32,6 +32,8 @@ type Config struct {
 	// kind without one is sent as standard.
 	Messages map[string]Design `json:"messages"`
 	Defaults Defaults          `json:"defaults"`
+	// Public is the status command anyone in the chat may use.
+	Public PublicCommand `json:"public"`
 }
 
 // Defaults hold where a command does not say otherwise.
@@ -53,6 +55,9 @@ type Rules struct {
 	// Group is the WeManageIt group its people must be in, by ID; empty is
 	// everyone who linked their account.
 	Group string `json:"group"`
+	// Roles are Discord roles, by ID: on Discord a person needs one of them.
+	// Other platforms have none, and are held to the rest.
+	Roles []string `json:"roles"`
 	// Confirm is where a command that changes something is confirmed: app,
 	// chat, or second (another person presses the button). Empty follows the
 	// connection.
@@ -142,12 +147,12 @@ const (
 var (
 	ownName     = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 	fieldName   = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,99}$`)
-	reserved    = []string{"wmi", "help", "link", "unlink", "whoami", "confirm", "cancel", "own", "runbook", "unknown"}
+	reserved    = []string{"wmi", "help", "link", "unlink", "whoami", "confirm", "cancel", "own", "runbook", "board", "public", "unknown"}
 	waitingOnes = []string{"restart", "start", "stop", "deploy", "backup", "run", "killswitch"}
 )
 
 func emptyConfig() Config {
-	return Config{Commands: []OwnCommand{}, BuiltIn: map[string]Rules{}, Messages: map[string]Design{}, Defaults: Defaults{Answer: "person"}}
+	return Config{Commands: []OwnCommand{}, BuiltIn: map[string]Rules{}, Messages: map[string]Design{}, Defaults: Defaults{Answer: "person"}, Public: PublicCommand{Channels: []string{}}}
 }
 
 // filled gives every list and map a value, so the page and the comparison
@@ -161,6 +166,9 @@ func (c Config) filled() Config {
 		x := &c.Commands[i]
 		if x.Channels == nil {
 			x.Channels = []string{}
+		}
+		if x.Roles == nil {
+			x.Roles = []string{}
 		}
 		if x.Inputs == nil {
 			x.Inputs = []Input{}
@@ -177,6 +185,9 @@ func (c Config) filled() Config {
 		if r.Channels == nil {
 			r.Channels = []string{}
 		}
+		if r.Roles == nil {
+			r.Roles = []string{}
+		}
 		built[k] = r
 	}
 	messages := map[string]Design{}
@@ -190,6 +201,9 @@ func (c Config) filled() Config {
 		messages[k] = d
 	}
 	c.BuiltIn, c.Messages = built, messages
+	if c.Public.Channels == nil {
+		c.Public.Channels = []string{}
+	}
 	if c.Defaults.Answer == "" {
 		c.Defaults.Answer = "person"
 	}
@@ -244,6 +258,9 @@ func (r Rules) check(what string, builtIn bool) error {
 	}
 	if r.Group != "" && !uuidPattern.MatchString(r.Group) {
 		return refuse(400, what+": group is a group's ID")
+	}
+	if len(r.Roles) > 25 || slices.ContainsFunc(r.Roles, func(id string) bool { return !snowflake.MatchString(id) }) {
+		return refuse(400, what+": roles are the IDs of at most 25 Discord roles")
 	}
 	if !slices.Contains([]string{"", "app", "chat", "second"}, r.Confirm) {
 		return refuse(400, what+": confirm is app, chat or second")
@@ -440,6 +457,9 @@ func (c Config) check() error {
 			}
 		}
 	}
+	if err := c.Public.check(); err != nil {
+		return err
+	}
 	if !slices.Contains([]string{"person", "channel"}, c.Defaults.Answer) {
 		return refuse(400, "The default answer is person or channel")
 	}
@@ -451,9 +471,60 @@ func (c Config) check() error {
 	return nil
 }
 
+// checkIn is check, and inside a tenant that the document stays within what
+// a tenant has: its own servers and containers, without alerts, Actions or a
+// status page.
+func (c Config) checkIn(ctx context.Context) error {
+	if err := c.check(); err != nil || !inTenant(ctx) {
+		return err
+	}
+	for _, x := range c.Commands {
+		if err := x.tenantCheck(); err != nil {
+			return err
+		}
+	}
+	for name, r := range c.BuiltIn {
+		if x, _ := specOf(name); !x.tenant {
+			return refuse(400, name+" is not a command here")
+		}
+		if r.Group != "" {
+			return refuse(400, name+": groups are not available here")
+		}
+	}
+	for kind := range c.Messages {
+		if kind == "alert" || kind == "resolved" {
+			return refuse(400, "There are no alerts in chat here")
+		}
+	}
+	if c.Public.On {
+		return refuse(400, "There is no public status command here")
+	}
+	return nil
+}
+
+func (x OwnCommand) tenantCheck() error {
+	at := "/" + x.Name
+	switch x.Kind {
+	case "reply":
+	case "shortcut":
+		if y, _ := specOf(split(x.Reply)[0]); !y.tenant {
+			return refuse(400, at+" runs a command that is not available here")
+		}
+	default:
+		return refuse(400, at+": commands here answer with a saved reply or run a built-in command")
+	}
+	if x.Group != "" {
+		return refuse(400, at+": groups are not available here")
+	}
+	if slices.ContainsFunc(x.Inputs, func(in Input) bool { return in.Type == "website" || in.Type == "stack" }) {
+		return refuse(400, at+": inputs here are not websites or Stacks")
+	}
+	return nil
+}
+
 // ConfigChange is one difference between the draft and what is published.
 type ConfigChange struct {
-	// Kind is command, builtIn, message or defaults; ID names which.
+	// Kind is command, builtIn, message, public or defaults; ID names which.
 	Kind string `json:"kind"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -507,6 +578,9 @@ func changes(from, to Config) []ConfigChange {
 		case had && !same(a, b):
 			out = append(out, ConfigChange{"message", k, names[k], "changed"})
 		}
+	}
+	if !same(from.Public, to.Public) {
+		out = append(out, ConfigChange{"public", "public", "Public Status Command", "changed"})
 	}
 	if from.Defaults != to.Defaults {
 		out = append(out, ConfigChange{"defaults", "defaults", "Message Defaults", "changed"})

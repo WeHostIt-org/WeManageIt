@@ -8,6 +8,7 @@ import { Fragment, useEffect, useMemo, useState } from "react";
 import { EyeOff, Lock, PanelLeftClose } from "lucide-react";
 import { api, message } from "../../lib/api";
 import {
+  isOptional,
   lockOf,
   lockReason,
   offeredPages,
@@ -15,16 +16,28 @@ import {
   sectionCatalogue,
   useSectionView,
   visible,
+  withSection,
   type SectionMode,
   type SectionPolicy,
   type SectionView,
 } from "../../lib/sections";
-import { areaTitle, navTitle, type Page } from "../../lib/workspaces";
+import {
+  areaTitle,
+  copyTitle,
+  navTitle,
+  type Page,
+} from "../../lib/workspaces";
 import { ErrorBox, Field, TableWrap } from "../../components/ui";
 import { useSettingsCard } from "./shell";
 import { HelpTip } from "../../components/HelpTip";
 import { SectionFilter } from "../../components/SectionFilter";
 import { filterSections } from "../../lib/sectionFilter";
+
+type Choices = { hidden: string[]; added: string[] };
+
+// A tab's name as its own workspace's sidebar shows it.
+const entryTitle = (p: { page: Page; copy?: boolean }) =>
+  p.copy ? copyTitle(p.page) : navTitle(p.page);
 
 // The catalogue for the pages this person's navigation offers; every page
 // when App has not said (Settings opened before the app drew).
@@ -75,12 +88,13 @@ export function SectionsPreferences() {
   const catalogue = useCatalogue();
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
-  const [undo, setUndo] = useState<string[] | null>(null);
+  const [undo, setUndo] = useState<Choices | null>(null);
   useSettingsCard("sections", ["api:/me/sections"], () => {}, false);
-  async function save(hidden: string[], note: string, previous?: string[]) {
+  const choices: Choices = { hidden: view.hidden, added: view.added ?? [] };
+  async function save(next: Choices, note: string, previous?: Choices) {
     setError("");
     try {
-      await saveSections({ hidden, sidebarCollapsed: view.sidebarCollapsed });
+      await saveSections({ ...next, sidebarCollapsed: view.sidebarCollapsed });
       setStatus(note);
       setUndo(previous ?? null);
     } catch (e) {
@@ -88,18 +102,21 @@ export function SectionsPreferences() {
     }
   }
   function toggle(key: string, name: string, show: boolean) {
-    const before = view.hidden;
-    const hidden = show
-      ? before.filter((k) => k !== key)
-      : [...before.filter((k) => k !== key), key];
-    void save(hidden, (show ? "Showing " : "Hidden: ") + name + ".", before);
+    void save(
+      withSection(view, key, show),
+      (show ? "Showing " : "Hidden: ") + name + ".",
+      choices,
+    );
   }
   const lockText = (key: string) => {
     const l = lockOf(view, key);
     return l ? lockReason(l) : undefined;
   };
+  // A tab that is off until it is turned on is not a hidden section.
   const hiddenNow = catalogue.some(
-    (e) => !visible(view, e.key) || e.pages.some((p) => !visible(view, p.key)),
+    (e) =>
+      !visible(view, e.key) ||
+      e.pages.some((p) => !isOptional(p.key) && !visible(view, p.key)),
   );
   return (
     <section className="panel sections-settings" aria-labelledby="sections">
@@ -129,7 +146,11 @@ export function SectionsPreferences() {
           type="button"
           disabled={!view.hidden.length}
           onClick={() =>
-            void save([], "Every section you hid is shown again.", view.hidden)
+            void save(
+              { ...choices, hidden: [] },
+              "Every section you hid is shown again.",
+              choices,
+            )
           }
         >
           Show All Sections
@@ -151,15 +172,31 @@ export function SectionsPreferences() {
               </legend>
               {wsShown && (
                 <div className="sections-pages">
-                  {e.pages.map((p) => (
-                    <SectionSwitch
-                      key={p.key}
-                      label={navTitle(p.page)}
-                      shown={visible(view, p.key)}
-                      locked={lockText(p.key)}
-                      onChange={(show) => toggle(p.key, navTitle(p.page), show)}
-                    />
-                  ))}
+                  {[false, true].map((copies) => {
+                    const pages = e.pages.filter((p) => !!p.copy === copies);
+                    return (
+                      <Fragment key={String(copies)}>
+                        {copies && pages.length > 0 && (
+                          <p className="sections-related">
+                            Related Activity: this workspace's part of pages
+                            that live in another
+                          </p>
+                        )}
+                        {pages.map((p) => {
+                          const name = entryTitle(p);
+                          return (
+                            <SectionSwitch
+                              key={p.key}
+                              label={name}
+                              shown={visible(view, p.key)}
+                              locked={lockText(p.key)}
+                              onChange={(show) => toggle(p.key, name, show)}
+                            />
+                          );
+                        })}
+                      </Fragment>
+                    );
+                  })}
                 </div>
               )}
             </fieldset>
@@ -262,7 +299,7 @@ export function SectionPolicies({
         title: areaTitle(e.area),
         pages: e.pages.map((p) => ({
           key: p.key,
-          title: navTitle(p.page as Page),
+          title: entryTitle(p),
         })),
       })),
     [catalogue],

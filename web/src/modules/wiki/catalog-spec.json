@@ -966,6 +966,43 @@
       ]
     },
     {
+      "title": "Business",
+      "description": "Companies, their contacts and the people who work here.",
+      "entries": [
+        {
+          "file": "BUSINESS.md",
+          "label": "Business",
+          "pages": [
+            "Business companies",
+            "Business requests",
+            "Business servers",
+            "Business incidents",
+            "Business deals",
+            "Business follow-ups",
+            "Business playbooks",
+            "Business reports",
+            "Business contracts",
+            "Business quotes",
+            "Business service catalogue",
+            "Business purchasing",
+            "Business stock",
+            "Business expenses",
+            "Business invoices",
+            "Business margin",
+            "Business budgets",
+            "Business directory",
+            "Business my page",
+            "Business leave",
+            "Business joining and leaving",
+            "Business time sheets",
+            "Business equipment",
+            "Business policies and news",
+            "Business personal data"
+          ]
+        }
+      ]
+    },
+    {
       "title": "Advertising",
       "description": "Make, publish and measure ads at Meta, Google Ads and TikTok.",
       "entries": [

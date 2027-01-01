@@ -71,7 +71,7 @@ func TestPanelDocument(t *testing.T) {
 	c := r.connect(admin, r.input("discord"))
 	ch := c.Channels[0].ID
 	r.web(viewer, "", "GET", "/api/chatops/config", nil, 403)
-	r.web(admin, "owner", "GET", "/api/chatops/config", nil, 404)
+	r.web(viewer, "operator", "GET", "/api/chatops/config", nil, 403)
 	v := r.panel(admin)
 	if len(v.Changes) != 0 || len(v.BuiltIn) != len(specs) {
 		t.Fatal("a new panel:", v)
@@ -113,9 +113,10 @@ func TestPanelDocument(t *testing.T) {
 	r.recent = true
 	r.chat.take()
 	r.web(admin, "", "POST", "/api/chatops/config/publish", ConfigVersionInput{v.Version}, 200)
-	// Discord hears of the command, with its inputs and their types.
+	// Discord hears of the command, with its inputs and their types, beside its own
+	// and the message menu's.
 	sent := r.chat.take()
-	if len(sent) != 1 || sent[0].method != "PUT" || len(sent[0].list) != 2 {
+	if len(sent) != 1 || sent[0].method != "PUT" || len(sent[0].list) != 3 {
 		t.Fatal("registered:", sent)
 	}
 	b, _ := json.Marshal(sent[0].list[1])
@@ -146,7 +147,7 @@ func TestUpgrade(t *testing.T) {
 	r := newRig(t)
 	admin := r.user("ann", "admin")
 	c := r.connect(admin, r.input("slack"))
-	if _, err := r.m.DB.Exec(r.ctx, `DROP TABLE chatops_config,chatops_config_versions,chatops_runs; DELETE FROM module_migrations WHERE module='chatops' AND version>1;
+	if _, err := r.m.DB.Exec(r.ctx, `DROP TABLE chatops_config,chatops_config_versions,chatops_runs,chatops_rooms,chatops_postings; ALTER TABLE chatops_links DROP COLUMN notify,DROP COLUMN direct,DROP COLUMN told,DROP COLUMN told_problem,DROP COLUMN asked,DROP COLUMN asked_channel,DROP COLUMN asked_at; ALTER TABLE chatops_connections DROP COLUMN dial_out,DROP COLUMN dial_state,DROP COLUMN dial_problem,DROP COLUMN dial_at; DELETE FROM module_migrations WHERE module='chatops' AND version>1;
  ALTER TABLE chatops_requests DROP CONSTRAINT chatops_requests_confirm_in_check; ALTER TABLE chatops_requests ADD CONSTRAINT chatops_requests_confirm_in_check CHECK(confirm_in IN ('app','chat'))`); err != nil {
 		t.Fatal(err)
 	}

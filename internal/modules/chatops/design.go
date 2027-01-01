@@ -11,7 +11,10 @@ import (
 )
 
 // Field is a fact under a message, such as its server.
-type Field struct{ Name, Value string }
+type Field struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
 
 // render writes a design's template; ok is false when it cannot be written
 // or says nothing.

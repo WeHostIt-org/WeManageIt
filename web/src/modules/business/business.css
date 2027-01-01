@@ -1,0 +1,920 @@
+/* Business: companies, contacts and the directory. */
+.bz-actions,
+.bz-bar,
+.bz-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+}
+.bz-bar {
+  margin-block-end: var(--space-16);
+}
+.bz-bar > input[type="search"] {
+  flex: 1 1 14rem;
+  max-inline-size: 26rem;
+}
+.bz-bar > .segmented,
+.bz-bar > input[type="search"] {
+  margin: 0;
+}
+.bz-bar > select {
+  inline-size: auto;
+}
+.bz-owner {
+  flex: 0 1 16rem;
+}
+.bz-more {
+  margin-block-start: var(--space-12);
+}
+.bz-table th small,
+.bz-table td small,
+.bz-plan td small,
+.bz-reports small,
+.bz-pick small,
+.bz-check small,
+.bz-org small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.bz-table .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+/* A table in a panel has the panel's frame. */
+.rpanel-body.flush > .bz-table {
+  border: 0;
+  border-radius: 0 0 calc(var(--radius-panel) - 1px)
+    calc(var(--radius-panel) - 1px);
+}
+.bz-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+}
+.bz-line {
+  white-space: nowrap;
+}
+.bz-two {
+  display: grid;
+  margin-block-start: var(--space-16);
+  gap: var(--space-16);
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 22rem);
+}
+.bz-two.even {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+}
+@media (max-width: 1100px) {
+  .bz-two:not(.even) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bz-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+}
+.bz-notes {
+  margin: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.bz-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+}
+.bz-file > .field {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.bz-file > button {
+  margin: 0;
+}
+.bz-plan {
+  max-block-size: 22rem;
+  overflow: auto;
+}
+.bz-reports,
+.bz-pick,
+.bz-org {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bz-reports,
+.bz-pick {
+  display: grid;
+  gap: var(--space-12);
+}
+.bz-pick {
+  max-block-size: 22rem;
+  overflow: auto;
+}
+
+/* The org chart: each person above the people who report to them. */
+.bz-org li {
+  position: relative;
+  padding-block-start: var(--space-8);
+}
+.bz-org a.bz-person {
+  display: inline-grid;
+  gap: var(--space-4);
+  max-inline-size: 100%;
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-inset);
+  color: var(--foreground);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.bz-org a.bz-person b {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.bz-org a.bz-person:hover {
+  background: var(--panel-raised);
+}
+.bz-org .bz-org {
+  padding-inline-start: clamp(1.25rem, 4vw, 2rem);
+}
+.bz-org .bz-org > li::before,
+.bz-org .bz-org > li::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -1rem;
+  background: var(--edge);
+}
+.bz-org .bz-org > li::before {
+  inset-block: 0;
+  inline-size: 1px;
+}
+.bz-org .bz-org > li:last-child::before {
+  inset-block-end: auto;
+  block-size: 2.25rem;
+}
+.bz-org .bz-org > li::after {
+  inset-block-start: 2.25rem;
+  inline-size: 1rem;
+  block-size: 1px;
+}
+
+/* A company's timeline, and its health. */
+.bz-time,
+.bz-parts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bz-time > li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr);
+  gap: var(--space-12);
+  padding-block-end: var(--space-16);
+}
+.bz-time > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  inset-block: 2rem 0;
+  inset-inline-start: 1rem;
+  inline-size: 1px;
+  background: var(--edge);
+}
+.bz-dot {
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  color: var(--secondary);
+}
+.bz-time p {
+  margin: 0;
+}
+.bz-when {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-12);
+  align-items: baseline;
+  min-block-size: 2rem;
+}
+.bz-when time,
+.bz-parts small,
+.bz-score small {
+  color: var(--secondary);
+}
+.bz-score {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+}
+.bz-score > b {
+  font-size: 2.25rem;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.bz-score small {
+  display: block;
+}
+.bz-parts > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4) var(--space-12);
+  padding-block: var(--space-8);
+}
+.bz-parts > li + li {
+  border-block-start: 1px solid var(--edge);
+}
+.bz-parts progress,
+.bz-parts small {
+  grid-column: 1 / -1;
+  inline-size: 100%;
+}
+.bz-link > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.bz-link button {
+  margin: 0;
+}
+
+/* Deals by stage. */
+.bz-board {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(15rem, 1fr);
+  gap: var(--space-16);
+  overflow-x: auto;
+  padding-block-end: var(--space-8);
+}
+.bz-board > section {
+  display: grid;
+  align-content: start;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+.bz-board > section > header h2,
+.bz-board h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.bz-board > section > header span {
+  color: var(--secondary);
+}
+.bz-board article {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+  padding: var(--space-12);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+  background: var(--panel);
+  overflow-wrap: anywhere;
+}
+.bz-board article small {
+  color: var(--secondary);
+}
+.bz-board article select {
+  margin-block-start: var(--space-8);
+}
+
+/* Lists of things to act on: follow-ups, playbooks and past imports. */
+.bz-rows,
+.bz-leads {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bz-rows > li,
+.bz-leads > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  padding-block: var(--space-12);
+}
+.bz-rows > li + li,
+.bz-leads > li + li {
+  border-block-start: 1px solid var(--edge);
+}
+.bz-rows > li > div:has(> small) {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.bz-rows small {
+  display: block;
+  color: var(--secondary);
+}
+.bz-rows button,
+.bz-bar button {
+  margin: 0;
+}
+.bz-done {
+  margin: 0;
+}
+.bz-kind {
+  flex: none;
+  color: var(--secondary);
+}
+.bz-leads > li {
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-24);
+  padding: var(--space-16);
+}
+.bz-leads {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.bz-leads > li > div:first-child {
+  flex: 1 1 20rem;
+  min-inline-size: 0;
+  max-inline-size: 70ch;
+}
+.bz-leads h3,
+.bz-leads p {
+  margin: 0;
+}
+.bz-leads h3 {
+  font-size: 1rem;
+}
+.bz-leads .bz-notes {
+  margin-block: var(--space-8);
+}
+.bz-reach {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-16);
+  overflow-wrap: anywhere;
+}
+.bz-lead-do {
+  display: grid;
+  flex: 0 1 20rem;
+  gap: var(--space-8);
+  justify-items: start;
+}
+.bz-lead-do button {
+  margin: 0;
+}
+.bz-end {
+  margin-inline-start: auto;
+}
+
+/* The forecast: what to expect of each month, on what it could be. */
+.bz-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12) var(--space-24);
+  margin: 0;
+}
+.bz-sums dt,
+.bz-sums small {
+  color: var(--secondary);
+}
+.bz-sums dd {
+  margin: 0;
+  font-weight: 600;
+}
+.bz-sums small {
+  display: block;
+  font-weight: 400;
+}
+.bz-part {
+  display: block;
+}
+.bz-part + .bz-part {
+  margin-block-start: var(--space-8);
+}
+.bz-meter {
+  position: relative;
+  inline-size: 100%;
+  min-inline-size: 8rem;
+  block-size: 0.75rem;
+}
+.bz-meter > i,
+.bz-meter > b {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 2px;
+}
+.bz-meter > i {
+  background: var(--edge);
+}
+.bz-meter > b {
+  background: var(--action);
+}
+
+/* Rows of a form that grow: steps, rules, and who shares leads. */
+.bz-steps,
+.bz-share {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  margin: 0 0 var(--space-16);
+  padding: 0;
+  border: 0;
+}
+.bz-steps > div:not(.field),
+.bz-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.bz-steps > div:not(.field) > input,
+.bz-steps > div:not(.field) > select,
+.bz-copy > input {
+  flex: 1 1 12rem;
+  inline-size: auto;
+  min-inline-size: 0;
+  margin: 0;
+}
+.bz-steps > div:not(.field) > label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+}
+.bz-steps > div:not(.field) > label input:not([type="checkbox"]) {
+  inline-size: 5rem;
+  margin: 0;
+}
+.bz-steps button,
+.bz-copy button {
+  margin: 0;
+  justify-self: start;
+}
+.bz-share label {
+  display: flex;
+  align-items: start;
+  gap: var(--space-8);
+  margin: 0;
+}
+.bz-share label input {
+  flex: none;
+  inline-size: auto;
+  margin-block: 0.2em 0;
+}
+.bz-share small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+
+/* Own fields, saved lists and the bar of chosen companies. */
+.bz-bar > input[type="date"],
+.bz-filter > input,
+.bz-filter > select {
+  inline-size: auto;
+  margin: 0;
+}
+.bz-filter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.bz-filter > input[type="number"] {
+  inline-size: 7rem;
+}
+.bz-chosen {
+  position: sticky;
+  z-index: 2;
+  inset-block-end: var(--space-12);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8) var(--space-16);
+  margin-block-end: var(--space-12);
+  padding: var(--space-8) var(--space-16);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-inset);
+  background: var(--panel-raised);
+}
+.bz-chosen button {
+  margin: 0;
+}
+.bz-table .bz-tick {
+  inline-size: 2.75rem;
+}
+.bz-table .bz-tick + th {
+  min-inline-size: 11rem;
+}
+.bz-tick input {
+  inline-size: auto;
+  margin: 0;
+}
+.bz-many {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+.bz-many > legend {
+  margin-block-end: var(--space-8);
+}
+.bz-scroll {
+  max-block-size: 20rem;
+  overflow: auto;
+}
+.bz-tax {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-8);
+}
+.bz-tax button {
+  margin: 0;
+}
+
+/* Reports: one hue, one axis. */
+.bz-hit {
+  fill: transparent;
+}
+.bz-bar-of:hover .bz-hit {
+  fill: var(--panel-raised);
+}
+.bz-value {
+  fill: var(--cyan);
+}
+.bz-label {
+  fill: var(--foreground);
+  font-size: 0.75rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.bz-two + p {
+  margin-block-start: var(--space-16);
+}
+.bz-metrics {
+  margin-block-start: var(--space-16);
+}
+.bz-numbers {
+  inline-size: 100%;
+}
+.bz-numbers .num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+@media (forced-colors: active) {
+  .bz-value {
+    fill: CanvasText;
+  }
+}
+
+/* The People area: time to go through, who is away, and rules in rows. */
+.bz-moves {
+  display: inline-flex;
+  gap: var(--space-4);
+}
+.bz-moves button {
+  margin: 0;
+}
+.bz-week {
+  margin: 0;
+  font-size: 1.125rem;
+}
+/* Words only for screen readers scroll along instead of widening the page. */
+.bz-table {
+  position: relative;
+}
+.bz-cal table {
+  min-inline-size: 60rem;
+}
+.bz-cal th[scope="row"] {
+  position: sticky;
+  z-index: 1;
+  inset-inline-start: 0;
+  background: var(--panel);
+  white-space: nowrap;
+}
+.bz-cal thead th {
+  white-space: nowrap;
+}
+.bz-cal thead th[aria-current] {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+.bz-cal td {
+  padding: var(--space-4);
+  text-align: center;
+}
+.bz-cal td > span {
+  display: block;
+  padding: var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-inset);
+  font-size: 0.875rem;
+}
+.bz-cal .bz-off {
+  background: var(--panel-raised);
+  color: var(--secondary);
+}
+.bz-cal .bz-away > span {
+  border-color: var(--control-edge);
+  background: var(--panel-raised);
+  font-weight: 600;
+}
+.bz-cal .bz-asked > span {
+  border: 1px dashed var(--control-edge);
+}
+.bz-steps > .bz-rule {
+  padding-block-end: var(--space-12);
+  border-block-end: 1px solid var(--edge);
+}
+.bz-steps > .bz-rule:has(> .check) > input {
+  flex-basis: 20rem;
+}
+.bz-steps .check,
+.bz-rows .check {
+  margin: 0;
+}
+.bz-steps legend {
+  padding: 0;
+  margin-block-end: var(--space-8);
+  font-weight: 600;
+}
+.bz-steps > div[role="group"] {
+  gap: var(--space-8) var(--space-16);
+}
+.bz-steps > .form-grid {
+  display: grid;
+}
+.bz-rows .check small,
+.bz-steps .check small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.bz-news h3,
+.bz-news p {
+  margin: 0 0 var(--space-4);
+}
+.bz-read {
+  max-block-size: 55vh;
+  margin-block-end: var(--space-16);
+  padding: var(--space-16);
+  overflow: auto;
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+}
+.bz-stack .rpanel h3,
+.bz-two .rpanel h3 {
+  margin-block: 0 var(--space-8);
+  font-size: 1rem;
+}
+.bz-end:not(:empty) {
+  margin-inline-start: auto;
+}
+.bz-end:empty {
+  display: none;
+}
+/* What comes after a table keeps its distance, and lists meet the frame. */
+.rpanel-body .bz-table + p {
+  margin-block-start: var(--space-12);
+}
+[class*="bz-"] .rpanel-body > :is(p, ul):last-child {
+  margin-block-end: 0;
+}
+.rpanel-body > .bz-rows:first-child > li:first-child {
+  padding-block-start: 0;
+}
+.rpanel-body > .bz-rows:last-child > li:last-child {
+  padding-block-end: 0;
+}
+.rpanel .bz-rows + h3 {
+  margin-block-start: var(--space-12);
+}
+.bz-actions > select {
+  inline-size: auto;
+}
+.bz-table tfoot :is(th, td) {
+  border-block-start: 1px solid var(--edge);
+  background: transparent;
+}
+/* A calendar's rows are as low as they get, and its days want the room. */
+.bz-cal > .table-density {
+  display: none;
+}
+.bz-cal thead th:not(:first-child) {
+  padding-inline: var(--space-4);
+  text-align: center;
+  letter-spacing: 0;
+}
+
+/* What is sold: the lines of a quote or contract, and the quote as the
+ * customer sees it. */
+.bz-lines {
+  display: grid;
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.bz-lines > div[role="group"] {
+  display: grid;
+  grid-template-columns:
+    minmax(9rem, 1fr) 5rem 6.5rem 6.5rem minmax(5rem, auto)
+    auto;
+  align-items: end;
+  gap: var(--space-8) var(--space-12);
+  padding-block-end: var(--space-12);
+  border-block-end: 1px solid var(--edge);
+}
+.bz-lines.bz-bill-lines > div[role="group"] {
+  grid-template-columns: minmax(9rem, 1fr) 5rem 6.5rem minmax(5rem, auto) auto;
+}
+.bz-lines label {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.bz-lines input,
+.bz-lines select {
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 0;
+}
+.bz-lines b {
+  align-self: center;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.bz-lines button {
+  margin: 0;
+}
+.bz-line-name {
+  display: grid;
+  gap: var(--space-4);
+  align-self: center;
+  overflow-wrap: anywhere;
+}
+.bz-line-name small {
+  color: var(--secondary);
+}
+.bz-line-add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-12);
+}
+.bz-line-add > .field {
+  flex: 1 1 16rem;
+  margin: 0;
+}
+.bz-lines {
+  container-type: inline-size;
+}
+@container (max-width: 40rem) {
+  .bz-lines > div[role="group"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .bz-line-name {
+    grid-column: 1 / 3;
+  }
+  .bz-lines > div[role="group"] > .icon {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .bz-lines > div[role="group"] > b {
+    grid-column: 1 / -1;
+  }
+}
+.bz-paper {
+  display: grid;
+  gap: var(--space-12);
+}
+.bz-paper > header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-12) var(--space-24);
+}
+.bz-paper h3 {
+  font-size: 1.25rem;
+}
+.bz-paper p {
+  margin: 0;
+}
+@media (min-width: 1101px) {
+  .bz-stay {
+    position: sticky;
+    inset-block-start: var(--space-16);
+  }
+}
+/* A purchase's four steps; the state beside them says it in words. */
+.bz-progress {
+  display: flex;
+  gap: var(--space-4);
+  margin-block-start: var(--space-8);
+  inline-size: 7rem;
+}
+.bz-progress > i {
+  flex: 1;
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--edge);
+}
+.bz-progress > i[data-done] {
+  background: var(--action);
+}
+.bz-under {
+  margin: 0;
+  padding: var(--space-12) var(--space-16);
+}
+/* A quote is no list to condense, and its sums read as sentences. */
+.bz-sold > .table-density {
+  display: none;
+}
+.bz-sold tfoot th {
+  color: var(--foreground);
+  letter-spacing: 0;
+}
+.bz-sold tfoot td {
+  font-weight: 600;
+}
+.bz-actions.bz-line {
+  flex-wrap: nowrap;
+}
+.rpanel-body > .facts + .status-text {
+  margin-block-start: var(--space-12);
+}
+.resource-head + .metric-strip,
+.resource-head ~ .metric-strip {
+  margin-block-start: var(--space-16);
+}
+
+/* Invoices, margin and budgets. */
+.bz-month {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.bz-month b {
+  min-inline-size: 9rem;
+  text-align: center;
+}
+.bz-month button {
+  margin: 0;
+}
+.bz-meter > b.over {
+  background: var(--status-bad);
+}
+.bz-who {
+  flex: 1 1 10rem;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.bz-who small {
+  display: block;
+  color: var(--secondary);
+}
+.bz-more {
+  max-inline-size: 24rem;
+}
+.bz-bill-lines > div[role="group"] > b {
+  align-self: end;
+  padding-block-end: 0.6em;
+}
+.bz-radio legend {
+  margin-block-end: var(--space-8);
+  font-weight: 600;
+}
+.bz-radio {
+  margin-block-end: var(--space-16);
+}
+.bz-steps > details {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-inset);
+  padding: var(--space-8) var(--space-12);
+}
+.bz-steps > details > summary {
+  cursor: pointer;
+}
+.bz-steps > details[open] > summary {
+  margin-block-end: var(--space-12);
+}
+.bz-steps > details > summary small {
+  display: block;
+  color: var(--secondary);
+}
+.bz-how {
+  margin: 0 0 var(--space-16);
+  padding-inline-start: 1.25rem;
+}
+.bz-how li + li {
+  margin-block-start: var(--space-8);
+}
+.bz-notes {
+  margin: var(--space-8) 0 0;
+  padding-inline-start: 1.25rem;
+}
+.bz-facts {
+  margin-block-end: var(--space-16);
+}

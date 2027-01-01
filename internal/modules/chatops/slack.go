@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -28,6 +29,7 @@ var slackTeam = regexp.MustCompile(`^T[A-Z0-9]{4,20}$`)
 var _ = provider(&Provider{
 	Name: "slack", Label: "Slack",
 	Settings: []string{"teamId"}, Secrets: []string{"botToken", "signingSecret"},
+	DialSettings: []string{"teamId"}, DialSecrets: []string{"botToken", "appToken"}, Dial: slackDial,
 	Check: func(c Connection) error {
 		if !slackTeam.MatchString(c.Settings["teamId"]) {
 			return refuse(400, "The workspace ID starts with T, such as T0EXAMPLE")
@@ -52,11 +54,30 @@ var _ = provider(&Provider{
 		_, err := m.slackSend(ctx, c, "chat.update", msg, map[string]any{"channel": channel, "ts": message})
 		return err
 	},
+	Pin: func(ctx context.Context, m *Module, c Connection, channel, message string) error {
+		_, err := m.slack(ctx, c, "pins.add", map[string]any{"channel": channel, "timestamp": message})
+		return err
+	},
+	Room: slackRoom,
+	Close: func(ctx context.Context, m *Module, c Connection, p place, own bool) error {
+		if !own {
+			return nil
+		}
+		_, err := m.slack(ctx, c, "conversations.archive", map[string]any{"channel": p.Channel})
+		return err
+	},
+	Direct: func(ctx context.Context, m *Module, c Connection, user string) (string, error) {
+		// Slack takes a person's ID as the channel: the app's own messages.
+		return user, nil
+	},
 	Open:      slackOpen,
 	MaxFields: 20,
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
 		if _, err := m.slack(ctx, c, "auth.test", map[string]any{}); err != nil {
 			return "", err
+		}
+		if c.DialOut {
+			return "The bot token works. In the app's settings, turn on Socket Mode and add the slash command /wmi.", nil
 		}
 		return "The bot token works. In the app's settings, use " + endpoint + " as the Request URL of the /wmi slash command and of Interactivity.", nil
 	},
@@ -80,6 +101,58 @@ func (m *Module) slack(ctx context.Context, c Connection, method string, body ma
 		return "", errors.New("the bot token belongs to another Slack workspace")
 	}
 	return out.TS, nil
+}
+
+// slackRoom is a channel as open as the one beside it. The people of a
+// private one are invited, because nobody else could find it.
+func slackRoom(ctx context.Context, m *Module, c Connection, channel, name string) (place, error) {
+	ask := func(method string, in map[string]any, out any) error {
+		q := url.Values{}
+		for k, v := range in {
+			q.Set(k, fmt.Sprint(v))
+		}
+		var ok struct {
+			OK    bool   `json:"ok"`
+			Error string `json:"error"`
+		}
+		var raw json.RawMessage
+		if err := m.send(ctx, c, "POST", m.address(c, slackAPI)+"/"+method, bearer(c.secrets["botToken"]), "application/x-www-form-urlencoded", []byte(q.Encode()), &raw); err != nil {
+			return err
+		}
+		if json.Unmarshal(raw, &ok) != nil || !ok.OK {
+			return errors.New("Slack answered: " + clip(oneLine(ok.Error), 100))
+		}
+		return json.Unmarshal(raw, out)
+	}
+	var info, made struct {
+		Channel struct {
+			ID      string `json:"id"`
+			Private bool   `json:"is_private"`
+		} `json:"channel"`
+	}
+	if err := ask("conversations.info", map[string]any{"channel": channel}, &info); err != nil {
+		return place{}, err
+	}
+	if err := ask("conversations.create", map[string]any{"name": clip(name, 80), "is_private": info.Channel.Private}, &made); err != nil {
+		return place{}, err
+	}
+	if made.Channel.ID == "" {
+		return place{}, errors.New("Slack made no channel")
+	}
+	if info.Channel.Private {
+		var people struct {
+			Members []string `json:"members"`
+		}
+		err := ask("conversations.members", map[string]any{"channel": channel, "limit": 100}, &people)
+		if err == nil && len(people.Members) > 0 {
+			// The bot itself is among them, which Slack may complain about.
+			err = ask("conversations.invite", map[string]any{"channel": made.Channel.ID, "users": strings.Join(people.Members, ","), "force": true}, &struct{}{})
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "ChatOps: people could not be invited to an incident's channel", "connection", c.ID, "error", err)
+		}
+	}
+	return place{Channel: made.Channel.ID, Link: "https://slack.com/app_redirect?team=" + c.Settings["teamId"] + "&channel=" + made.Channel.ID}, nil
 }
 
 // slackOpen shows a form.
@@ -203,7 +276,12 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 	}
 	// The signature covers the time and the whole body, so it names the
 	// delivery.
-	e := Event{ID: digest("slack", sig)}
+	return readSlack(c, digest("slack", sig), f)
+}
+
+// readSlack reads a command or an interaction that is known to be Slack's.
+func readSlack(c Connection, id string, f url.Values) (Inbound, error) {
+	e := Event{ID: id}
 	team := f.Get("team_id")
 	if p := f.Get("payload"); p != "" {
 		var x struct {
@@ -219,9 +297,11 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 				ID string `json:"id"`
 			} `json:"channel"`
 			Message struct {
-				TS string `json:"ts"`
+				TS   string `json:"ts"`
+				Text string `json:"text"`
 			} `json:"message"`
-			Actions []struct {
+			Callback string `json:"callback_id"`
+			Actions  []struct {
 				Value string `json:"value"`
 			} `json:"actions"`
 			Trigger string `json:"trigger_id"`
@@ -247,6 +327,9 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 		e.UserID, e.UserName, e.ChannelID, e.MessageID = x.User.ID, x.User.Username, x.Channel.ID, x.Message.TS
 		if x.Type == "block_actions" && len(x.Actions) == 1 {
 			e.Value, e.Trigger = x.Actions[0].Value, x.Trigger
+		}
+		if x.Type == "message_action" && x.Callback == "wmi_issue" {
+			e.Words, e.Trigger, e.Quote = []string{"issue"}, x.Trigger, &Quote{Text: x.Message.Text}
 		}
 		if x.Type == "view_submission" && x.View.Callback != "" {
 			// The channel is where the form was opened; Slack keeps it for the
@@ -274,7 +357,7 @@ func verifySlack(m *Module, c Connection, r *http.Request, body []byte) (Inbound
 	if team != c.Settings["teamId"] || e.UserID == "" {
 		return Inbound{}, errUnverified
 	}
-	if e.Text == "" && e.Value == "" && e.Slash == "" && e.Form == "" {
+	if e.Text == "" && e.Value == "" && e.Slash == "" && e.Form == "" && e.Quote == nil {
 		// A link button's press, or an interaction Core does not use.
 		return Inbound{Answer: map[string]any{}}, nil
 	}

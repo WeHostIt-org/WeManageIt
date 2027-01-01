@@ -32,6 +32,10 @@ Deleting a Runbook stops it being offered and run. Its versions and runs are kep
 
 The panel also lists the runs started there. Nothing starts a run on its own.
 
+### In other workspaces
+
+Infrastructure, Incidents and Backup & Recovery can have a **Runbooks** tab of their own under [Related Activity](WORKSPACE-SWITCHER.md#related-activity). It lists the Runbooks linked to the workspace, and their runs; **All Workspaces** lists every one. **Applies To** decides: a link to a **Workspace** itself, to a Server, Stack or asset, or to an alert type counts for its workspace, and links to alert types and Alerters count for Incidents too. A Runbook written in a workspace's tab is linked to it at once.
+
 ## Runs
 
 **Start Run** starts a run of the published version, optionally for a Server or Stack (the *subject*) and an incident. A run started from an incident adds *Runbook started*, each step, and *Runbook completed*, *failed* or *abandoned* to the incident's timeline. A start can name the published version the person confirmed (`version` in the API, `--version` in the CLI, and always from a Docs page's live block): if the Runbook was published again meanwhile, the start is refused (409) and the person looks again.

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
@@ -134,6 +136,51 @@ func (m *Module) workRules(w http.ResponseWriter, r *http.Request) {
 		out = append(out, rule)
 	}
 	platform.JSON(w, 200, out)
+}
+
+// Listener is a Flow with a WeManageIt Event trigger.
+type Listener struct {
+	ID, Name, Description string
+	Events                []string
+	Disabled              bool
+}
+
+// Listeners are the Flows with a trigger on an event that begins with
+// prefix, and those events, whether the trigger is on or not.
+func (m *Module) Listeners(ctx context.Context, prefix string) ([]Listener, error) {
+	rows, err := m.DB.Query(ctx, `SELECT id::text FROM flows WHERE kind=$1 AND tenant_id=$2 ORDER BY lower(name),id LIMIT 2000`, KindGraph, int64(tenant.Of(ctx)))
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	var out []Listener
+	for _, id := range ids {
+		f, err := m.load(ctx, "", id)
+		if err != nil || f.Graph == nil {
+			continue
+		}
+		l := Listener{ID: f.ID, Name: f.Name, Description: f.Description, Disabled: true}
+		for _, n := range f.Graph.Nodes {
+			if n.Type != "trigger.wmi" {
+				continue
+			}
+			for _, e := range eventList(&n) {
+				if strings.HasPrefix(e, prefix) {
+					l.Disabled = l.Disabled && n.Settings.Disabled
+					if !slices.Contains(l.Events, e) {
+						l.Events = append(l.Events, e)
+					}
+				}
+			}
+		}
+		if len(l.Events) > 0 {
+			out = append(out, l)
+		}
+	}
+	return out, nil
 }
 
 // WorkButton is a rule people start from an issue.

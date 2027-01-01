@@ -1,6 +1,7 @@
 package pluginkit
 
 import (
+	"errors"
 	"regexp"
 	"strings"
 )
@@ -12,7 +13,7 @@ import (
 // of PluginAreaInput.area, and the web's unit test checks the two agree.
 var Areas = []string{
 	"dashboard", "overview", "infrastructure", "automation", "backup-recovery", "security-access", AreaIntegrations,
-	"websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe", "remote-access", "docs", "ai", "iac", "work", "advertising",
+	"websites", "web-views", "file-sharing", "status", "incidents", "notifications", "observe", "remote-access", "docs", "ai", "iac", "work", "advertising", "business",
 }
 
 // AreaIntegrations is Integrations, where every plugin is listed: a plugin
@@ -51,4 +52,21 @@ func (m *Manifest) areaProblems(bad func(string, ...any)) {
 	if m.Page == nil {
 		bad("area places the plugin's page: declare a page")
 	}
+}
+
+// CleanAreas checks a list of workspaces something belongs to and answers
+// it without repeats, in the workspaces' order.
+func CleanAreas(ids []string) ([]string, error) {
+	out := []string{}
+	for _, id := range ids {
+		if !ValidArea(id) {
+			return nil, errors.New("workspaces are named by their IDs, such as infrastructure")
+		}
+	}
+	for _, id := range Areas {
+		if contains(ids, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }

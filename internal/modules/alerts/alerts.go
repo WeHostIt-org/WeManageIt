@@ -419,9 +419,13 @@ type Event struct {
 
 // Alert is a stored alert.
 type Alert struct {
-	ID            int64  `json:"id"`
-	Type          string `json:"type"`
-	Level         string `json:"level"`
+	ID    int64  `json:"id"`
+	Type  string `json:"type"`
+	Level string `json:"level"`
+	// Workspace is the id of the workspace the alert belongs to, such as
+	// infrastructure: the one with the page its type is about. Lists set it;
+	// a Channel's payload has none.
+	Workspace     string `json:"workspace,omitempty"`
 	EnvironmentID string `json:"environmentId"`
 	Environment   string `json:"environment"`
 	ResourceKind  string `json:"resourceKind"`

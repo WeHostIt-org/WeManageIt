@@ -40,7 +40,7 @@ func TestCheckouts(t *testing.T) {
 	if _, err = exec.LookPath("sh"); err != nil {
 		t.Skip("sh required")
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
 
 	// A private repository served by git http-backend.

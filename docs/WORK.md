@@ -271,6 +271,16 @@ The names of linked assets, alerts, Runbooks and Actions are read for each reade
 
 Assets, alerts, Runbooks and Actions are checked as you when you add them: you can only link what you can see.
 
+### In Other Workspaces
+
+Infrastructure, Security & Access and Observe can have an **Issues** tab of their own under [Related Activity](WORKSPACE-SWITCHER.md#related-activity). It lists the open issues that belong to the workspace, from every project you may browse, and **All Workspaces** lists the rest. An issue belongs to a workspace when:
+
+- its project names it in **Project Settings → Details → Also Show In**;
+- it was created in that workspace's tab;
+- it links to an asset or alert of the workspace.
+
+An issue you open from the tab opens over the workspace you are in, with **Open in Work** to move. Who may browse a project does not change.
+
 ## Custom Fields
 
 On **Work Settings**, **Priorities and Resolutions**, administrators rename, reorder and add priorities and resolutions, at most 20 of each. The order of the priorities, highest first, is how lists sort. Nothing is removed: an archived one is no longer offered, and the issues that have it keep it. The built-in ones keep their meaning under a new name, and alerts, imports and automation may still set them when they are archived.
@@ -721,7 +731,7 @@ Customer accounts reach only the support portal and their own account; the rest 
 
 A customer cannot take the display name or username of a member of staff. Wherever staff see a customer (as reporter or as the author of a comment), they are marked **Customer**.
 
-Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations.
+Organisations group customers. A customer may share a request with an organisation they belong to; its other members then see it under **My Requests**. Only instance administrators change organisations. Each one is also a company in the [Business](BUSINESS.md) workspace, with its members as contacts.
 
 Customer email addresses are masked for agents who do not administer the project; instance administrators see them in full. On **Work Settings**, **Customers**, instance administrators see every customer and organisation; administrators of a desk see only those on their own desks' **Who May Use It** lists.
 

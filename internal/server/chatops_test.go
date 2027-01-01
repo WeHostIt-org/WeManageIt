@@ -182,7 +182,11 @@ func (f tenancyFixture) tenantChatOps(cover func(...string), clean func(string, 
 	chat := newChatServer(t, f.app)
 	cover("GET /api/chatops", "GET /api/chatops/activity", "POST /api/chatops/connections", "PUT /api/chatops/connections/{id}", "DELETE /api/chatops/connections/{id}",
 		"POST /api/chatops/connections/{id}/register", "POST /api/chatops/connections/{id}/test", "POST /api/chatops/links/code", "DELETE /api/chatops/links/{id}",
-		"POST /api/chatops/requests/{id}/confirm", "POST /api/chatops/requests/{id}/cancel")
+		"POST /api/chatops/requests/{id}/confirm", "POST /api/chatops/requests/{id}/cancel",
+		"GET /api/chatops/connections/{id}/teams-app", "GET /api/chatops/config", "PUT /api/chatops/config", "POST /api/chatops/config/discard",
+		"POST /api/chatops/config/publish", "GET /api/chatops/config/versions", "POST /api/chatops/config/versions/{number}/restore", "POST /api/chatops/config/try",
+		"POST /api/chatops/config/test", "GET /api/chatops/roles", "GET /api/chatops/posts", "POST /api/chatops/posts",
+		"POST /api/chatops/posts/preview", "PUT /api/chatops/posts/{id}", "DELETE /api/chatops/posts/{id}", "POST /api/chatops/posts/{id}/send")
 	type connection struct {
 		ID      string
 		Version int
@@ -262,5 +266,78 @@ func (f tenancyFixture) tenantChatOps(cover func(...string), clean func(string, 
 	f.expect(ann, "POST", "/api/chatops/requests/"+request+"/cancel", nil, nil, 404, "")
 	clean("alpha", "GET /api/chatops/activity", f.expect(ann, "GET", "/api/chatops/activity", nil, nil, 200, ""))
 	clean("alpha", "GET /api/tenant/activity", f.expect(ann, "GET", "/api/tenant/activity", nil, nil, 200, ""))
+	tenantPanels(t, f, ann, ben, vera, alpha.ID, bravo.ID, clean)
 	f.expect(ann, "DELETE", "/api/chatops/connections/"+alpha.ID, nil, nil, 200, "")
+}
+
+// Each tenant has commands, messages and posts of its own.
+func tenantPanels(t *testing.T, f tenancyFixture, ann, ben, vera *http.Client, alpha, bravo string, clean func(tenant, where string, body []byte)) {
+	t.Helper()
+	call := func(c *http.Client, method, path string, in any, want int) []byte {
+		t.Helper()
+		return f.expect(c, method, path, in, nil, want, "")
+	}
+	type document struct {
+		Version   int
+		Number    int
+		Published struct{ Commands []struct{ Name string } }
+	}
+	channel := func(c *http.Client, id string) string {
+		t.Helper()
+		var o struct {
+			Connections []struct {
+				ID       string
+				Channels []struct{ ID string }
+			}
+		}
+		f.decode(call(c, "GET", "/api/chatops", nil, 200), &o)
+		for _, x := range o.Connections {
+			if x.ID == id {
+				return x.Channels[0].ID
+			}
+		}
+		t.Fatal("the connection is not listed")
+		return ""
+	}
+	post := func(channel string) map[string]any {
+		return map[string]any{"kind": "board", "name": "bravo board", "channel": channel, "enabled": true, "every": 15, "parts": []string{"servers"}}
+	}
+	publish := func(c *http.Client, connection, name string) (doc document) {
+		t.Helper()
+		f.decode(call(c, "GET", "/api/chatops/config", nil, 200), &doc)
+		draft := map[string]any{"defaults": map[string]string{"answer": "person"}, "commands": []any{map[string]any{"id": "0d6a7a52-6f0f-4a55-9d0a-0123456789ab", "name": name, "help": "Opening hours", "kind": "reply", "reply": name, "channels": []string{channel(c, connection)}}}}
+		f.decode(call(c, "PUT", "/api/chatops/config", map[string]any{"version": doc.Version, "draft": draft}, 200), &doc)
+		f.decode(call(c, "POST", "/api/chatops/config/publish", map[string]any{"version": doc.Version}, 200), &doc)
+		return doc
+	}
+	publish(ben, bravo, "bravo-hours")
+	doc := publish(ann, alpha, "alpha-hours")
+	if len(doc.Published.Commands) != 1 || doc.Published.Commands[0].Name != "alpha-hours" || doc.Number != 1 {
+		t.Fatalf("alpha's commands: %+v", doc)
+	}
+	clean("alpha", "GET /api/chatops/config", call(ann, "GET", "/api/chatops/config", nil, 200))
+	clean("alpha", "GET /api/chatops/config/versions", call(ann, "GET", "/api/chatops/config/versions", nil, 200))
+	f.decode(call(ann, "POST", "/api/chatops/config/versions/1/restore", map[string]any{"version": doc.Version}, 200), &doc)
+	call(ann, "POST", "/api/chatops/config/versions/2/restore", map[string]any{"version": doc.Version}, 404)
+	call(ann, "POST", "/api/chatops/config/discard", map[string]any{"version": doc.Version}, 200)
+	var theirs struct{ Links []struct{ ID string } }
+	f.decode(call(ben, "GET", "/api/chatops", nil, 200), &theirs)
+	call(ann, "POST", "/api/chatops/config/try", map[string]any{"command": "status", "link": theirs.Links[0].ID, "channel": channel(ben, bravo)}, 404)
+	call(ann, "POST", "/api/chatops/config/test", map[string]any{"connectionId": bravo, "channel": channel(ben, bravo), "kind": "answer", "design": map[string]any{"title": "x"}}, 404)
+	clean("alpha", "GET /api/chatops/roles", call(ann, "GET", "/api/chatops/roles", nil, 200))
+	call(ann, "GET", "/api/chatops/connections/"+bravo+"/teams-app", nil, 404)
+
+	var made struct{ ID string }
+	f.decode(call(ben, "POST", "/api/chatops/posts", post(channel(ben, bravo)), 201), &made)
+	call(ann, "POST", "/api/chatops/posts", post(channel(ben, bravo)), 404)
+	clean("alpha", "GET /api/chatops/posts", call(ann, "GET", "/api/chatops/posts", nil, 200))
+	clean("alpha", "POST /api/chatops/posts/preview", call(ann, "POST", "/api/chatops/posts/preview", map[string]any{"kind": "board", "name": "ours", "channel": channel(ann, alpha), "every": 15, "parts": []string{"servers"}}, 200))
+	change := post(channel(ann, alpha))
+	change["version"] = 1
+	call(ann, "PUT", "/api/chatops/posts/"+made.ID, change, 404)
+	call(ann, "POST", "/api/chatops/posts/"+made.ID+"/send", nil, 404)
+	call(ann, "DELETE", "/api/chatops/posts/"+made.ID, nil, 404)
+	for _, path := range []string{"/api/chatops/config", "/api/chatops/config/versions", "/api/chatops/posts", "/api/chatops/roles"} {
+		call(vera, "GET", path, nil, 403)
+	}
 }

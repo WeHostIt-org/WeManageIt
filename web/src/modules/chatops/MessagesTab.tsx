@@ -1,5 +1,6 @@
 // The Message Designer: how alerts, answers, confirmations and errors look in
 // chat. A kind without a design is sent as standard.
+import { useInTenant } from "./tenant";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowDown,
@@ -61,7 +62,12 @@ export default function MessagesTab({
   data: ChatOverview;
   save: SaveDraft;
 }) {
-  const [kind, setKind] = useState<MessageKind>("alert");
+  const tenant = useInTenant();
+  const kinds = (Object.keys(messageNames) as MessageKind[]).filter(
+    // No alerts reach a tenant's bot.
+    (k) => !tenant || (k !== "alert" && k !== "resolved"),
+  );
+  const [kind, setKind] = useState<MessageKind>(tenant ? "answer" : "alert");
   const dirtyRef = useRef(false);
   const ask = () =>
     confirmAction({
@@ -82,7 +88,7 @@ export default function MessagesTab({
   return (
     <div className="chatops-messages">
       <div className="chatops-kindlist" role="group" aria-label="Messages">
-        {(Object.keys(messageNames) as MessageKind[]).map((k) => {
+        {kinds.map((k) => {
           const Icon = icons[k];
           return (
             <button

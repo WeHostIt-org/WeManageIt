@@ -199,8 +199,9 @@ export default function AccessTab({
       <div className="sticky-actions chatops-save">
         <ErrorBox error={error} />
         <p>
-          People always need permission in WeManageIt too. Which Actions and
-          Procedures the run command may start is set under Connections.
+          People always need permission in WeManageIt too.
+          {data.groups.includes("run") &&
+            " Which Actions and Procedures the run command may start is set under Connections."}
         </p>
         {count > 0 && (
           <button type="button" disabled={busy} onClick={() => setPending({})}>

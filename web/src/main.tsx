@@ -38,6 +38,7 @@ import { rememberDesktopRequest } from "./modules/desktop/handoff";
 import { embedded } from "./lib/embed";
 import { startTableCards } from "./lib/tableCards";
 import { followFriendlyPath } from "./lib/workspaces";
+import { keepPlace } from "./lib/place";
 // Pages opened by their own link load on first use, so they stay out of the
 // workspace's first load.
 const ApprovalPage = lazy(() =>
@@ -58,6 +59,7 @@ const ConnectApp = lazy(() => import("./modules/auth/ConnectApp"));
 const SiteSignIn = lazy(() => import("./modules/docs/SiteSignIn"));
 applyAppearance();
 // /welcome and /tour/<id> are links people can pass on.
+keepPlace(history);
 followFriendlyPath();
 // Uncaught errors are reported to Core while someone is signed in.
 installErrorReporting();

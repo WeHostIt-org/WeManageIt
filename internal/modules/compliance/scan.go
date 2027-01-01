@@ -408,7 +408,7 @@ func (m *Module) scanServer(ctx context.Context, server AssetInfo, only, checks 
 		}
 		values := integers(redactValue(facts.Facts)).(map[string]any)
 		digest := digestOf(values)
-		m.keepFacts(ctx, server.Key, server.Environment, values)
+		m.keepFacts(ctx, server.Key, server.Environment, values, append(slices.Clone(need), fromPlugins...)...)
 		for _, b := range builtinBenches {
 			results := m.runBenchmark(ctx, b, values, facts.Errors, nil, server)
 			if _, err := m.storeScan(ctx, from[b.ID], jobID, b, server, "wemanageit-agent", facts.AgentVersion, digest, nil, results, nil); err != nil {
@@ -515,10 +515,12 @@ func collapse(results []Result) []Result {
 }
 
 // keepFacts keeps an asset's latest facts for continuous policy
-// evaluation, previews and drift (already redacted).
-func (m *Module) keepFacts(ctx context.Context, asset, env string, facts any) {
+// evaluation, previews and drift (already redacted). With the families that
+// were asked for, the others keep what an earlier scan read.
+func (m *Module) keepFacts(ctx context.Context, asset, env string, facts any, asked ...string) {
 	_, _ = m.DB.Exec(ctx, `INSERT INTO compliance_facts(asset,environment_id,facts,collected_at) VALUES($1,$2,$3,now())
- ON CONFLICT(asset) DO UPDATE SET environment_id=excluded.environment_id,facts=excluded.facts,collected_at=now()`, asset, nullable(env), jsonb(facts))
+ ON CONFLICT(asset) DO UPDATE SET environment_id=excluded.environment_id,collected_at=now(),
+ facts=CASE WHEN cardinality($4::text[])>0 THEN (compliance_facts.facts-$4::text[])||excluded.facts ELSE excluded.facts END`, asset, nullable(env), jsonb(facts), append([]string{}, asked...))
 }
 
 func summarize(results []Result) string {

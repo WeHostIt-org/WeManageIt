@@ -2,6 +2,7 @@ package docs
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -42,19 +43,28 @@ func TestDeepTreeIsLinear(t *testing.T) {
 	s := decode[Space](t, h.call(owner, "POST", "/api/docs/spaces", map[string]any{"name": "Deep"}, 201))
 	putRules(h, owner, "/api/docs/spaces/"+s.ID+"/permissions", []map[string]string{{"principalKind": "user", "principalId": reader.id, "access": "view"}}, 200)
 	parent, top := "", ""
+	// In one transaction: a commit for each page takes minutes on a slow disk.
+	tx, err := h.m.DB.Begin(h.ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(context.Background())
 	for i := 0; i < 2000; i++ {
 		var id string
 		var p any
 		if parent != "" {
 			p = parent
 		}
-		if err := h.m.DB.QueryRow(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,slug,title) VALUES(gen_random_uuid(),1,$1,$2,'p','p') RETURNING id::text`, s.ID, p).Scan(&id); err != nil {
+		if err := tx.QueryRow(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,slug,title) VALUES(gen_random_uuid(),1,$1,$2,'p','p') RETURNING id::text`, s.ID, p).Scan(&id); err != nil {
 			t.Fatal(err)
 		}
 		if top == "" {
 			top = id
 		}
 		parent = id
+	}
+	if err = tx.Commit(h.ctx); err != nil {
+		t.Fatal(err)
 	}
 	start := time.Now()
 	tree := decode[[]TreeNode](t, h.call(reader, "GET", "/api/docs/spaces/"+s.ID+"/tree", nil, 200))
@@ -271,19 +281,15 @@ func TestSearchReadsOnlyReadableSpaces(t *testing.T) {
 	pub := decode[Space](t, h.call(owner, "POST", "/api/docs/spaces", map[string]any{"name": "Pub", "visibility": "internal"}, 201))
 	want := decode[Page](t, h.call(owner, "POST", "/api/docs/pages", map[string]any{"spaceId": pub.ID, "title": "Readable", "body": "zebra"}, 201))
 	priv := decode[Space](t, h.call(owner, "POST", "/api/docs/spaces", map[string]any{"name": "Priv"}, 201))
-	for i := 0; i < 501; i++ {
-		if _, err := h.m.DB.Exec(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,slug,title,body) VALUES(gen_random_uuid(),1,$1,$2,'x','zebra')`, priv.ID, fmt.Sprintf("p%d", i)); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := h.m.DB.Exec(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,slug,title,body) SELECT gen_random_uuid(),1,$1,'p'||i,'x','zebra' FROM generate_series(0,500) i`, priv.ID); err != nil {
+		t.Fatal(err)
 	}
 	// Unreadable matches in a space the reader reaches, too: a deny on a
 	// page with many newer matches under it.
 	deny := decode[Page](t, h.call(owner, "POST", "/api/docs/pages", map[string]any{"spaceId": pub.ID, "title": "Closed"}, 201))
 	putRules(h, owner, "/api/docs/pages/"+deny.ID+"/permissions", []map[string]string{{"principalKind": "user", "principalId": r.id, "access": "deny"}}, 200)
-	for i := 0; i < 450; i++ {
-		if _, err := h.m.DB.Exec(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,slug,title,body) VALUES(gen_random_uuid(),1,$1,$2,$3,'x','zebra')`, pub.ID, deny.ID, fmt.Sprintf("q%d", i)); err != nil {
-			t.Fatal(err)
-		}
+	if _, err := h.m.DB.Exec(h.ctx, `INSERT INTO docs_pages(id,tenant_id,space_id,parent_id,slug,title,body) SELECT gen_random_uuid(),1,$1,$2,'q'||i,'x','zebra' FROM generate_series(0,449) i`, pub.ID, deny.ID); err != nil {
+		t.Fatal(err)
 	}
 	if _, err := indexPages(h.ctx, h.m.DB, `q.search IS NULL`); err != nil {
 		t.Fatal(err)

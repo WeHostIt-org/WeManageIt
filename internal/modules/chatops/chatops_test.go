@@ -29,6 +29,10 @@ type chat struct {
 	mu   sync.Mutex
 	sent []sent
 	srv  *httptest.Server
+	// down refuses everything, and gone refuses changes of a message.
+	down, gone bool
+	// answers are fixed answers by path.
+	answers map[string]any
 }
 
 type sent struct {
@@ -48,13 +52,23 @@ func (c *chat) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c.mu.Lock()
 	c.sent = append(c.sent, x)
 	n := len(c.sent)
+	fixed := c.answers[r.URL.Path]
+	down, gone := c.down, c.gone && r.Method == "PATCH"
 	c.mu.Unlock()
+	if down || gone {
+		platform.Error(w, map[bool]int{true: 503, false: 404}[down], "Unknown Message")
+		return
+	}
+	if fixed != nil {
+		platform.JSON(w, 200, fixed)
+		return
+	}
 	id := strconv.Itoa(1000 + n)
 	base := ""
 	if c.srv != nil {
 		base = c.srv.URL
 	}
-	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n},
+	platform.JSON(w, 200, map[string]any{"ok": true, "ts": id, "id": id, "name": "spaces/AAAAops/messages/" + id, "event_id": "$" + id, "result": map[string]any{"message_id": 1000 + n},
 		"upload_url": base + "/upload", "file_id": "F0CHART", "file_infos": []map[string]string{{"id": "mmfile"}}, "content_uri": "mxc://example.com/chart"})
 }
 
@@ -124,6 +138,10 @@ type rig struct {
 	recent bool
 	seq    int
 	users  map[string]platform.User
+	// roles are the Discord roles of whoever sends something.
+	roles []string
+	// at is the Discord channel things are sent from, the listed one if empty.
+	at string
 }
 
 func newRig(t *testing.T) *rig {
@@ -175,6 +193,7 @@ func newRig(t *testing.T) *rig {
 	for name := range providers {
 		m.Hosts[name] = r.chat.srv.URL
 	}
+	r.chat.answers = vouchedAnswers(r.chat.srv.URL)
 	m.Now = func() time.Time { return r.now }
 	m.API = r.core
 	m.Base = func(context.Context) string { return "https://wmi.example.com" }
@@ -239,6 +258,12 @@ func (r *rig) input(name string) ConnectionInput {
 	case "slack":
 		in.Settings = map[string]string{"teamId": "T0EXAMPLE"}
 		in.Secrets = map[string]string{"botToken": "xoxb-example-token", "signingSecret": "slack-signing-secret"}
+	case "teams":
+		in.Settings = map[string]string{"clientId": teamsBot, "tenantId": teamsOrg}
+		in.Secrets = map[string]string{"clientSecret": "teams-client-secret"}
+	case "googlechat":
+		in.Settings = map[string]string{"projectNumber": "123456789012"}
+		in.Secrets = map[string]string{"serviceAccount": googleFile()}
 	case "telegram":
 		in.Secrets = map[string]string{"botToken": "123456789:AAExampleExampleExampleExample"}
 	case "mattermost":
@@ -257,6 +282,10 @@ func (r *rig) room(name string) string {
 		return "!ops:example.com"
 	case "telegram":
 		return "-100200300"
+	case "teams":
+		return "19:ops@thread.tacv2"
+	case "googlechat":
+		return "AAAAops"
 	case "mattermost":
 		return strings.Repeat("c", 26)
 	}
@@ -269,6 +298,10 @@ func (r *rig) person(name string) string {
 		return "@ann:example.com"
 	case "telegram":
 		return "4242"
+	case "teams":
+		return "29:ann"
+	case "googlechat":
+		return "1080042"
 	case "mattermost":
 		return strings.Repeat("a", 26)
 	}
@@ -386,6 +419,9 @@ func (r *rig) request(c Connection, x message) *http.Request {
 		q.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		return q
 	}
+	if c.Provider == "teams" || c.Provider == "googlechat" {
+		return vouchedRequest(c, x, path)
+	}
 	text := x.text
 	if kind, id, _ := strings.Cut(x.value, ":"); x.value != "" {
 		text = map[string]string{"yes": "confirm ", "no": "cancel "}[kind] + id
@@ -449,11 +485,11 @@ func (r *rig) link(c Connection, u platform.User) {
 	if err := json.Unmarshal(r.web(u, "", "POST", "/api/chatops/links/code", CodeInput{ConnectionID: c.ID}, 201), &code); err != nil {
 		r.t.Fatal(err)
 	}
-	_, typed, _ := strings.Cut(code.Command, " ")
+	typed := strings.TrimPrefix(strings.TrimPrefix(code.Command, "/wmi "), "!wmi ")
 	has(r.t, r.say(c, typed), "now acts as "+u.Username)
 }
 
-var names = []string{"discord", "slack", "telegram", "mattermost", "matrix"}
+var names = []string{"discord", "slack", "telegram", "mattermost", "matrix", "teams", "googlechat"}
 
 // TestVerification: each platform's request is taken only with its own
 // valid signature or secret, inside the time window, and once.
@@ -489,11 +525,12 @@ func TestVerification(t *testing.T) {
 			r.deliver(again(func(q *http.Request, b []byte) []byte {
 				for _, h := range []string{"X-Signature-Ed25519", "X-Slack-Signature", "X-Telegram-Bot-Api-Secret-Token", "Authorization"} {
 					if v := q.Header.Get(h); v != "" {
-						last := "0"
-						if strings.HasSuffix(v, "0") {
-							last = "1"
+						// Not the last one: in base64 it may say nothing.
+						other := "0"
+						if v[len(v)-3] == '0' {
+							other = "1"
 						}
-						q.Header.Set(h, v[:len(v)-1]+last)
+						q.Header.Set(h, v[:len(v)-3]+other+v[len(v)-2:])
 					}
 				}
 				return bytes.Replace(b, []byte("mattermost-command-token"), []byte("mattermost-command-tokeN"), 1)

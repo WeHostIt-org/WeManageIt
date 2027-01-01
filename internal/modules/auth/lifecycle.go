@@ -515,7 +515,6 @@ func (m *Module) offboardOne(ctx context.Context, tx pgx.Tx, id string, in Offbo
 
 // offboard applies a reviewed offboarding: all accounts or none.
 func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
-	defer m.accessChanged(r.Context())
 	if !platform.RequireRole(w, r, "admin") || !m.recent(w, r) {
 		return
 	}
@@ -533,37 +532,47 @@ func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	tx, err := m.DB.Begin(r.Context())
-	if err != nil {
-		platform.Error(w, 500, "Could not offboard")
-		return
+	id, impacts, code, err := m.EndAccounts(r.Context(), platform.CurrentUser(r), in)
+	switch {
+	case err != nil && impacts != nil:
+		platform.JSON(w, code, map[string]any{"error": err.Error(), "impacts": impacts})
+	case err != nil:
+		platform.Error(w, code, err.Error())
+	default:
+		platform.JSON(w, 200, map[string]any{"id": id, "impacts": impacts})
 	}
-	defer tx.Rollback(r.Context())
-	if _, err = tx.Exec(r.Context(), `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.users'))`); err != nil {
-		platform.Error(w, 500, "Could not offboard")
-		return
-	}
-	impacts, err := m.checkOffboard(r.Context(), tx, &in, platform.CurrentUser(r).ID)
+}
+
+// EndAccounts applies an offboarding for actor, whose right to do so the
+// caller has checked: all accounts or none. A refusal comes with its
+// status, and with the impacts when one of them is in the way.
+func (m *Module) EndAccounts(ctx context.Context, actor platform.User, in OffboardInput) (string, []Impact, int, error) {
+	defer m.accessChanged(ctx)
+	failed := errors.New("Could not offboard; nothing changed")
+	tx, err := m.DB.Begin(ctx)
 	if err != nil {
-		platform.Error(w, 400, err.Error())
-		return
+		return "", nil, 500, failed
+	}
+	defer tx.Rollback(ctx)
+	if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':wmi.auth.users'))`); err != nil {
+		return "", nil, 500, failed
+	}
+	impacts, err := m.checkOffboard(ctx, tx, &in, actor.ID)
+	if err != nil {
+		return "", nil, 400, err
 	}
 	for _, i := range impacts {
 		if i.Blocked != "" {
-			platform.JSON(w, 409, map[string]any{"error": i.Username + ": " + i.Blocked + ". Nothing changed.", "impacts": impacts})
-			return
+			return "", impacts, 409, errors.New(i.Username + ": " + i.Blocked + ". Nothing changed.")
 		}
 	}
-	actor := platform.CurrentUser(r).Username
 	for k := range impacts {
-		if err = m.offboardOne(r.Context(), tx, impacts[k].UserID, in, actor); err != nil {
-			platform.Error(w, 500, "Could not offboard "+impacts[k].Username+"; nothing changed")
-			return
+		if err = m.offboardOne(ctx, tx, impacts[k].UserID, in, actor.Username); err != nil {
+			return "", nil, 500, errors.New("Could not offboard " + impacts[k].Username + "; nothing changed")
 		}
 		impacts[k].Applied = true
-		if _, err = tx.Exec(r.Context(), `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'user.offboard',$2,$3)`, actor, impacts[k].UserID, offboardSummary(impacts[k], in)); err != nil {
-			platform.Error(w, 500, "Could not offboard; nothing changed")
-			return
+		if _, err = tx.Exec(ctx, `INSERT INTO audit(actor,action,resource,outcome) VALUES($1,'user.offboard',$2,$3)`, actor.Username, impacts[k].UserID, offboardSummary(impacts[k], in)); err != nil {
+			return "", nil, 500, failed
 		}
 	}
 	raw, _ := json.Marshal(impacts)
@@ -572,13 +581,11 @@ func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
 		transfer = in.TransferTo
 	}
 	id := platform.ID()
-	if _, err = tx.Exec(r.Context(), `INSERT INTO auth_offboardings(id,reason,transfer_to,results,created_by) VALUES($1,$2,$3,$4,$5)`, id, in.Reason, transfer, raw, actor); err != nil {
-		platform.Error(w, 500, "Could not offboard; nothing changed")
-		return
+	if _, err = tx.Exec(ctx, `INSERT INTO auth_offboardings(id,reason,transfer_to,results,created_by) VALUES($1,$2,$3,$4,$5)`, id, in.Reason, transfer, raw, actor.Username); err != nil {
+		return "", nil, 500, failed
 	}
-	if err = tx.Commit(r.Context()); err != nil {
-		platform.Error(w, 500, "Could not offboard; nothing changed")
-		return
+	if err = tx.Commit(ctx); err != nil {
+		return "", nil, 500, failed
 	}
 	// Live terminals end now; the queued and running jobs follow the
 	// chosen policy above. Requests in flight fail at their next check,
@@ -588,7 +595,7 @@ func (m *Module) offboard(w http.ResponseWriter, r *http.Request) {
 			m.Terminals(impacts[k].Username, true)
 		}
 	}
-	platform.JSON(w, 200, map[string]any{"id": id, "impacts": impacts})
+	return id, impacts, 200, nil
 }
 
 func offboardSummary(i Impact, in OffboardInput) string {

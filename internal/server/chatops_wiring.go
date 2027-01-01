@@ -2,22 +2,26 @@ package server
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"wemanageit/internal/modules/ai"
 	"wemanageit/internal/modules/alerts"
 	"wemanageit/internal/modules/chatops"
 	"wemanageit/internal/modules/incidents"
 	"wemanageit/internal/modules/runbooks"
+	"wemanageit/internal/modules/uptime"
+	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
 )
 
 // wireChatOps connects chat platforms (docs/CHATOPS.md) to the incidents
 // that alerts belong to, and to the Channels that post alerts.
-func wireChatOps(db *pgxpool.Pool, m *chatops.Module, alertModule *alerts.Module, incidentModule *incidents.Module, runbookModule *runbooks.Module, has func(string) bool) {
+func wireChatOps(db *pgxpool.Pool, m *chatops.Module, alertModule *alerts.Module, incidentModule *incidents.Module, runbookModule *runbooks.Module, uptimeModule *uptime.Module, aiModule *ai.Module, has func(string) bool) {
 	alertModule.ChatPost = m.PostAlert
 	// A command of the control panel may be for one group's members only.
 	m.InGroup = func(ctx context.Context, user, group string) bool {
@@ -45,6 +49,53 @@ func wireChatOps(db *pgxpool.Pool, m *chatops.Module, alertModule *alerts.Module
 			out[id] = x
 		}
 		return out, rows.Err()
+	}
+	// A person's own failed executions, for their private messages. Steps are
+	// left out: the execution they belong to is told.
+	m.FailedRuns = func(ctx context.Context, username string, after time.Time) ([]chatops.OwnRun, error) {
+		rows, err := db.Query(tenant.AsPlatform(ctx), `SELECT id::text,label,finished_at FROM jobs WHERE actor=$1 AND state='failed' AND finished_at>$2 AND parent_id IS NULL ORDER BY finished_at LIMIT 100`, username, after)
+		if err != nil {
+			return nil, err
+		}
+		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (chatops.OwnRun, error) {
+			var x chatops.OwnRun
+			return x, r.Scan(&x.ID, &x.Label, &x.Ended)
+		})
+	}
+	if aiModule != nil && has("ai") {
+		m.Ask = func(ctx context.Context, u platform.User, conversation, question string) (chatops.Asked, error) {
+			got, err := aiModule.Ask(ctx, u, conversation, question)
+			var no *ai.AskError
+			if errors.As(err, &no) {
+				return chatops.Asked{}, chatops.Refusal(no.Status, no.Message+".")
+			}
+			return chatops.Asked{Text: got.Text, Note: got.Error, By: got.Model + " (" + got.Locality + ")", Conversation: got.Conversation}, err
+		}
+	}
+	if uptimeModule != nil && has("uptime") {
+		m.PublicStatus = func(ctx context.Context, id string) (chatops.PublicPage, bool, error) {
+			p, ok, err := uptimeModule.Public(tenant.AsPlatform(ctx), id)
+			if err != nil || !ok {
+				return chatops.PublicPage{}, false, err
+			}
+			out := chatops.PublicPage{Title: p.Title, State: p.State, Words: p.Words, Incidents: p.Incidents}
+			if m.Base != nil {
+				if base := strings.TrimRight(m.Base(tenant.AsPlatform(ctx)), "/"); base != "" {
+					out.URL = base + "/status/" + p.Slug
+				}
+			}
+			for _, x := range p.Services {
+				switch x.Status {
+				case "up":
+					out.Up = append(out.Up, x.Name)
+				case "down":
+					out.Down = append(out.Down, x.Name)
+				case "maintenance", "pending":
+					out.Other = append(out.Other, x.Name+" ("+map[string]string{"maintenance": "maintenance", "pending": "being checked"}[x.Status]+")")
+				}
+			}
+			return out, true, nil
+		}
 	}
 	// The charts of alerts come from Monitoring's own samples, which are
 	// there without Observe.
