@@ -385623,14 +385623,14 @@
         "x-access": "user"
       }
     },
-    "/api/business/imports/{import}": {
+    "/api/business/imports/{id}": {
       "get": {
         "description": "Needs the right to import its kind. Changes nothing.",
-        "operationId": "get_api_business_imports_import_",
+        "operationId": "get_api_business_imports_id_",
         "parameters": [
           {
             "in": "path",
-            "name": "import",
+            "name": "id",
             "required": true,
             "schema": {
               "minLength": 1,
@@ -385755,14 +385755,14 @@
         "x-access": "user"
       }
     },
-    "/api/business/imports/{import}/undo": {
+    "/api/business/imports/{id}/undo": {
       "post": {
         "description": "Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.",
-        "operationId": "post_api_business_imports_import_undo",
+        "operationId": "post_api_business_imports_id_undo",
         "parameters": [
           {
             "in": "path",
-            "name": "import",
+            "name": "id",
             "required": true,
             "schema": {
               "minLength": 1,
