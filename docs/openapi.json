@@ -127599,6 +127599,25 @@
             },
             "type": "object"
           },
+          "quiet": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "plugin": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "schedule": {
             "additionalProperties": false,
             "properties": {
@@ -127912,6 +127931,25 @@
               }
             },
             "type": "object"
+          },
+          "quiet": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "connection": {
+                    "type": "string"
+                  },
+                  "plugin": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "schedule": {
             "additionalProperties": false,
@@ -156644,6 +156682,25 @@
                                     }
                                   ]
                                 },
+                                "personPanel": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "source": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "procedureSteps": {
                                   "anyOf": [
                                     {
@@ -156749,6 +156806,22 @@
                                           "type": "string"
                                         },
                                         "status": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "quietTimes": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "source": {
                                           "type": "string"
                                         }
                                       },
@@ -158664,6 +158737,25 @@
                             }
                           ]
                         },
+                        "ownArea": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "line": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "page": {
                           "anyOf": [
                             {
@@ -158679,6 +158771,9 @@
                                         "additionalProperties": false,
                                         "properties": {
                                           "connections": {
+                                            "type": "string"
+                                          },
+                                          "icon": {
                                             "type": "string"
                                           },
                                           "id": {
@@ -158794,6 +158889,9 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "address": {
+                                                      "type": "string"
                                                     },
                                                     "args": {
                                                       "anyOf": [
@@ -161260,6 +161358,25 @@
                                     }
                                   ]
                                 },
+                                "personPanel": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "label": {
+                                          "type": "string"
+                                        },
+                                        "source": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
                                 "procedureSteps": {
                                   "anyOf": [
                                     {
@@ -161365,6 +161482,22 @@
                                           "type": "string"
                                         },
                                         "status": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "type": "object"
+                                    },
+                                    {
+                                      "type": "null"
+                                    }
+                                  ]
+                                },
+                                "quietTimes": {
+                                  "anyOf": [
+                                    {
+                                      "additionalProperties": false,
+                                      "properties": {
+                                        "source": {
                                           "type": "string"
                                         }
                                       },
@@ -163280,6 +163413,25 @@
                             }
                           ]
                         },
+                        "ownArea": {
+                          "anyOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "line": {
+                                  "type": "string"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              },
+                              "type": "object"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
                         "page": {
                           "anyOf": [
                             {
@@ -163295,6 +163447,9 @@
                                         "additionalProperties": false,
                                         "properties": {
                                           "connections": {
+                                            "type": "string"
+                                          },
+                                          "icon": {
                                             "type": "string"
                                           },
                                           "id": {
@@ -163410,6 +163565,9 @@
                                                           "type": "null"
                                                         }
                                                       ]
+                                                    },
+                                                    "address": {
+                                                      "type": "string"
                                                     },
                                                     "args": {
                                                       "anyOf": [
@@ -190769,6 +190927,25 @@
                           }
                         ]
                       },
+                      "personPanel": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "procedureSteps": {
                         "anyOf": [
                           {
@@ -190874,6 +191051,22 @@
                                 "type": "string"
                               },
                               "status": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "quietTimes": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "source": {
                                 "type": "string"
                               }
                             },
@@ -192789,6 +192982,25 @@
                   }
                 ]
               },
+              "ownArea": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "line": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "page": {
                 "anyOf": [
                   {
@@ -192804,6 +193016,9 @@
                               "additionalProperties": false,
                               "properties": {
                                 "connections": {
+                                  "type": "string"
+                                },
+                                "icon": {
                                   "type": "string"
                                 },
                                 "id": {
@@ -192919,6 +193134,9 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "address": {
+                                            "type": "string"
                                           },
                                           "args": {
                                             "anyOf": [
@@ -193746,6 +193964,7 @@
         "properties": {
           "area": {
             "enum": [
+              "own",
               "dashboard",
               "overview",
               "infrastructure",
@@ -194598,6 +194817,18 @@
             ]
           },
           "connection": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "PluginPersonPanelInput": {
+        "additionalProperties": false,
+        "properties": {
+          "connection": {
+            "type": "string"
+          },
+          "userId": {
             "type": "string"
           }
         },
@@ -196795,6 +197026,25 @@
                           }
                         ]
                       },
+                      "personPanel": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "label": {
+                                "type": "string"
+                              },
+                              "source": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
                       "procedureSteps": {
                         "anyOf": [
                           {
@@ -196900,6 +197150,22 @@
                                 "type": "string"
                               },
                               "status": {
+                                "type": "string"
+                              }
+                            },
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "quietTimes": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "source": {
                                 "type": "string"
                               }
                             },
@@ -198815,6 +199081,25 @@
                   }
                 ]
               },
+              "ownArea": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "line": {
+                        "type": "string"
+                      },
+                      "title": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "page": {
                 "anyOf": [
                   {
@@ -198830,6 +199115,9 @@
                               "additionalProperties": false,
                               "properties": {
                                 "connections": {
+                                  "type": "string"
+                                },
+                                "icon": {
                                   "type": "string"
                                 },
                                 "id": {
@@ -198945,6 +199233,9 @@
                                                 "type": "null"
                                               }
                                             ]
+                                          },
+                                          "address": {
+                                            "type": "string"
                                           },
                                           "args": {
                                             "anyOf": [
@@ -211568,6 +211859,575 @@
         "required": [
           "items"
         ],
+        "type": "object"
+      },
+      "QuietRule": {
+        "additionalProperties": false,
+        "properties": {
+          "allowOverride": {
+            "type": "boolean"
+          },
+          "appliesTo": {
+            "type": "string"
+          },
+          "connection": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "holdHours": {
+            "type": "integer"
+          },
+          "leadMinutes": {
+            "type": "integer"
+          },
+          "plugin": {
+            "type": "string"
+          },
+          "servers": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "QuietState": {
+        "additionalProperties": false,
+        "properties": {
+          "canChange": {
+            "type": "boolean"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "readAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rule": {
+            "additionalProperties": false,
+            "properties": {
+              "allowOverride": {
+                "type": "boolean"
+              },
+              "appliesTo": {
+                "type": "string"
+              },
+              "connection": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "holdHours": {
+                "type": "integer"
+              },
+              "leadMinutes": {
+                "type": "integer"
+              },
+              "plugin": {
+                "type": "string"
+              },
+              "servers": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "times": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "appliesTo": {
+                      "type": "string"
+                    },
+                    "approval": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "allowSelf": {
+                          "type": "boolean"
+                        },
+                        "expiresHours": {
+                          "type": "integer"
+                        },
+                        "groups": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "passMinutes": {
+                          "type": "integer"
+                        },
+                        "roles": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "workspace": {
+                          "type": "string"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "archivedAt": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "archivedBy": {
+                      "type": "string"
+                    },
+                    "classes": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "createdBy": {
+                      "type": "string"
+                    },
+                    "current": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "to": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "deferred": {
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "mode": {
+                      "type": "string"
+                    },
+                    "next": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "from": {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            "to": {
+                              "format": "date-time",
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "on": {
+                      "type": "boolean"
+                    },
+                    "override": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "allowed": {
+                          "type": "boolean"
+                        },
+                        "maxMinutes": {
+                          "type": "integer"
+                        },
+                        "requireIncident": {
+                          "type": "boolean"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "quiet": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "connection": {
+                              "type": "string"
+                            },
+                            "plugin": {
+                              "type": "string"
+                            }
+                          },
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "schedule": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "cron": {
+                          "type": "string"
+                        },
+                        "daysOfMonth": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "integer"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "durationMinutes": {
+                          "type": "integer"
+                        },
+                        "endTime": {
+                          "type": "string"
+                        },
+                        "ends": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "intervalDays": {
+                          "type": "integer"
+                        },
+                        "startTime": {
+                          "type": "string"
+                        },
+                        "starts": {
+                          "anyOf": [
+                            {
+                              "format": "date-time",
+                              "type": "string"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "strategy": {
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "weekdays": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "integer"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "scope": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "environments": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "everything": {
+                          "type": "boolean"
+                        },
+                        "servers": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "stacks": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "tags": {
+                          "anyOf": [
+                            {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "updatedBy": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "automatic": {
+                      "type": "boolean"
+                    },
+                    "class": {
+                      "type": "string"
+                    },
+                    "conflict": {
+                      "type": "string"
+                    },
+                    "freezes": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "until": {
+                                "anyOf": [
+                                  {
+                                    "format": "date-time",
+                                    "type": "string"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ]
+                              }
+                            },
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "kind": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "link": {
+                      "type": "string"
+                    },
+                    "servers": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "source": {
+                      "type": "string"
+                    },
+                    "stacks": {
+                      "anyOf": [
+                        {
+                          "items": {
+                            "type": "string"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "until": {
+                      "anyOf": [
+                        {
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "ReadCount": {
@@ -347678,7 +348538,7 @@
     },
     "/api/audit/export": {
       "get": {
-        "description": "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.",
+        "description": "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wehostit.audit/1) and product. Audited.",
         "operationId": "get_api_audit_export",
         "parameters": [
           {
@@ -410684,6 +411544,269 @@
           }
         ],
         "summary": "Revoke a freeze override",
+        "tags": [
+          "changes"
+        ],
+        "x-access": "admin"
+      }
+    },
+    "/api/changes/quiet": {
+      "get": {
+        "description": "plugin and connection (empty for a plugin with one connection) name it; 404 when it has none (contributes.quietTimes, plugin API 26). The rule, the freeze windows made from it and the planned changes they hold back; version 0 is a rule nobody saved yet.",
+        "operationId": "get_api_changes_quiet",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietState"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Read a plugin connection's quiet times",
+        "tags": [
+          "changes"
+        ],
+        "x-access": "user"
+      },
+      "put": {
+        "description": "Administrators and the Change management right. servers to leave alone, leadMinutes before the time itself, holdHours it lasts while the service does not answer (1-72), appliesTo (all or automatic) and allowOverride; the version read is required, 409 when it changed. The service is asked at once, then every five minutes.",
+        "operationId": "put_api_changes_quiet",
+        "parameters": [
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuietRule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuietState"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Set a plugin connection's quiet times",
         "tags": [
           "changes"
         ],
@@ -648592,7 +649715,7 @@
     },
     "/api/plugins/{id}/area": {
       "put": {
-        "description": "Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.",
+        "description": "Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, integrations for Integrations only, or own for a plugin that declares an area of its own (plugin API 25). The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.",
         "operationId": "put_api_plugins_id_area",
         "parameters": [
           {
@@ -651774,6 +652897,158 @@
           "plugins"
         ],
         "x-access": "user"
+      }
+    },
+    "/api/plugins/{id}/person-panel": {
+      "post": {
+        "description": "Runs the plugin's personPanel read handler (plugin API 28) for the chosen connection with the ID of the person userId; the result holds blocks, none when the plugin has nothing about them.",
+        "operationId": "post_api_plugins_id_person_panel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Request protection header required for all API mutations.",
+            "in": "header",
+            "name": "X-WMI-Request",
+            "required": true,
+            "schema": {
+              "const": "1",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PluginPersonPanelInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PluginResult"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Invalid input"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Authentication required or expired"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Role, recent sign-in or request protection denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Resource unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Stale version, resource busy or state conflict"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Rate or connection limit exceeded"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Internal operation failed"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Upstream engine or provider failed"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Storage or service unavailable"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "apiKey": []
+          }
+        ],
+        "summary": "Draw a plugin's panel for a person",
+        "tags": [
+          "plugins"
+        ],
+        "x-access": "admin"
       }
     },
     "/api/plugins/{id}/provisioners/{prov}": {
