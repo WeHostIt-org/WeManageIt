@@ -10,6 +10,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"sort"
 	"strings"
@@ -368,6 +369,11 @@ func (m *Module) uninstall(w http.ResponseWriter, r *http.Request) {
 	m.unregisterAssets(context.WithoutCancel(r.Context()), id, "*")
 	if m.Host.DropFlowTemplates != nil {
 		_ = m.Host.DropFlowTemplates(context.WithoutCancel(r.Context()), id, platform.CurrentUser(r).Username)
+	}
+	if m.Host.DropQuietTimes != nil {
+		if err := m.Host.DropQuietTimes(context.WithoutCancel(r.Context()), id); err != nil {
+			slog.ErrorContext(r.Context(), "The quiet times of an uninstalled plugin could not be removed", "plugin", id, "error", err)
+		}
 	}
 	platform.Audit(m.DB, r, "plugin.uninstall", id, "success")
 	platform.JSON(w, 200, map[string]bool{"ok": true})

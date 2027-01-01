@@ -84,11 +84,26 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				break
 			}
-			_ = enc.Encode(e)
+			_ = enc.Encode(exported{Schema, Product, e})
 			count++
 		}
 	}
 	platform.Audit(m.DB, r, "audit.export", "audit", fmt.Sprintf("success: %d entries as %s", count, format))
+}
+
+// Schema names the format WeHostIt's products share for audit entries as
+// JSON (docs/AUDIT.md#one-format-across-products), and Product says which
+// one wrote an entry. Within a version of the schema fields are only added.
+const (
+	Schema  = "wehostit.audit/1"
+	Product = "WeManageIt"
+)
+
+// exported is one JSON line of an export.
+type exported struct {
+	Schema  string `json:"schema"`
+	Product string `json:"product"`
+	Event
 }
 
 // csvSafe stops spreadsheet programs from running a value as a formula.
@@ -410,6 +425,9 @@ func (m *Module) loadDestination(ctx context.Context, id string) (Destination, s
 
 // record is one forwarded line: an audit entry or a service log line.
 type record struct {
+	// Schema and Product come first and are on audit entries only.
+	Schema   string          `json:"schema,omitempty"`
+	Product  string          `json:"product,omitempty"`
 	Source   string          `json:"source"`
 	ID       int64           `json:"id"`
 	Seq      int64           `json:"seq,omitempty"`
@@ -429,7 +447,7 @@ type record struct {
 }
 
 func fromEvent(e Event) record {
-	rec := record{Source: "audit", ID: e.ID, At: e.At, Category: e.Category, Actor: e.Actor, ActorID: e.ActorID, Action: e.Action, Resource: e.Resource, Outcome: e.Outcome, Address: e.Address, Digest: e.Digest}
+	rec := record{Schema: Schema, Product: Product, Source: "audit", ID: e.ID, At: e.At, Category: e.Category, Actor: e.Actor, ActorID: e.ActorID, Action: e.Action, Resource: e.Resource, Outcome: e.Outcome, Address: e.Address, Digest: e.Digest}
 	if e.Seq != nil {
 		rec.Seq = *e.Seq
 	}

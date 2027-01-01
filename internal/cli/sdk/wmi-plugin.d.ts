@@ -99,6 +99,8 @@ export interface Context<Connection = Record<string, unknown>> {
   metrics: { write(samples: MetricSample[]): Promise<{ written: number }> };
   session: { baseUrl(host: string): Promise<string> };
   // API 17
+  /** Host servers.read (API 27): how the Servers chosen for this connection under Quiet Times are doing, at most 50. For an administrator calling, or a schedule, poll or job. */
+  servers: { state(): Promise<ServerState[]> };
   /** Host backups.read: backup coverage of the servers named (every server when none, at most 200). */
   backups: {
     state(servers?: string[]): Promise<BackupCoverage>;
@@ -124,6 +126,23 @@ export interface Context<Connection = Record<string, unknown>> {
       o?: { expect?: string; mode?: "0600" | "0640" | "0644"; backup?: boolean },
     ): Promise<{ sha256: string }>;
   };
+}
+
+/** How a Server is doing (API 27, host servers.read). `at` is null without figures of the last 10 minutes; cpu is in percent, the rest in bytes. */
+export interface ServerState {
+  id: string;
+  name: string;
+  at: string | null;
+  cpu: number;
+  memoryUsed: number;
+  memoryTotal: number;
+  diskUsed: number;
+  diskTotal: number;
+  /** Open warnings and critical alerts about the Server itself, at most 10. */
+  alerts: { level: "warning" | "critical"; title: string; since: string }[];
+  backup: { status: string; lastCopy: string | null; lastVerified: string | null } | null;
+  /** The quiet time of this connection that is on. */
+  quiet: { title: string; until: string } | null;
 }
 
 /** Backup coverage (API 17, host backups.read), trimmed for plugins: no
@@ -208,6 +227,18 @@ export interface SecretRotatorInput { settings: Record<string, string>; value: s
 
 /** What a secret rotator's create handler returns: the new token. */
 export interface SecretRotatorMade { value: string }
+
+/** What a frame section's source returns (API 25): the path of the page to show on the connection's own address, the one Open In opens, and what to say when there is none. */
+export interface FrameAnswer { page?: string; open?: string; note?: string }
+
+/** One of the times a quiet times source returns, as a list (contributes.quietTimes, API 26). `now` says it is on whatever the times say. */
+export interface QuietTime { id: string; title: string; from: string; to: string; now?: boolean }
+
+/** What a person panel's source gets (contributes.personPanel, API 28): the WeManageIt ID of the person whose page an administrator opened. */
+export interface PersonPanelInput { userId: string }
+
+/** What a person panel's source returns. Without blocks nothing shows for that person. */
+export interface PersonPanelResult { blocks: unknown[] }
 
 /** What a customer context handler gets (contributes.workCustomer, API 24): who raised a service desk request, never what they wrote beyond its summary. */
 export interface WorkCustomerInput { customer: { email: string; name: string; organisation: string }; summary: string; issueKey: string; projectKey: string }

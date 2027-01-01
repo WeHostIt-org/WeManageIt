@@ -40,10 +40,54 @@ export type Freeze = {
   version: number;
   createdAt: string;
   updatedAt: string;
+  // quiet names the plugin that asked for it (its quiet times).
+  quiet?: { plugin: string; connection: string };
   on: boolean;
   current?: Occurrence;
   next?: Occurrence;
 };
+// QuietRule is what an administrator decided about a plugin connection's
+// quiet times, and QuietState what came of it (quiet.go).
+export type QuietRule = {
+  plugin: string;
+  connection: string;
+  enabled: boolean;
+  servers: string[];
+  leadMinutes: number;
+  holdHours: number;
+  appliesTo: "all" | "automatic";
+  allowOverride: boolean;
+  version: number;
+};
+export type QuietState = {
+  rule: QuietRule;
+  readAt?: string;
+  problem?: string;
+  times: Freeze[];
+  waiting: Planned[];
+  canChange: boolean;
+};
+
+/** quietBars places quiet times in a number of days from a day on, as
+ * percentages of its width; those outside are left out. */
+export function quietBars(
+  times: Freeze[],
+  server: string,
+  from: Date,
+  days: number,
+) {
+  const start = from.getTime(),
+    span = days * 86400000;
+  return times
+    .filter((t) => t.scope.servers.includes(server))
+    .map((t) => {
+      const a = Math.max(0, new Date(t.schedule.starts ?? 0).getTime() - start),
+        b = Math.min(span, new Date(t.schedule.ends ?? 0).getTime() - start);
+      return { time: t, left: (a / span) * 100, width: ((b - a) / span) * 100 };
+    })
+    .filter((x) => x.width > 0);
+}
+
 export type FreezeRef = {
   id: string;
   title: string;

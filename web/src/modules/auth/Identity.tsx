@@ -31,7 +31,11 @@ import {
 } from "./IdentityLifecycle";
 import { ProviderDetail, ProviderList } from "./IdentityProviders";
 import { Mappings } from "./IdentityMappings";
-import { IdentityTab, useContributions } from "../marketplace/Contributions";
+import {
+  IdentityTab,
+  PersonPanels,
+  useContributions,
+} from "../marketplace/Contributions";
 import {
   NewProvider,
   SignInSettingsPanel,
@@ -667,6 +671,7 @@ function UserAccess({
               </Panel>
             )}
           </div>
+          {a.scope === "admin" && <PersonPanels userId={id} />}
           <Panel
             title="Sessions"
             flush

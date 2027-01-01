@@ -182,6 +182,7 @@ export function ViewBlocks({
   title,
   deps = [],
   options,
+  hideEmpty,
 }: {
   load: () => Promise<unknown>;
   run: Runner;
@@ -190,18 +191,24 @@ export function ViewBlocks({
   // options loads optionsFrom choices for the blocks' fields, where no
   // surrounding OptionsContext does (contributed panels).
   options?: Options;
+  // hideEmpty draws nothing until there are blocks to show (or an error).
+  hideEmpty?: boolean;
 }) {
   const loader = useMemo(() => options, deps);
   const [blocks, setBlocks] = useState<Block[] | null>(null),
     [error, setError] = useState<unknown>(null),
     [loading, setLoading] = useState(false),
-    [at, setAt] = useState<number>();
+    [at, setAt] = useState<number>(),
+    [shown, setShown] = useState(false);
   async function reload() {
     setLoading(true);
     setError(null);
     try {
       const r = (await load()) as { blocks?: Block[] } | null;
-      setBlocks(Array.isArray(r?.blocks) ? r.blocks : []);
+      const next = Array.isArray(r?.blocks) ? r.blocks : [];
+      setBlocks(next);
+      // Once drawn it stays, so an action that empties it can say so.
+      if (next.length > 0) setShown(true);
       setAt(Date.now());
     } catch (e) {
       setError(e);
@@ -212,6 +219,7 @@ export function ViewBlocks({
   useEffect(() => {
     void reload();
   }, deps);
+  if (hideEmpty && !shown && !error) return null;
   const body = error ? (
     <Failure error={error} onRetry={() => void reload()} />
   ) : blocks === null ? (

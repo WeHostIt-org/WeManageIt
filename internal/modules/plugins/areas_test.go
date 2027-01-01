@@ -19,7 +19,11 @@ func areaBundle(t *testing.T, version, area string) *pluginkit.Bundle {
 	if area != "" {
 		suggest = `"area":"` + area + `",`
 	}
-	manifest := `{"id":"dev.example.placed","name":"Placed","version":"` + version + `","publisher":"Example","summary":"Has a place","category":"other","license":"MIT","api":9,` + suggest + `
+	api := "9"
+	if area == pluginkit.AreaOwn {
+		api, suggest = "25", suggest+`"ownArea":{"title":"Placed","line":"A place of its own"},`
+	}
+	manifest := `{"id":"dev.example.placed","name":"Placed","version":"` + version + `","publisher":"Example","summary":"Has a place","category":"other","license":"MIT","api":` + api + `,` + suggest + `
 	 "connection":{"fields":[]},"egress":[],
 	 "handlers":{"ping":{"file":"main.ts","export":"ping","mode":"read"}},
 	 "page":{"title":"Placed","tabs":[{"id":"main","label":"Main","sections":[{"type":"facts","source":"ping","items":[{"key":"hello","label":"Hello"}]}]}]}}`
@@ -124,6 +128,27 @@ func TestPluginArea(t *testing.T) {
 	}
 	if got := read(); where(got) != "incidents//incidents" {
 		t.Fatalf("unknown choice: %s", where(got))
+	}
+	// Only a plugin that declares an area of its own (API 25) can have one.
+	if w := put(admin, pluginkit.AreaOwn); w.Code != 400 {
+		t.Fatalf("own: %d %s", w.Code, w.Body)
+	}
+	own := areaBundle(t, "1.3.0", pluginkit.AreaOwn)
+	p = installBundle(t, m, own)
+	if where(p) != "own//own" {
+		t.Fatalf("own: %s", where(p))
+	}
+	if w := put(admin, "observe"); w.Code != 200 {
+		t.Fatalf("own, moved: %d %s", w.Code, w.Body)
+	}
+	if got := read(); where(got) != "observe/observe/own" {
+		t.Fatalf("own, moved: %s", where(got))
+	}
+	if w := put(admin, pluginkit.AreaOwn); w.Code != 200 {
+		t.Fatalf("own again: %d %s", w.Code, w.Body)
+	}
+	if got := read(); where(got) != "own//own" {
+		t.Fatalf("own again: %s", where(got))
 	}
 	// A plugin that is not installed.
 	req := httptest.NewRequest("PUT", "/", strings.NewReader(`{"area":"status"}`)).WithContext(platform.WithUser(ctx, admin))

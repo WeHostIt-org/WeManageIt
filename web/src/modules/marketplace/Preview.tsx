@@ -13,7 +13,14 @@ import {
 } from "react";
 import { ExternalLink, Search } from "lucide-react";
 import { Status, type Tone } from "../../components/workspace";
-import type { Column, Field, Manifest, Tab, View } from "./types";
+import {
+  lands,
+  type Column,
+  type Field,
+  type Manifest,
+  type Tab,
+  type View,
+} from "./types";
 
 const firstShown = 4;
 
@@ -59,15 +66,19 @@ export function LandsIn({ manifest: m }: { manifest: Manifest }) {
     choose(next, true);
   }
   const tab = list[active] ?? list[0];
+  // An area of the plugin's own (API 25), listed under Products.
+  const own = m.ownArea;
   return (
     <figure className="lands-in" aria-labelledby={id + "-caption"}>
       <figcaption id={id + "-caption"}>
-        Lands in <strong>Integrations › {page.title}</strong>
+        Lands in <strong>{lands(m)}</strong>
         <span> · preview with sample data</span>
       </figcaption>
       <div className="lands-frame">
         <div className="lands-head">
-          <span className="lands-crumb">Integrations / {page.title}</span>
+          <span className="lands-crumb">
+            {own ? own.title : `Integrations / ${page.title}`}
+          </span>
           <span className="lands-sample">Sample data</span>
         </div>
         <span className="lands-title">{page.title}</span>
@@ -172,6 +183,10 @@ function outline(s: View | undefined) {
       return `${s.title ?? "View"}: drawn by the plugin`;
     case "console":
       return `${s.title ?? "Console"}: a live console`;
+    case "frame":
+      return `${s.title}: a page of the service itself`;
+    case "quiet":
+      return "Quiet Times: when Servers are left alone";
   }
   return (
     parts.slice(0, 4).join(" · ") +
@@ -189,6 +204,8 @@ function MockSection({ view: v }: { view: View }) {
       chart: "Chart",
       view: "View",
       console: "Console",
+      frame: "Page",
+      quiet: "Quiet Times",
     }[v.type];
   return (
     <section className={"lands-section" + (v.danger ? " danger" : "")}>
@@ -237,6 +254,16 @@ function MockSection({ view: v }: { view: View }) {
       ) : v.type === "console" ? (
         <p className="lands-drawn">
           A live console WeManageIt connects to, shown as plain text.
+        </p>
+      ) : v.type === "quiet" ? (
+        <p className="lands-drawn">
+          WeManageIt draws this: which Servers are left alone, when, and what
+          waits. Nothing is held back until an administrator turns it on.
+        </p>
+      ) : v.type === "frame" ? (
+        <p className="lands-drawn">
+          A page of the service itself, in a closed frame. You sign in there as
+          yourself.
         </p>
       ) : (
         <p className="lands-drawn">

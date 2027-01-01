@@ -110,6 +110,10 @@ func TestTenancyRoles(t *testing.T) {
 	if len(m.Page.Tabs[0].Sections) != 2 || len(m.Page.Tabs[0].Sections[0].Actions) != 1 {
 		t.Error("trimming for a tenant changed the manifest itself")
 	}
+	m.Page.Tabs = append(m.Page.Tabs, Tab{ID: "quiet", Label: "Quiet Times", Sections: []View{{Type: "quiet"}}})
+	if q := m.ForTenant("admin"); len(q.Page.Tabs) != 1 {
+		t.Errorf("a tenant sees the platform's quiet times: %+v", q.Page.Tabs)
+	}
 	m.API = 23
 	if m.TenantAllows("view", "admin") {
 		t.Error("an older manifest reaches a tenant")

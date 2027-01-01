@@ -332,6 +332,7 @@ allow  /api/changes/freezes/{id}
 refuse /api/changes/ical-token
 refuse /api/changes/ical-tokens
 allow  /api/changes/overrides
+allow  /api/changes/quiet
 allow  /api/changes/related
 allow  /api/changes/requests
 allow  /api/changes/timeline

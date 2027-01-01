@@ -85,7 +85,7 @@ func TestAreaSchema(t *testing.T) {
 	if err := json.Unmarshal(b, &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.Properties.API.Maximum != API || strings.Join(s.Properties.Area.Enum, ",") != strings.Join(Areas, ",") {
+	if s.Properties.API.Maximum != API || strings.Join(s.Properties.Area.Enum, ",") != strings.Join(Areas, ",")+","+AreaOwn {
 		t.Fatalf("schema: api %d, areas %v", s.Properties.API.Maximum, s.Properties.Area.Enum)
 	}
 }

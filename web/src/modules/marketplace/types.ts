@@ -99,7 +99,16 @@ export type Detail = {
 };
 
 export type View = {
-  type: "table" | "facts" | "form" | "view" | "chart" | "console";
+  type:
+    | "table"
+    | "facts"
+    | "form"
+    | "view"
+    | "chart"
+    | "console"
+    | "frame"
+    // API 26: when Servers are left alone, drawn by Core.
+    | "quiet";
   title?: string;
   source?: string;
   args?: Record<string, unknown>;
@@ -133,6 +142,8 @@ export type View = {
   requires?: string;
   // API 12: the declared console a console section shows.
   console?: string;
+  // API 25: the connection's url field whose pages a frame shows.
+  address?: string;
   // API 17: a table with rows from every connection of the plugin.
   connections?: "all";
   // API 24: a table's rows as cards, seconds between two reads while the
@@ -142,6 +153,28 @@ export type View = {
   tab?: string;
 };
 
+// eventsTab is the tab Core adds for an API 4 plugin's events. In an area of
+// the plugin's own (API 25) it has a name no page of the product has.
+export const eventsTab = "wmi-events";
+export const ownEventsLabel = "Event Log";
+
+/** ownPages are the sidebar's entries for a plugin's own area: its tabs, those
+ * the connection offers once it has said so, and the events Core keeps. */
+export function ownPages(
+  m: Manifest | undefined,
+  offered?: string[],
+): Pick<Tab, "id" | "label" | "icon">[] {
+  if (!m) return [];
+  return [
+    ...(m.page?.tabs ?? []).filter(
+      (t) => !t.tenantsOnly && (offered ? offered.includes(t.id) : !t.requires),
+    ),
+    ...((m.sources?.length ?? 0) > 0
+      ? [{ id: eventsTab, label: ownEventsLabel, icon: "lucide:activity" }]
+      : []),
+  ];
+}
+
 // Tab is one tab of a plugin's page; requires names a capability (API 5).
 export type Tab = {
   id: string;
@@ -150,6 +183,8 @@ export type Tab = {
   requires?: string;
   // API 24: shown inside tenants only.
   tenantsOnly?: boolean;
+  // API 25: lucide:<name>, beside the tab in the plugin's own area.
+  icon?: string;
 };
 
 // Output is a typed value a Flow step returns or an event carries.
@@ -213,6 +248,8 @@ export type Manifest = {
   // area: the workspace area the plugin suggests, and keywords: other
   // words people search for (plugin API 9).
   area?: string;
+  // API 25: the plugin's page as a workspace area of its own (area "own").
+  ownArea?: { title: string; line: string } | null;
   keywords?: string[] | null;
   // icon (an .svg in the bundle or lucide:<name>) and Flow Builder nodes
   // (plugin API 7).
@@ -329,6 +366,8 @@ export type Contributes = {
   alerts?: { type: string; label: string }[] | null;
   containerPanel?: { label: string; source: string } | null;
   identityTab?: { label: string; source: string } | null;
+  /** API 28: a panel on a person's page, for administrators. */
+  personPanel?: { label: string; source: string } | null;
   workIssuePanel?: { label: string; source: string } | null;
   procedureSteps?:
     { id: string; label: string; targets: string; run: string }[] | null;
@@ -428,6 +467,10 @@ export function contributionLabels(m: Manifest) {
       `Work › ${c.workIssuePanel.label} on issues (reads issue keys, summaries, types, statuses and labels, once an administrator allows it)`,
     );
   if (c.identityTab) out.push(`Identity & access › ${c.identityTab.label}`);
+  if (c.personPanel)
+    out.push(
+      `Identity & access › ${c.personPanel.label} on each person's page (gets their user ID when an administrator opens it)`,
+    );
   for (const s of c.procedureSteps ?? [])
     out.push(`Procedures › step “${s.label}”`);
   for (const k of c.syncKinds ?? [])
@@ -520,6 +563,7 @@ export type Contribution = {
     | "containerPanel"
     | "workIssuePanel"
     | "identityTab"
+    | "personPanel"
     | "procedureStep"
     | "syncKind"
     | "containment"
@@ -731,7 +775,11 @@ export const writes = (m: Manifest) =>
 
 // lands names where a plugin shows up in WeManageIt.
 export const lands = (m: Manifest) =>
-  m.page ? `Integrations › ${m.page.title}` : "Flow Nodes Only";
+  m.ownArea
+    ? `Products › ${m.ownArea.title}`
+    : m.page
+      ? `Integrations › ${m.page.title}`
+      : "Flow Nodes Only";
 
 // adds summarizes what a plugin contributes.
 export function adds(m: Manifest) {
@@ -761,6 +809,20 @@ export function tenantUse(m: Manifest) {
       : "Tenants you turn it on for keep connections of their own.") +
     (names.length > 0 ? ` They may run ${names.join(", ")}.` : "")
   );
+}
+
+/** frames are the connection's address fields whose pages the plugin's page
+ * shows in a frame (API 25), as pluginkit Frames lists them. */
+export function frames(m: Manifest): string[] {
+  const out = new Set<string>();
+  const walk = (list: View[]) => {
+    for (const v of list) {
+      if (v.type === "frame" && v.address) out.add(v.address);
+      if (v.detail) walk(v.detail.sections);
+    }
+  };
+  if (m.api >= 25) for (const t of m.page?.tabs ?? []) walk(t.sections);
+  return [...out];
 }
 
 export function reaches(

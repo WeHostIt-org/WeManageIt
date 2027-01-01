@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -18,7 +19,7 @@ import (
 )
 
 // Contributions put API 3 plugins outside their own page: container
-// panels, an Identity & access tab, alert types, Procedure steps,
+// panels, an Identity & access tab, a panel on a person, alert types, Procedure steps,
 // Resource Sync tables, vulnerability ingress evidence and containment.
 // Core's modules reach them through the adapters below, so none of them
 // knows any plugin.
@@ -27,7 +28,7 @@ import (
 type Contribution struct {
 	Plugin string `json:"plugin"`
 	Name   string `json:"name"`
-	// Kind is containerPanel, identityTab, procedureStep, syncKind,
+	// Kind is containerPanel, identityTab, personPanel, procedureStep, syncKind,
 	// containment, alert, flowStep, event, publish, mesh, siteRoute,
 	// network, secretRotator, signOn or workCustomer.
 	Kind  string `json:"kind"`
@@ -53,6 +54,7 @@ func (m *Module) registerContributions(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins/contributions", m.listContributions)
 	m.registerTools(mux)
 	mux.HandleFunc("POST /api/plugins/{id}/identity-tab", m.identityTab)
+	mux.HandleFunc("POST /api/plugins/{id}/person-panel", m.personPanel)
 	// Under /api/environments/{id}, so the server's own access rules apply.
 	mux.HandleFunc("POST /api/environments/{id}/plugin-panels/{plugin}", m.containerPanel)
 }
@@ -111,6 +113,14 @@ func (m *Module) Contributions(ctx context.Context) ([]Contribution, error) {
 		}
 		if c.IdentityTab != nil {
 			add("identityTab", "", c.IdentityTab.Label, nil)
+		}
+		if x := p.Manifest.PersonPanel(); x != nil {
+			add("personPanel", "", x.Label, nil)
+			// Only the instance's own: a workspace's connection must not
+			// speak about people to administrators.
+			if out[len(out)-1].Connections, err = m.instanceConnections(ctx, &p); err != nil {
+				return nil, err
+			}
 		}
 		if c.WorkIssuePanel != nil && p.Manifest.API >= 13 {
 			add("workIssuePanel", "", c.WorkIssuePanel.Label, nil)
@@ -303,6 +313,48 @@ func (m *Module) identityTab(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.panel(w, r, &p, p.Manifest.Contributes.IdentityTab.Source, in.Connection, in.Args)
+}
+
+// PersonPanelInput names the person whose page is open.
+type PersonPanelInput struct {
+	Connection string `json:"connection,omitempty"`
+	UserID     string `json:"userId"`
+}
+
+// personPanel draws what a plugin adds to one person's page (API 28), for
+// administrators. The handler gets the person's ID and nothing else.
+func (m *Module) personPanel(w http.ResponseWriter, r *http.Request) {
+	if !platform.RequireRole(w, r, "admin") {
+		return
+	}
+	var in PersonPanelInput
+	if !platform.Decode(w, r, &in) {
+		return
+	}
+	p, _, err := m.Plugin(r.Context(), r.PathValue("id"))
+	if err != nil || p.Manifest.PersonPanel() == nil {
+		platform.Error(w, 404, "This plugin adds no panel to people")
+		return
+	}
+	conns, err := m.instanceConnections(r.Context(), &p)
+	if err != nil {
+		platform.Error(w, 500, "Could not load the plugin's connections")
+		return
+	}
+	if !slices.ContainsFunc(conns, func(c ConnectionRef) bool { return c.ID == in.Connection }) {
+		platform.Error(w, 404, "Connection not found")
+		return
+	}
+	var known bool
+	if err := m.DB.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM users WHERE id::text=$1)`, in.UserID).Scan(&known); err != nil {
+		platform.Error(w, 500, "Could not load the person")
+		return
+	}
+	if !known {
+		platform.Error(w, 404, "User not found")
+		return
+	}
+	m.panel(w, r, &p, p.Manifest.PersonPanel().Source, in.Connection, map[string]any{"userId": in.UserID})
 }
 
 func (m *Module) panel(w http.ResponseWriter, r *http.Request, p *Installed, source, conn string, args map[string]any) {
