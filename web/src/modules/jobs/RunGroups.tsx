@@ -7,6 +7,11 @@ import { GroupToggle, many, toggled } from "../../components/Grouped";
 import { ListState, ReadStatus } from "../../components/ListState";
 import { Ago, Status } from "../../components/workspace";
 import { Empty, ErrorBox } from "../../components/ui";
+import {
+  NoneInWorkspace,
+  type WorkspaceView,
+} from "../../components/WorkspaceScope";
+import { areaById, areaTitle } from "../../lib/workspaces";
 import { Pager } from "../resources/Resources";
 import { format, groupQuery, groupsQuery, type Filters } from "./filters";
 import { seconds, spell, stateWords, toneOf, type Job } from "./model";
@@ -50,25 +55,29 @@ export function sectionOf(g: Pick<JobGroup, "current" | "failed">) {
 export function RunGroups({
   filters,
   version,
+  scope,
   run,
   onOpen,
   onClear,
 }: {
   filters: Filters;
   version: unknown;
+  /** The workspace whose jobs show. */
+  scope: WorkspaceView;
   /** The run that is open beside the list. */
   run: string;
   onOpen: (id: string) => void;
   onClear: () => void;
 }) {
   const line = format(filters);
-  const [at, setAt] = useState({ line, offset: 0 });
+  const asked = `${line}@${filters.workspace}`;
+  const [at, setAt] = useState({ asked, offset: 0 });
   // Other filters start at the first page.
-  const offset = at.line === line ? at.offset : 0;
+  const offset = at.asked === asked ? at.offset : 0;
   // The line, not the path, names the question: an age such as after:24h is
   // another moment at every read.
   const read = useRead<JobGroupPage>(
-    `${line}@${offset}`,
+    `${asked}@${offset}`,
     (signal) => get(groupsQuery(filters, offset), signal),
     { version, isEmpty: (p) => p.total === 0 },
   );
@@ -81,20 +90,26 @@ export function RunGroups({
         status={false}
         loading="Loading executions…"
         empty={
-          <Empty
-            title={line ? "No Executions Match" : "No Recent Executions"}
-            action={
-              line ? (
-                <button type="button" onClick={onClear}>
-                  Clear Filters
-                </button>
-              ) : undefined
-            }
-          >
-            {line
-              ? "No job matches these filters."
-              : "Nothing ran in the last 7 days."}
-          </Empty>
+          scope.id && !line ? (
+            <NoneInWorkspace of="Recent Executions" view={scope}>
+              Nothing ran for this workspace's pages in the last 7 days.
+            </NoneInWorkspace>
+          ) : (
+            <Empty
+              title={line ? "No Executions Match" : "No Recent Executions"}
+              action={
+                line ? (
+                  <button type="button" onClick={onClear}>
+                    Clear Filters
+                  </button>
+                ) : undefined
+              }
+            >
+              {line
+                ? "No job matches these filters."
+                : "Nothing ran in the last 7 days."}
+            </Empty>
+          )
         }
       >
         {read.data && (
@@ -104,7 +119,8 @@ export function RunGroups({
             version={version}
             run={run}
             onOpen={onOpen}
-            onOffset={(next) => setAt({ line, offset: next })}
+            all={scope.all}
+            onOffset={(next) => setAt({ asked, offset: next })}
           />
         )}
       </ListState>
@@ -117,6 +133,7 @@ export function GroupTable({
   filters,
   version,
   run,
+  all,
   onOpen,
   onOffset,
 }: {
@@ -124,6 +141,8 @@ export function GroupTable({
   filters: Filters;
   version: unknown;
   run: string;
+  /** Rows of every workspace show, so each names its own. */
+  all?: boolean;
   onOpen: (id: string) => void;
   onOffset: (offset: number) => void;
 }) {
@@ -177,6 +196,9 @@ export function GroupTable({
                     </GroupToggle>
                     <span className="row-detail">
                       <span className="ex-mono">{g.latest.kind}</span>
+                      {all && g.latest.workspace
+                        ? " · " + areaTitle(areaById(g.latest.workspace))
+                        : ""}
                     </span>
                   </th>
                   <td className="ex-state">
@@ -252,7 +274,7 @@ function GroupRuns({
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const read = useRead<Runs>(
-    `${format(filters)}@${group.key}`,
+    `${format(filters)}@${filters.workspace}@${group.key}`,
     (signal) => get(groupQuery(filters, group.key, from), signal),
     { version },
   );

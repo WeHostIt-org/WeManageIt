@@ -1,5 +1,11 @@
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { AlertOctagon, Plus, RefreshCw } from "lucide-react";
 import { Empty, ErrorBox, Field, Modal, TableWrap } from "../../components/ui";
 import {
@@ -25,6 +31,13 @@ import {
 import { poll } from "../../lib/poll";
 import { formatDate, formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import {
+  NoneInWorkspace,
+  WorkspaceNames,
+  WorkspaceScope,
+  useWorkspace,
+} from "../../components/WorkspaceScope";
+import { areaIds, type WorkspaceArea } from "../../lib/workspaces";
 
 // SeverityTag names a severity in words, never by colour alone.
 export function SeverityTag({ severity }: { severity: number }) {
@@ -46,7 +59,14 @@ export function StateText({ incident }: { incident: Incident }) {
   );
 }
 
-export function IncidentRows({ list }: { list: Incident[] }) {
+export function IncidentRows({
+  list,
+  everywhere,
+}: {
+  list: Incident[];
+  /** Incidents of every workspace show, so each names its own. */
+  everywhere?: boolean;
+}) {
   return (
     <TableWrap>
       <table className="inc-table">
@@ -54,6 +74,7 @@ export function IncidentRows({ list }: { list: Incident[] }) {
         <thead>
           <tr>
             <th scope="col">Incident</th>
+            {everywhere && <th scope="col">Workspace</th>}
             <th scope="col">Severity</th>
             <th scope="col">State</th>
             <th scope="col">Commander</th>
@@ -69,6 +90,7 @@ export function IncidentRows({ list }: { list: Incident[] }) {
                   INC-{i.number}: {i.title}
                 </a>
               </td>
+              {everywhere && <WorkspaceNames ids={i.workspaces} />}
               <td>
                 <SeverityTag severity={i.severity} />
               </td>
@@ -246,8 +268,16 @@ export function IncidentsOverview({ role }: { role: Role }) {
   );
 }
 
-// IncidentList lists incidents with filters, and opens one by hand.
-export function IncidentList({ role }: { role: Role }) {
+// IncidentList lists incidents with filters, and opens one by hand. area is
+// the workspace whose own tab this is; its incidents come first.
+export function IncidentList({
+  role,
+  area,
+}: {
+  role: Role;
+  area?: WorkspaceArea;
+}) {
+  const scope = useWorkspace(area, /^#Incidents(\?|$)/);
   const [state, setState] = useState("open");
   const [severity, setSeverity] = useState("");
   const [q, setQ] = useState("");
@@ -256,21 +286,28 @@ export function IncidentList({ role }: { role: Role }) {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
   const operator = allows(role, "operator");
+  // Only the answer to what is asked now shows.
+  const asked = useRef("");
   const load = useCallback(() => {
     const params = new URLSearchParams({ state, limit: "100" });
     if (severity) params.set("severity", severity);
     if (q) params.set("q", q);
     if (mine) params.set("mine", "true");
-    api<IncidentPage>("/incidents?" + params)
+    if (scope.id) params.set("workspace", scope.id);
+    const path = "/incidents?" + params;
+    asked.current = path;
+    api<IncidentPage>(path)
       .then((p) => {
+        if (asked.current !== path) return;
         setPage(p);
         setError("");
       })
-      .catch((e) => setError(message(e)));
-  }, [state, severity, q, mine]);
+      .catch((e) => asked.current === path && setError(message(e)));
+  }, [state, severity, q, mine, scope.id]);
   useEffect(() => {
     load();
   }, [load]);
+  const narrowed = state !== "open" || !!severity || !!q || mine;
   const newButton = operator && (
     <button type="button" className="primary" onClick={() => setCreating(true)}>
       <Plus size={16} aria-hidden="true" /> Declare Incident
@@ -291,6 +328,13 @@ export function IncidentList({ role }: { role: Role }) {
         }
       />
       <ErrorBox error={error} />
+      {scope.own && (
+        <WorkspaceScope
+          area={scope.own}
+          all={scope.all}
+          onChange={scope.show}
+        />
+      )}
       <div className="inc-filters" role="search">
         <label>
           State{" "}
@@ -332,11 +376,16 @@ export function IncidentList({ role }: { role: Role }) {
           Mine
         </label>
       </div>
-      {page && page.items.length === 0 ? (
+      {page && page.items.length === 0 && scope.id && !narrowed ? (
+        <NoneInWorkspace of="Open Incidents" view={scope}>
+          No open incident was declared here or names something of this
+          workspace.
+        </NoneInWorkspace>
+      ) : page && page.items.length === 0 ? (
         <Empty
           title="No Incidents"
           action={
-            state !== "open" || severity || q || mine ? (
+            narrowed ? (
               <button
                 type="button"
                 onClick={() => {
@@ -360,7 +409,7 @@ export function IncidentList({ role }: { role: Role }) {
       ) : (
         <Panel title="Incidents" flush>
           {page ? (
-            <IncidentRows list={page.items} />
+            <IncidentRows list={page.items} everywhere={scope.all} />
           ) : (
             <LoadingPlaceholder label="Loading…" inset />
           )}
@@ -368,6 +417,7 @@ export function IncidentList({ role }: { role: Role }) {
       )}
       {creating && (
         <DeclareIncident
+          workspace={area && areaIds[area]}
           onClose={() => setCreating(false)}
           onSaved={(i) => {
             setCreating(false);
@@ -380,9 +430,12 @@ export function IncidentList({ role }: { role: Role }) {
 }
 
 export function DeclareIncident({
+  workspace,
   onClose,
   onSaved,
 }: {
+  /** The id of the workspace it is declared in, which keeps listing it. */
+  workspace?: string;
   onClose: () => void;
   onSaved: (i: Incident) => void;
 }) {
@@ -396,7 +449,12 @@ export function DeclareIncident({
     setBusy(true);
     try {
       onSaved(
-        await api<Incident>("/incidents", "POST", { title, summary, severity }),
+        await api<Incident>("/incidents", "POST", {
+          title,
+          summary,
+          severity,
+          workspace,
+        }),
       );
     } catch (err) {
       setError(message(err));

@@ -53,6 +53,7 @@ test("filters survive the page's address, and unknown ones are dropped", () => {
     actor: "ada",
     q: "rule",
     hours: "168",
+    workspace: "security-access",
   };
   assert.deepEqual(filtersFrom(changesHref(f)), f);
   assert.equal(changesHref(), "#Recent%20changes");
@@ -60,6 +61,32 @@ test("filters survive the page's address, and unknown ones are dropped", () => {
     filtersFrom("#Recent%20changes?areas=nope&hours=5"),
     noFilters,
   );
+});
+
+test("a workspace asks for its own areas of changes", () => {
+  const f = filtersFrom("#Recent%20changes?workspace=security-access"),
+    asked = (g: typeof f) =>
+      new URLSearchParams(timelinePath(g, 0).split("?")[1]).get("areas");
+  assert.equal(asked(f), "firewall,secrets,access");
+  assert.equal(asked({ ...f, areas: ["secrets"] }), "secrets");
+  assert.equal(asked(noFilters), null);
+  // Another workspace's area, or a workspace without any, is dropped.
+  assert.deepEqual(
+    filtersFrom("#Recent%20changes?workspace=backup-recovery&areas=cloud")
+      .areas,
+    [],
+  );
+  assert.deepEqual(filtersFrom("#Recent%20changes?workspace=docs"), noFilters);
+  const out = renderToStaticMarkup(
+    <ChangeFilters filters={f} servers={[]} onChange={() => {}} />,
+  );
+  assert.match(out, /Secrets/);
+  assert.doesNotMatch(out, /Deployments/);
+  // Every workspace's changes name theirs.
+  const table = renderToStaticMarkup(
+    <ChangeTable changes={[change({ area: "backups" })]} everywhere />,
+  );
+  assert.match(table, /Workspace[\s\S]*Backup &amp; Recovery/);
 });
 
 test("a page asks for its time and the one before it by its cursor", () => {

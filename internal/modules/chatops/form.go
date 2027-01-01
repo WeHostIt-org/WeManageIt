@@ -7,8 +7,6 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
-
-	"wemanageit/internal/platform/tenant"
 )
 
 // Forms ask for what a command still needs. They open for a command sent
@@ -112,7 +110,7 @@ func (s *session) form(ctx context.Context, cmd parsed) *Form {
 
 func (s *session) ownForm(ctx context.Context, cmd parsed) *Form {
 	x := *cmd.own
-	if s.c.tenant != tenant.Platform || s.narrowed(ctx, "/"+x.Name, x.Rules, true) != nil {
+	if s.narrowed(ctx, "/"+x.Name, x.Rules, true) != nil {
 		return nil
 	}
 	given := func(in Input) bool { return strings.TrimSpace(cmd.typed[in.Name]) != "" }
@@ -183,10 +181,22 @@ func (s *session) builtInForm(ctx context.Context, cmd parsed) *Form {
 			{Name: "message", Label: "What is wrong", Long: true, Required: true, Value: rest},
 		}}
 	}
+	description := ""
+	if q := s.e.Quote; q != nil {
+		// The message fills in the form; the person reads it before sending.
+		first, _, _ := strings.Cut(strings.TrimSpace(q.Text), "\n")
+		rest, description = clip(oneLine(first), 200), clip(strings.TrimSpace(q.Text), 800)
+		if q.Author != "" {
+			description += "\n\nWritten by " + q.Author + " in chat."
+		}
+		if q.Link != "" {
+			description += "\n" + q.Link
+		}
+	}
 	return &Form{ID: "wmi:issue", Title: "Create an Issue", Fields: []FormField{
 		{Name: "project", Label: "Project", Help: "The project's key, such as OPS", Choices: s.pickable(ctx, "project"), Required: true, Value: arg(0)},
 		{Name: "summary", Label: "Summary", Required: true, Value: rest},
-		{Name: "description", Label: "Description", Long: true},
+		{Name: "description", Label: "Description", Long: true, Value: strings.TrimSpace(description)},
 	}}
 }
 
@@ -256,7 +266,7 @@ func (s *session) sent(e Event) (parsed, error) {
 	case "own":
 		id, alert, _ := strings.Cut(rest, ":")
 		x, ok := s.cfg.ownID(id)
-		if !ok || s.c.tenant != tenant.Platform {
+		if !ok {
 			return parsed{name: "unknown"}, gone
 		}
 		p := parsed{name: x.Name, own: &x, typed: map[string]string{}, args: []string{id, alert}}

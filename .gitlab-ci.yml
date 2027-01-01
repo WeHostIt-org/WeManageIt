@@ -268,7 +268,10 @@ release-tool:
       # needs about 18,000 locks: more than the default lock table holds.
       # go-test runs several packages at once, each opening a pool of 40 or
       # more connections: the default 100 ran out (SQLSTATE 53300).
-      command: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=400"]
+      # The database is thrown away with the job, so nothing waits for the
+      # runner's disk: a commit or a DROP DATABASE there took so long that
+      # tests ran out of time.
+      command: ["postgres", "-c", "max_locks_per_transaction=256", "-c", "max_connections=400", "-c", "fsync=off", "-c", "synchronous_commit=off", "-c", "full_page_writes=off"]
   variables:
     POSTGRES_USER: wmi
     POSTGRES_PASSWORD: ci-test-only
@@ -1034,6 +1037,8 @@ release:
         exit 0
       fi
     - . release/release.env
+    # The images carry the Wiki, whose Release Notes then include this release.
+    - cp release/CHANGELOG.md CHANGELOG.md
     # Sourcing only sets shell variables; export the ones child processes
     # (scripts/release-sign.sh) read. Not `set -a`: see RELEASE_REASON above.
     - export VERSION VERSION_MINOR VERSION_MAJOR PREVIOUS_VERSION BUMP
@@ -1181,7 +1186,8 @@ publish-docs:
       fi
     # The docs-bundle artifact says version dev; build it again for this
     # release (the script needs nothing from node_modules), with the page of
-    # this release's own comparison with Grafana.
+    # this release's own comparison with Grafana, and with its changelog.
+    - cp release/CHANGELOG.md CHANGELOG.md
     - cd web
     - |
       if [ -s ../grafana-comparison/report.json ]; then

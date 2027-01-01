@@ -1,6 +1,8 @@
 import { assert, test } from "../observe/lib/testing";
 import { body, draftOf, requestIn, setupSteps } from "./model";
 
+const never = { dials: false, dialSettings: [], dialSecrets: [] };
+
 test("a connection's body keeps only its platform's fields", () => {
   const d = {
     ...draftOf(),
@@ -19,6 +21,7 @@ test("a connection's body keeps only its platform's fields", () => {
     settings: ["teamId"],
     secrets: ["botToken", "signingSecret"],
     appOnly: false,
+    ...never,
   });
   assert.equal(out.name, "Ops");
   assert.deepEqual(out.settings, { teamId: "T1" });
@@ -44,6 +47,10 @@ test("editing a connection never carries its secrets", () => {
     configured: ["asToken"],
     confirmIn: "chat",
     allowPrivate: false,
+    dialOut: false,
+    dialState: "",
+    dialProblem: "",
+    dialAt: null,
     addresses: ["203.0.113.7/32", "2001:db8::/32"],
     channels: [],
     endpoint: "/hooks/chatops/1",
@@ -63,6 +70,7 @@ test("a platform that does not prove who asks confirms in the app", () => {
     settings: ["server"],
     secrets: [],
     appOnly: true,
+    ...never,
   };
   const d = {
     ...draftOf(),
@@ -85,7 +93,42 @@ test("a chat link names the request it asks to confirm", () => {
   assert.equal(requestIn("#Alerts?request=abc"), "");
 });
 
+test("which side connects decides the fields that are sent", () => {
+  const p = {
+    name: "discord",
+    label: "Discord",
+    settings: ["applicationId", "publicKey"],
+    secrets: ["botToken"],
+    appOnly: false,
+    dials: true,
+    dialSettings: ["applicationId"],
+    dialSecrets: ["botToken"],
+  };
+  const d = {
+    ...draftOf(),
+    dialOut: true,
+    settings: { applicationId: "1", publicKey: "ab" },
+    secrets: { botToken: "t" },
+  };
+  assert.deepEqual(body(d, p).settings, { applicationId: "1" });
+  assert.equal(body(d, p).dialOut, true);
+  assert.deepEqual(body({ ...d, dialOut: false }, p).settings, d.settings);
+  // A platform that cannot be connected to keeps calling WeManageIt.
+  assert.equal(body(d, { ...p, ...never }).dialOut, false);
+});
+
 test("every platform has setup steps", () => {
-  for (const p of ["discord", "slack", "telegram", "mattermost", "matrix"])
-    assert.ok(setupSteps(p, "https://wmi.example.com/hooks/chatops/1").length);
+  const at = "https://wmi.example.com/hooks/chatops/1";
+  for (const p of [
+    "discord",
+    "slack",
+    "teams",
+    "googlechat",
+    "telegram",
+    "mattermost",
+    "matrix",
+  ])
+    assert.ok(setupSteps(p, at).length);
+  for (const p of ["discord", "slack"])
+    assert.ok(!setupSteps(p, at, true).join().includes(at));
 });

@@ -9,7 +9,7 @@ export const repoPath = (file: string) =>
 
 const intro = `# Release Notes
 
-Every release, newest first. A release's own notes are written after it is built, so the newest one here can be the release before yours. **Help → What's New** has what matters most in the version you run.
+Every release up to this version, newest first. **Help → What's New** has what matters most in the version you run.
 `;
 
 // releaseNotes is CHANGELOG.md as the Wiki shows it. The release job writes

@@ -41,7 +41,7 @@ import (
 
 // Tables lists the module's tables, all tenant-owned.
 var Tables = []string{"chatops_connections", "chatops_channels", "chatops_links", "chatops_codes", "chatops_seen",
-	"chatops_requests", "chatops_posts", "chatops_activity", "chatops_rate", "chatops_config", "chatops_config_versions", "chatops_runs"}
+	"chatops_requests", "chatops_posts", "chatops_activity", "chatops_rate", "chatops_config", "chatops_config_versions", "chatops_runs", "chatops_postings", "chatops_rooms"}
 
 // The schema creates the tables without tenant_id: tenancy.Own adds it with
 // its policies, and the indexes that name it come after. IDs are Core's, so
@@ -190,6 +190,69 @@ const indexesV3 = `
 CREATE INDEX chatops_runs_run ON chatops_runs(tenant_id,run);
 INSERT INTO module_migrations VALUES('chatops',3);`
 
+// The fourth version holds boards and reports, and what people are told
+// privately.
+const schemaV4 = `
+CREATE TABLE chatops_postings(
+ id uuid PRIMARY KEY,
+ kind text NOT NULL CHECK(kind IN ('board','report')),
+ name text NOT NULL CHECK(length(name) BETWEEN 1 AND 80),
+ channel_id uuid NOT NULL REFERENCES chatops_channels(id) ON DELETE CASCADE,
+ user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+ enabled boolean NOT NULL DEFAULT true,
+ spec jsonb NOT NULL,
+ message text NOT NULL DEFAULT '',
+ state jsonb NOT NULL DEFAULT '{}',
+ problem text NOT NULL DEFAULT '',
+ version integer NOT NULL DEFAULT 1,
+ last_at timestamptz,
+ next_at timestamptz NOT NULL,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE chatops_links ADD COLUMN notify text[] NOT NULL DEFAULT '{}' CHECK(cardinality(notify)<=10);
+ALTER TABLE chatops_links ADD COLUMN direct text NOT NULL DEFAULT '';
+ALTER TABLE chatops_links ADD COLUMN told jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE chatops_links ADD COLUMN told_problem text NOT NULL DEFAULT '';`
+
+const indexesV4 = `
+CREATE INDEX chatops_postings_due ON chatops_postings(tenant_id,next_at) WHERE enabled;
+INSERT INTO module_migrations VALUES('chatops',4);`
+
+// schemaV5 is the assistant in chat: the conversation a person's questions
+// from a channel go on in. A connection may be made by Core itself.
+const schemaV5 = `
+ALTER TABLE chatops_connections DROP CONSTRAINT chatops_connections_provider_check;
+ALTER TABLE chatops_connections ADD CONSTRAINT chatops_connections_provider_check CHECK(provider IN ('discord','slack','teams','googlechat','telegram','matrix','mattermost'));
+ALTER TABLE chatops_links ADD COLUMN asked text NOT NULL DEFAULT '';
+ALTER TABLE chatops_links ADD COLUMN asked_channel text NOT NULL DEFAULT '';
+ALTER TABLE chatops_links ADD COLUMN asked_at timestamptz;
+ALTER TABLE chatops_connections ADD COLUMN dial_out boolean NOT NULL DEFAULT false;
+ALTER TABLE chatops_connections ADD COLUMN dial_state text NOT NULL DEFAULT '';
+ALTER TABLE chatops_connections ADD COLUMN dial_problem text NOT NULL DEFAULT '';
+ALTER TABLE chatops_connections ADD COLUMN dial_at timestamptz;
+ALTER TABLE chatops_postings DROP CONSTRAINT chatops_postings_kind_check;
+ALTER TABLE chatops_postings ADD CONSTRAINT chatops_postings_kind_check CHECK(kind IN ('board','report','room'));
+CREATE TABLE chatops_rooms(
+ id uuid PRIMARY KEY,
+ posting_id uuid NOT NULL REFERENCES chatops_postings(id) ON DELETE CASCADE,
+ incident_id text NOT NULL,
+ number bigint NOT NULL,
+ channel text NOT NULL,
+ message text NOT NULL DEFAULT '',
+ place text NOT NULL DEFAULT '',
+ thread text NOT NULL DEFAULT '',
+ link text NOT NULL DEFAULT '',
+ own boolean NOT NULL DEFAULT false,
+ last_event bigint NOT NULL DEFAULT 0,
+ shown text NOT NULL DEFAULT '',
+ closed_at timestamptz,
+ created_at timestamptz NOT NULL);`
+
+const indexesV5 = `
+CREATE UNIQUE INDEX chatops_rooms_one ON chatops_rooms(tenant_id,posting_id,incident_id);
+CREATE INDEX chatops_rooms_place ON chatops_rooms(tenant_id,place) WHERE closed_at IS NULL;
+INSERT INTO module_migrations VALUES('chatops',5);`
+
 // Limits. A person's own commands are counted before their channel's, and
 // those before the connection's, so one busy account or channel does not
 // lock out everyone.
@@ -254,12 +317,19 @@ type Module struct {
 	// RunStates are executions as they are now, by ID; one that is gone is
 	// left out.
 	RunStates func(ctx context.Context, ids []string) (map[string]RunState, error)
+	// FailedRuns are the executions a person started that failed after a time,
+	// the oldest first.
+	FailedRuns func(ctx context.Context, username string, after time.Time) ([]OwnRun, error)
+	// PublicStatus is a published status page by ID, false when there is none.
+	PublicStatus func(ctx context.Context, id string) (PublicPage, bool, error)
 	// Usage is a server's cpu, memory or disk use in percent over the time
 	// until now, for the charts of alerts.
 	Usage func(ctx context.Context, environmentID, metric string, back time.Duration) ([]float64, error)
 	// RunbookFor is the published Runbook linked to what an alert is about,
 	// "" for none.
 	RunbookFor func(ctx context.Context, a alerts.Alert) string
+	// Ask is the AI Assistant answering a person, who may read its refusals.
+	Ask func(ctx context.Context, u platform.User, conversation, question string) (Asked, error)
 	// InGroup reports whether a person is in a WeManageIt group.
 	InGroup func(ctx context.Context, userID, groupID string) bool
 	// Client and Hosts replace the guarded client and the hosted platforms'
@@ -273,11 +343,15 @@ type Module struct {
 
 	work  sync.WaitGroup
 	slots chan struct{}
+	// asking are the assistant's answers being written, which take longer.
+	asking chan struct{}
 
 	// unverified counts requests nobody verified, events those that were.
 	unverified, events minuteCounts
 
 	asked suggestions
+
+	vouching vouching
 
 	openMu sync.Mutex
 	opened map[string]openedSecrets
@@ -366,7 +440,7 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 	if err = tx.QueryRow(ctx, `SELECT COALESCE(max(version),0) FROM module_migrations WHERE module='chatops'`).Scan(&applied); err != nil {
 		return nil, err
 	}
-	steps := []struct{ schema, indexes string }{{schemaV1, indexesV1}, {schemaV2, indexesV2}, {schemaV3, indexesV3}}
+	steps := []struct{ schema, indexes string }{{schemaV1, indexesV1}, {schemaV2, indexesV2}, {schemaV3, indexesV3}, {schemaV4, indexesV4}, {schemaV5, indexesV5}}
 	steps = steps[min(applied, len(steps)):]
 	for _, x := range steps {
 		if _, err = tx.Exec(ctx, x.schema); err != nil {
@@ -383,15 +457,21 @@ func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module,
 			return nil, err
 		}
 	}
-	return &Module{DB: db, Vault: vault, slots: make(chan struct{}, 16)}, tx.Commit(ctx)
+	return &Module{DB: db, Vault: vault, slots: make(chan struct{}, 16), asking: make(chan struct{}, 6)}, tx.Commit(ctx)
 }
 
-// Run removes what has expired, until ctx ends.
+// Run removes what has expired, sends boards and reports, and tells people
+// their news, until ctx ends.
 func (m *Module) Run(ctx context.Context) {
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	soon := time.NewTicker(followEvery)
 	defer soon.Stop()
+	posts := time.NewTicker(postEvery)
+	defer posts.Stop()
+	go m.dialAll(ctx)
+	people := time.NewTicker(personalEvery)
+	defer people.Stop()
 	for {
 		if err := m.prune(tenant.AsPlatform(ctx)); err != nil && ctx.Err() == nil {
 			slog.WarnContext(ctx, "ChatOps: removing expired rows failed", "error", err)
@@ -403,6 +483,14 @@ func (m *Module) Run(ctx context.Context) {
 			case <-soon.C:
 				if err := m.followUp(ctx); err != nil && ctx.Err() == nil {
 					slog.WarnContext(ctx, "ChatOps: looking for ended executions failed", "error", err)
+				}
+			case <-posts.C:
+				if err := m.postDue(ctx); err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "ChatOps: looking for boards and reports failed", "error", err)
+				}
+			case <-people.C:
+				if err := m.tellPeople(ctx); err != nil && ctx.Err() == nil {
+					slog.WarnContext(ctx, "ChatOps: looking for news for people failed", "error", err)
 				}
 			case <-t.C:
 				again = false
@@ -422,6 +510,7 @@ func (m *Module) prune(ctx context.Context) error {
 		{`DELETE FROM chatops_requests WHERE expires_at<$1`, now.Add(-24 * time.Hour)},
 		{`DELETE FROM chatops_activity WHERE at<$1`, now.Add(-activityLife)},
 		{`DELETE FROM chatops_posts WHERE created_at<$1`, now.Add(-activityLife)},
+		{`DELETE FROM chatops_rooms WHERE closed_at<$1`, now.Add(-activityLife)},
 		{`DELETE FROM chatops_runs WHERE created_at<$1`, now.Add(-followLife)},
 		{`DELETE FROM chatops_rate WHERE window_start<$1`, now.Add(-time.Hour)},
 	} {
@@ -477,6 +566,13 @@ type Connection struct {
 	// as addresses or ranges; none means any.
 	Addresses []string  `json:"addresses"`
 	Channels  []Channel `json:"channels"`
+	// DialOut says that Core connects to the platform, so that the platform
+	// needs no way to reach Core. DialState is then connecting, connected or
+	// problem, since DialAt, and DialProblem says why.
+	DialOut     bool       `json:"dialOut"`
+	DialState   string     `json:"dialState"`
+	DialProblem string     `json:"dialProblem"`
+	DialAt      *time.Time `json:"dialAt"`
 	// Endpoint is the address the platform posts to.
 	Endpoint      string     `json:"endpoint"`
 	Version       int        `json:"version"`
@@ -505,10 +601,10 @@ type Channel struct {
 
 // Groups are the command groups a channel allows, in the order the form
 // lists them.
-var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "incidents", "page", "containers", "power", "logs", "deploy", "backups", "run", "approvals", "issues", "killswitch"}
+var Groups = []string{"status", "alerts", "oncall", "observe", "alert-actions", "incidents", "page", "containers", "power", "logs", "deploy", "backups", "run", "approvals", "issues", "ask", "killswitch"}
 
 func (m *Module) connections(ctx context.Context, where string, args ...any) ([]Connection, error) {
-	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,addresses,version,last_event_at,last_refused_at,created_at,tenant_id
+	rows, err := m.DB.Query(ctx, `SELECT id::text,provider,name,enabled,settings,secrets,confirm_in,allow_private,addresses,version,last_event_at,last_refused_at,created_at,tenant_id,dial_out,dial_state,dial_problem,dial_at
  FROM chatops_connections WHERE `+where+` ORDER BY lower(name)`, args...)
 	if err != nil {
 		return nil, err
@@ -518,7 +614,7 @@ func (m *Module) connections(ctx context.Context, where string, args ...any) ([]
 		var settings []byte
 		var sealed string
 		var t int64
-		if err := row.Scan(&c.ID, &c.Provider, &c.Name, &c.Enabled, &settings, &sealed, &c.ConfirmIn, &c.AllowPrivate, &c.Addresses, &c.Version, &c.LastEventAt, &c.LastRefusedAt, &c.CreatedAt, &t); err != nil {
+		if err := row.Scan(&c.ID, &c.Provider, &c.Name, &c.Enabled, &settings, &sealed, &c.ConfirmIn, &c.AllowPrivate, &c.Addresses, &c.Version, &c.LastEventAt, &c.LastRefusedAt, &c.CreatedAt, &t, &c.DialOut, &c.DialState, &c.DialProblem, &c.DialAt); err != nil {
 			return c, err
 		}
 		c.tenant = tenant.ID(t)
@@ -666,6 +762,9 @@ type refusal struct {
 }
 
 func (e refusal) Error() string { return e.message }
+
+// Refusal is a refusal a hook gives; the person reads its words.
+func Refusal(status int, message string) error { return refuse(status, message) }
 
 func refuse(status int, message string) error { return refusal{status, message} }
 

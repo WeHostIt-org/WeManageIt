@@ -131,10 +131,30 @@ func allowed(patterns []string, entry string) bool {
 	return false
 }
 
-// CompareBaseline lists how current facts differ from a baseline.
+// readSections is Snapshot of only the sections the facts can speak for: a
+// scan reads the facts its benchmarks need, and reading one may fail.
+func readSections(facts map[string]any) map[string][]string {
+	out := Snapshot(facts)
+	for _, section := range baselineSections {
+		family := section
+		if section == "privileged" {
+			family = "groups"
+		}
+		if _, ok := facts[family]; !ok {
+			delete(out, section)
+		}
+	}
+	return out
+}
+
+// CompareBaseline lists how current facts differ from a baseline, in the
+// sections that were read.
 func CompareBaseline(b Baseline, current map[string][]string) []DriftItem {
 	items := []DriftItem{}
 	for _, section := range baselineSections {
+		if _, read := current[section]; !read {
+			continue
+		}
 		want := map[string]string{}
 		for _, e := range b.Snapshot[section] {
 			want[entryName(e)] = e
@@ -238,7 +258,10 @@ func (m *Module) compareBaseline(ctx context.Context, server AssetInfo, facts ma
 	if !ok {
 		return nil
 	}
-	current := Snapshot(facts)
+	current := readSections(facts)
+	if len(current) == 0 {
+		return nil
+	}
 	items := CompareBaseline(b, current)
 	// Package versions changed by reviewed host update plans or remediation
 	// runs since the baseline was approved advance the baseline.
@@ -268,6 +291,26 @@ func (m *Module) compareBaseline(ctx context.Context, server AssetInfo, facts ma
 		}
 	}
 	fmt.Fprintf(out, "Baseline %s: %d difference(s).\n", b.Name, len(items))
+	// What earlier scans found in the sections this one did not read stays.
+	rows, err := m.DB.Query(ctx, `SELECT key,kind,desired,actual,diff FROM compliance_drift WHERE detector='host' AND asset=$1 AND resolved_at IS NULL ORDER BY key`, server.Key)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var it DriftItem
+		if err := rows.Scan(&it.Key, &it.Kind, &it.Desired, &it.Actual, &it.Diff); err != nil {
+			return err
+		}
+		section, _, _ := strings.Cut(it.Key, " ")
+		if _, read := current[section]; !read {
+			items = append(items, it)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows.Close()
 	return m.recordDrift(ctx, "host", server, items, jobID)
 }
 

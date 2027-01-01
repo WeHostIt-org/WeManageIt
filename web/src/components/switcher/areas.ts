@@ -48,7 +48,7 @@ export const areaGroups: AreaGroup[] = [
   {
     title: "Team",
     about: "Plan, write and ask",
-    areas: ["Work", "Docs", "Artificial intelligence"],
+    areas: ["Work", "Business", "Docs", "Artificial intelligence"],
   },
   {
     title: "Connect",
@@ -75,6 +75,7 @@ export const areaLines: Record<WorkspaceArea, string> = {
   "Web views": "Other tools, embedded in one place",
   "File sharing": "Shared folders and transfer links",
   Work: "Projects, boards, sprints and requests",
+  Business: "Customers, contacts and your own people",
   Advertising: "Ads, campaigns and spend at every network",
   Docs: "Your team's pages, runbooks and how-tos",
   "Artificial intelligence": "Assistants, providers and the AI policy",

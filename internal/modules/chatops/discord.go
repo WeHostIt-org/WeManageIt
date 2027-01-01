@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -21,14 +22,21 @@ import (
 
 var snowflake = regexp.MustCompile(`^[0-9]{5,25}$`)
 
+// quoteIssue is the name of the action that makes an issue from a message.
+const quoteIssue = "Create Work Issue"
+
 const discordAPI = "https://discord.com/api/v10"
 
 var _ = provider(&Provider{
 	Name: "discord", Label: "Discord",
 	Settings: []string{"applicationId", "publicKey"}, Secrets: []string{"botToken"},
+	DialSettings: []string{"applicationId"}, DialSecrets: []string{"botToken"}, Dial: discordDial,
 	Check: func(c Connection) error {
 		if !snowflake.MatchString(c.Settings["applicationId"]) {
 			return refuse(400, "The application ID is a number from the application's General Information page")
+		}
+		if c.DialOut {
+			return nil
 		}
 		if k, err := hex.DecodeString(c.Settings["publicKey"]); err != nil || len(k) != ed25519.PublicKeySize {
 			return refuse(400, "The public key is 64 hexadecimal characters from the application's General Information page")
@@ -70,13 +78,81 @@ var _ = provider(&Provider{
 		if err := discordAnnounce(ctx, m, c); err != nil {
 			return "", err
 		}
+		if c.DialOut {
+			return "The /wmi command is registered. Leave the application's Interactions Endpoint URL empty: WeManageIt connects to Discord.", nil
+		}
 		return "The /wmi command is registered. Now set the application's Interactions Endpoint URL to " + endpoint + ".", nil
+	},
+	Pin: func(ctx context.Context, m *Module, c Connection, channel, message string) error {
+		return m.call(ctx, c, "PUT", m.address(c, discordAPI)+"/channels/"+url.PathEscape(channel)+"/messages/pins/"+url.PathEscape(message), discordAuth(c), nil, nil)
+	},
+	Thread: discordThread,
+	Room:   discordRoom,
+	Close: func(ctx context.Context, m *Module, c Connection, p place, own bool) error {
+		in := map[string]any{"archived": true}
+		if own {
+			// A channel cannot be closed, so its name says it.
+			var now struct {
+				Name string `json:"name"`
+			}
+			if err := m.call(ctx, c, "GET", m.address(c, discordAPI)+"/channels/"+url.PathEscape(p.Channel), discordAuth(c), nil, &now); err != nil {
+				return err
+			}
+			in = map[string]any{"name": clip("closed-"+strings.TrimPrefix(now.Name, "closed-"), 100)}
+		}
+		return m.call(ctx, c, "PATCH", m.address(c, discordAPI)+"/channels/"+url.PathEscape(p.Channel), discordAuth(c), in, nil)
+	},
+	Direct: func(ctx context.Context, m *Module, c Connection, user string) (string, error) {
+		var out struct {
+			ID string `json:"id"`
+		}
+		err := m.call(ctx, c, "POST", m.address(c, discordAPI)+"/users/@me/channels", discordAuth(c), map[string]string{"recipient_id": user}, &out)
+		return out.ID, err
 	},
 	Announce:  discordAnnounce,
 	Suggested: discordSuggested,
 	Modal:     discordModal,
 	MaxFields: 5,
 })
+
+type discordChannel struct {
+	ID         string            `json:"id"`
+	Guild      string            `json:"guild_id"`
+	Parent     *string           `json:"parent_id"`
+	Overwrites []json.RawMessage `json:"permission_overwrites"`
+}
+
+func (x discordChannel) place(guild string) place {
+	return place{Channel: x.ID, Link: "https://discord.com/channels/" + guild + "/" + x.ID}
+}
+
+// discordThread is a thread under a message, which Discord keeps for a week
+// after the last word.
+func discordThread(ctx context.Context, m *Module, c Connection, channel, message, name string) (place, error) {
+	var out discordChannel
+	err := m.call(ctx, c, "POST", m.address(c, discordAPI)+"/channels/"+url.PathEscape(channel)+"/messages/"+url.PathEscape(message)+"/threads", discordAuth(c), map[string]any{"name": clip(name, 100), "auto_archive_duration": 10080}, &out)
+	if err == nil && out.ID == "" {
+		err = errors.New("Discord made no thread")
+	}
+	return out.place(out.Guild), err
+}
+
+// discordRoom is a channel in the same category that the same people see.
+func discordRoom(ctx context.Context, m *Module, c Connection, channel, name string) (place, error) {
+	var beside, out discordChannel
+	if err := m.call(ctx, c, "GET", m.address(c, discordAPI)+"/channels/"+url.PathEscape(channel), discordAuth(c), nil, &beside); err != nil {
+		return place{}, err
+	}
+	if !snowflake.MatchString(beside.Guild) {
+		return place{}, errors.New("the channel is not in a Discord server")
+	}
+	in := map[string]any{"name": name, "type": 0, "parent_id": beside.Parent, "permission_overwrites": append([]json.RawMessage{}, beside.Overwrites...)}
+	err := m.call(ctx, c, "POST", m.address(c, discordAPI)+"/guilds/"+beside.Guild+"/channels", discordAuth(c), in, &out)
+	if err == nil && out.ID == "" {
+		err = errors.New("Discord made no channel")
+	}
+	return out.place(beside.Guild), err
+}
 
 // discordAnnounce registers /wmi and the administrators' commands that the
 // connection's channels take. The list replaces the earlier one.
@@ -121,6 +197,13 @@ func discordAnnounce(ctx context.Context, m *Module, c Connection) error {
 		}
 		list = append(list, map[string]any{"name": x.Name, "type": 1, "description": clip(x.Help, 100), "options": options})
 	}
+	if cfg.publicIn(c) {
+		list = append(list, map[string]any{"name": "status", "type": 1, "description": "How our services are doing", "options": []map[string]any{}})
+	}
+	if x, _ := specOf("issue"); (&session{m: m, c: c}).offered(x) && slices.ContainsFunc(c.Channels, func(ch Channel) bool { return slices.Contains(ch.Commands, x.group) }) {
+		// An entry in the menu of every message, under Apps.
+		list = append(list, map[string]any{"name": quoteIssue, "type": 3})
+	}
 	return m.call(ctx, c, "PUT", m.address(c, discordAPI)+"/applications/"+c.Settings["applicationId"]+"/commands", discordAuth(c), list, nil)
 }
 
@@ -142,7 +225,7 @@ var discordInputs = map[string][]discordInput{
 	"ack":        {{name: "alert", help: "The alert's number", list: "alert"}},
 	"silence":    {{name: "alert", help: "The alert's number", list: "alert"}, {name: "time", help: "For how long, such as 1h", optional: true, list: "time"}},
 	"resolve":    {{name: "alert", help: "The alert's number", list: "alert"}},
-	"incident":   {{name: "number", help: "The incident's number; leave out for all", optional: true, list: "incident"}, {name: "change", help: "Move it on", optional: true, choices: []string{"acknowledge", "investigate", "mitigate", "resolve"}}, {name: "note", help: "A note for its timeline", optional: true}},
+	"incident":   {{name: "number", help: "The incident's number; leave out for all", optional: true, list: "incident"}, {name: "change", help: "Move it on", optional: true, choices: []string{"acknowledge", "investigate", "mitigate", "resolve", "note"}}, {name: "note", help: "A note for its timeline", optional: true}},
 	"page":       {{name: "who", help: "An escalation policy or on-call schedule; leave out for a form", optional: true, list: "page"}, {name: "message", help: "What is wrong", optional: true}},
 	"restart":    {{name: "container", help: "The server and container, as server/container", list: "container"}},
 	"start":      {{name: "container", help: "The server and container, as server/container", list: "container"}},
@@ -154,6 +237,7 @@ var discordInputs = map[string][]discordInput{
 	"approve":    {{name: "approval", help: "The approval's ID, from /wmi approvals", list: "approval"}},
 	"deny":       {{name: "approval", help: "The approval's ID, from /wmi approvals", list: "approval"}, {name: "reason", help: "Why", optional: true}},
 	"issue":      {{name: "project", help: "The project's key, such as OPS; leave out for a form", optional: true, list: "project"}, {name: "summary", help: "What the issue is about", optional: true}},
+	"ask":        {{name: "question", help: "What to find out; it can only read"}},
 	"killswitch": {{name: "switch", help: "A switch, or all; leave out to see them", optional: true, list: "switch"}},
 }
 
@@ -359,14 +443,21 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 		!ed25519.Verify(key, append([]byte(ts), body...), sig) || !m.fresh(at) {
 		return Inbound{}, errUnverified
 	}
+	return readDiscord(c, body)
+}
+
+// readDiscord reads an interaction that is known to be Discord's.
+func readDiscord(c Connection, body []byte) (Inbound, error) {
 	var in struct {
 		ID            string `json:"id"`
 		ApplicationID string `json:"application_id"`
 		Type          int    `json:"type"`
 		Token         string `json:"token"`
 		ChannelID     string `json:"channel_id"`
+		GuildID       string `json:"guild_id"`
 		Member        struct {
-			User discordUser `json:"user"`
+			User  discordUser `json:"user"`
+			Roles []string    `json:"roles"`
 		} `json:"member"`
 		User    discordUser `json:"user"`
 		Message struct {
@@ -376,6 +467,14 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 			CustomID string          `json:"custom_id"`
 			Options  []discordOption `json:"options"`
 			Name     string          `json:"name"`
+			Type     int             `json:"type"`
+			Target   string          `json:"target_id"`
+			Resolved struct {
+				Messages map[string]struct {
+					Content string      `json:"content"`
+					Author  discordUser `json:"author"`
+				} `json:"messages"`
+			} `json:"resolved"`
 			// Components are a form's fields.
 			Components []struct {
 				Component struct {
@@ -399,7 +498,7 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 	if u.ID == "" {
 		u = in.User
 	}
-	e := Event{ID: digest("discord", in.ID), UserID: u.ID, UserName: u.Username, ChannelID: in.ChannelID, MessageID: in.Message.ID, Token: in.Token}
+	e := Event{ID: digest("discord", in.ID), UserID: u.ID, UserName: u.Username, ChannelID: in.ChannelID, MessageID: in.Message.ID, Token: in.Token, Roles: in.Member.Roles}
 	switch in.Type {
 	case 4:
 		if u.ID == "" || u.Bot {
@@ -436,6 +535,18 @@ func verifyDiscord(m *Module, c Connection, r *http.Request, body []byte) (Inbou
 			e.Named[x.Component.CustomID] = v
 		}
 	case 2:
+		if in.Data.Type == 3 {
+			said, there := in.Data.Resolved.Messages[in.Data.Target]
+			if !there || in.Data.Name != quoteIssue {
+				return Inbound{Answer: map[string]int{"type": 6}}, nil
+			}
+			link := ""
+			if snowflake.MatchString(in.GuildID) && snowflake.MatchString(in.ChannelID) && snowflake.MatchString(in.Data.Target) {
+				link = "https://discord.com/channels/" + in.GuildID + "/" + in.ChannelID + "/" + in.Data.Target
+			}
+			e.Words, e.Quote = []string{"issue"}, &Quote{Text: said.Content, Author: said.Author.Username, Link: link}
+			break
+		}
 		if in.Data.Name != "" && in.Data.Name != "wmi" {
 			e.Slash, e.Named = in.Data.Name, map[string]string{}
 			for _, o := range in.Data.Options {

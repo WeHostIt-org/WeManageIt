@@ -80,6 +80,19 @@ var _ = provider(&Provider{
 	Edit: func(ctx context.Context, m *Module, c Connection, channel, message string, msg Message) error {
 		return m.mattermostEdit(ctx, c, channel, message, msg)
 	},
+	Pin: func(ctx context.Context, m *Module, c Connection, channel, message string) error {
+		return m.call(ctx, c, "POST", m.address(c, "")+"/api/v4/posts/"+url.PathEscape(message)+"/pin", bearer(c.secrets["botToken"]), nil, nil)
+	},
+	Direct: func(ctx context.Context, m *Module, c Connection, user string) (string, error) {
+		var me, out struct {
+			ID string `json:"id"`
+		}
+		if err := m.call(ctx, c, "GET", m.address(c, "")+"/api/v4/users/me", bearer(c.secrets["botToken"]), nil, &me); err != nil {
+			return "", err
+		}
+		err := m.call(ctx, c, "POST", m.address(c, "")+"/api/v4/channels/direct", bearer(c.secrets["botToken"]), []string{me.ID, user}, &out)
+		return out.ID, err
+	},
 	Open:      mattermostOpen,
 	MaxFields: 20,
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {

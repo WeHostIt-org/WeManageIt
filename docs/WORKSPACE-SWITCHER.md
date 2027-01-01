@@ -76,6 +76,34 @@ Below it are **Running Now** and **Learn**, with your team's Docs and this wiki.
 
 Your name and **Account** open your account settings. Beside them are **Accessibility**, the light or dark theme, **Settings** and **Sign Out**. **Accessibility**, here and in your account menu, opens a panel with the display, text, spacing, motion and help settings, which apply at once. **Open Account Settings** at its foot opens the full settings ([Help and accessibility](ACCESSIBILITY.md#accessibility)). Escape closes only the panel.
 
+## Items from other workspaces
+
+A link never takes you out of your workspace. When you follow one to something that lives elsewhere, such as a Server from a Work issue, it opens as a full page where you are: the sidebar and the workspace button stay. The same goes for search results, notifications and plugins.
+
+A bar over the page leads back to where you came from. **Open in Infrastructure** (or the item's own workspace) moves you there; the browser's Back button returns. You also move when you choose a workspace in the switcher, or a page in the sidebar or its **All Workspaces** list.
+
+Reloading the page keeps the workspace it was open in. A link you share, or open in a new tab, opens in the item's own workspace.
+
+### Related Activity
+
+Some workspaces have their own tab of a page that lives in another, in the sidebar's **Related Activity** group. The tab shows what belongs to that workspace, and **All Workspaces** at its top shows the rest:
+
+| Page | Lives in | Also in |
+|---|---|---|
+| [Alerts](ALERTS.md#triage) | Overview | Infrastructure, Backup & Recovery, Security & Access, Observe, Status |
+| [Recent Changes](CHANGE-TIMELINE.md#find-a-change) | Automation | Infrastructure, Backup & Recovery, Security & Access |
+| [Executions](JOBS.md#in-other-workspaces) (administrators) | Automation | Infrastructure, Backup & Recovery, Security & Access |
+| [Incidents](INCIDENTS.md#in-other-workspaces) | Incidents | Infrastructure, Status, Observe, Security & Access |
+| [Issues](WORK.md#in-other-workspaces) | Work | Infrastructure, Security & Access, Observe |
+| [Docs](DOCS-WORKSPACE.md#in-other-workspaces) (its spaces) | Docs | Infrastructure, Backup & Recovery, Security & Access |
+| [Runbooks](RUNBOOKS.md#in-other-workspaces) | Automation | Infrastructure, Incidents, Backup & Recovery |
+
+Alerts and Recent Changes show from the start. The others are off until you turn them on, so the sidebar grows only by choice: **Choose Tabs** under Related Activity opens the switches. Without its tab, a page opened from a link still opens where you are, as above.
+
+What belongs to a workspace comes from links that are stored, never from a guess at a name. An incident, issue, space or Runbook you make in a workspace's tab stays listed there.
+
+Nothing is copied: it is one page and one list, with the same permissions. Each tab can be hidden on its own in [Sections](SECTIONS.md#tabs-in-several-workspaces).
+
 ## Keyboard
 
 | Key | Does |

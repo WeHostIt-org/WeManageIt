@@ -31,8 +31,13 @@ type Incident struct {
 	EscalationRound    int        `json:"escalationRound"`
 	NextEscalationAt   *time.Time `json:"nextEscalationAt"`
 	// Suppressed is maintenance or rule when nobody is paged for it.
-	Suppressed     string     `json:"suppressed"`
-	WorkspaceID    string     `json:"workspaceId,omitempty"`
+	Suppressed  string `json:"suppressed"`
+	WorkspaceID string `json:"workspaceId,omitempty"`
+	// MadeIn is the id of the workspace it was declared in, such as
+	// infrastructure, when that is not Incidents. Workspaces are all it
+	// belongs to; only the list says them.
+	MadeIn         string     `json:"madeIn,omitempty"`
+	Workspaces     []string   `json:"workspaces,omitempty"`
 	SignalCount    int        `json:"signalCount"`
 	LastSignalAt   time.Time  `json:"lastSignalAt"`
 	TriggeredAt    time.Time  `json:"triggeredAt"`
@@ -119,14 +124,14 @@ var system = Actor{Kind: "system", Name: "WeManageIt"}
 const incidentColumns = `i.id,i.number,i.title,i.summary,i.severity,i.urgency,i.state,i.source,i.dedup_key,COALESCE(i.rule_id::text,''),COALESCE(i.integration_id::text,''),
  COALESCE(i.escalation_policy_id::text,''),i.escalation_step,i.escalation_round,i.next_escalation_at,i.suppressed,COALESCE(i.workspace_id::text,''),i.signal_count,i.last_signal_at,
  i.triggered_at,i.acknowledged_at,i.mitigated_at,i.resolved_at,COALESCE((SELECT username FROM users WHERE id=i.acknowledged_by),''),COALESCE((SELECT username FROM users WHERE id=i.resolved_by),''),
- i.resolve_reason,COALESCE(i.merged_into::text,''),i.created_by_name,i.version,i.updated_at`
+ i.resolve_reason,COALESCE(i.merged_into::text,''),i.created_by_name,i.version,i.updated_at,i.made_in`
 
 func scanIncident(row pgx.Row) (Incident, error) {
 	var i Incident
 	err := row.Scan(&i.ID, &i.Number, &i.Title, &i.Summary, &i.Severity, &i.Urgency, &i.State, &i.Source, &i.DedupKey, &i.RuleID, &i.IntegrationID,
 		&i.EscalationPolicyID, &i.EscalationStep, &i.EscalationRound, &i.NextEscalationAt, &i.Suppressed, &i.WorkspaceID, &i.SignalCount, &i.LastSignalAt,
 		&i.TriggeredAt, &i.AcknowledgedAt, &i.MitigatedAt, &i.ResolvedAt, &i.AcknowledgedBy, &i.ResolvedBy,
-		&i.ResolveReason, &i.MergedInto, &i.CreatedBy, &i.Version, &i.UpdatedAt)
+		&i.ResolveReason, &i.MergedInto, &i.CreatedBy, &i.Version, &i.UpdatedAt, &i.MadeIn)
 	i.Resources, i.Responders = []Resource{}, []Responder{}
 	return i, err
 }

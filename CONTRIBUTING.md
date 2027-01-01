@@ -76,6 +76,22 @@ The release job reads commit subjects to decide the next version and to write th
 - Mark an incompatible change explicitly with `BREAKING CHANGE` in the message, `feat!: …` or a `Breaking:` subject. Nothing else produces a major release.
 - `[skip release]` leaves a commit out of the release and the changelog.
 
+A merge request with more than one feature or fix lists each of them in a file of its own, `changelog/<name>.md`. Its lines stand in the changelog in place of the commit's subject. The headings are the changelog's own, with areas below them where that helps:
+
+```markdown
+### Features
+
+#### Cloud
+
+- Import a provider's invoices and compare them with the estimates
+
+### Fixes and improvements
+
+- Fit the Apps editor on a phone
+```
+
+Write one line for every change that people notice, in their words. When branches are combined into one merge request, keep each branch's file. Squash the merge request, so that one commit carries the files.
+
 Changes to documentation, tests and CI alone do not produce a release. The full rules are in [Releases and images](docs/RELEASES.md).
 
 ## Review

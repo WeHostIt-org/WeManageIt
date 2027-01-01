@@ -23,6 +23,7 @@ export const workspaceAreas = [
   "Infrastructure as code",
   "Work",
   "Advertising",
+  "Business",
 ] as const;
 export type WorkspaceArea = (typeof workspaceAreas)[number];
 /** Each area's id, as plugin manifests and Core name it (pluginkit.Areas,
@@ -49,6 +50,7 @@ export const areaIds: Record<WorkspaceArea, string> = {
   "Infrastructure as code": "iac",
   Work: "work",
   Advertising: "advertising",
+  Business: "business",
 };
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
@@ -63,16 +65,6 @@ export function pluginArea(
 ): WorkspaceArea {
   const a = areaById(plugin.area);
   return available.includes(a) ? a : "Integrations";
-}
-/** The area a plugin's page opens in: the current one when its sidebar
- * lists the plugin (Integrations lists all), else the plugin's own. */
-export function pluginOpensIn(
-  plugin: { area?: string } | undefined,
-  current: WorkspaceArea,
-  available: readonly WorkspaceArea[],
-): WorkspaceArea {
-  if (!plugin || current === "Integrations") return "Integrations";
-  return pluginArea(plugin, available);
 }
 export const pageAreas = {
   Dashboard: "Dashboard",
@@ -295,6 +287,32 @@ export const pageAreas = {
   "IaC resources": "Infrastructure as code",
   "IaC policies": "Infrastructure as code",
   "IaC runners": "Infrastructure as code",
+  // Business (docs/BUSINESS.md).
+  "Business companies": "Business",
+  "Business requests": "Business",
+  "Business servers": "Business",
+  "Business incidents": "Business",
+  "Business deals": "Business",
+  "Business follow-ups": "Business",
+  "Business playbooks": "Business",
+  "Business reports": "Business",
+  "Business directory": "Business",
+  "Business contracts": "Business",
+  "Business quotes": "Business",
+  "Business service catalogue": "Business",
+  "Business purchasing": "Business",
+  "Business stock": "Business",
+  "Business expenses": "Business",
+  "Business invoices": "Business",
+  "Business margin": "Business",
+  "Business budgets": "Business",
+  "Business my page": "Business",
+  "Business leave": "Business",
+  "Business joining and leaving": "Business",
+  "Business time sheets": "Business",
+  "Business equipment": "Business",
+  "Business policies and news": "Business",
+  "Business personal data": "Business",
   // Advertising (docs/ADVERTISING.md).
   "Advertising overview": "Advertising",
   "Advertising campaigns": "Advertising",
@@ -333,6 +351,79 @@ export const pageAreas = {
   "Work settings": "Work",
 } satisfies Record<string, WorkspaceArea>;
 export type Page = keyof typeof pageAreas | "Settings";
+
+/** Pages that also have a tab in other workspaces, in the sidebar's Related
+ * Activity group: the same page over the same data, opened on what belongs
+ * to that workspace (#Alerts?workspace=infrastructure). */
+export const areaCopies: Partial<
+  Record<WorkspaceArea, readonly Exclude<Page, "Settings">[]>
+> = {
+  Infrastructure: [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Incidents",
+    "Issues",
+    "Spaces",
+    "Runbooks",
+  ],
+  "Backup & recovery": [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Spaces",
+    "Runbooks",
+  ],
+  "Security & access": [
+    "Alerts",
+    "Recent changes",
+    "Executions",
+    "Incidents",
+    "Issues",
+    "Spaces",
+  ],
+  Status: ["Alerts", "Incidents"],
+  Observe: ["Alerts", "Incidents", "Issues"],
+  Incidents: ["Runbooks"],
+};
+/** Copied tabs that show without being asked for. The others are off until
+ * the person turns them on (Your Account, Sections) or an administrator
+ * always shows them, so a sidebar grows only by choice. */
+const copiesOn: readonly Page[] = ["Alerts", "Recent changes"];
+export const optionalCopy = (p: Page) => !copiesOn.includes(p);
+/** Whether an area has its own tab of a page that lives in another. */
+export const copiedIn = (a: WorkspaceArea, p: Page): boolean =>
+  p !== "Settings" && !!areaCopies[a]?.includes(p);
+/** Whether a page belongs to an area: it lives there, or has a tab there. */
+export const livesIn = (p: Page, a: WorkspaceArea) =>
+  p !== "Settings" && (pageAreas[p] === a || copiedIn(a, p));
+/** The area a page opens in on its own: the one whose tab the address
+ * names, else the one it lives in. */
+export function homeOf(p: Page, hash = ""): WorkspaceArea {
+  if (p === "Settings") return "Overview";
+  const named = areaOfHash(hash);
+  return named && copiedIn(named, p) ? named : pageAreas[p];
+}
+/** The address of an area's own tab of a page. */
+export const copyHash = (a: WorkspaceArea, p: Page) =>
+  "#" + encodeURIComponent(p) + "?workspace=" + areaIds[a];
+/** An address with the workspace it narrows its page to, or without one. */
+export function withWorkspace(hash: string, id = ""): string {
+  const [path, rest = ""] = hash.split("?"),
+    params = new URLSearchParams(rest);
+  params.delete("workspace");
+  const others = params.toString();
+  return (
+    path +
+    (id || others ? "?" : "") +
+    [id && "workspace=" + id, others].filter(Boolean).join("&")
+  );
+}
+/** The area an address narrows a page to (workspace=<id>), if it names one. */
+export function areaOfHash(hash: string): WorkspaceArea | undefined {
+  const id = new URLSearchParams(hash.split("?")[1] ?? "").get("workspace");
+  return id ? workspaceAreas.find((a) => areaIds[a] === id) : undefined;
+}
 
 // Words a title keeps in lowercase unless they open or close it.
 const minorWords = new Set(
@@ -393,6 +484,31 @@ const navNames: Partial<Record<Page, string>> = {
   "AI evaluations": "Evaluations",
   "AI local models": "Local Models",
   "AI knowledge": "Knowledge",
+  "Business companies": "Companies",
+  "Business requests": "Requests",
+  "Business servers": "Servers",
+  "Business incidents": "Incidents",
+  "Business deals": "Deals",
+  "Business follow-ups": "Follow-Ups",
+  "Business playbooks": "Playbooks",
+  "Business reports": "Reports",
+  "Business directory": "Directory",
+  "Business contracts": "Contracts",
+  "Business quotes": "Quotes",
+  "Business service catalogue": "Service Catalogue",
+  "Business purchasing": "Purchasing",
+  "Business stock": "Stock",
+  "Business expenses": "Expenses",
+  "Business invoices": "Invoices",
+  "Business margin": "Margin",
+  "Business budgets": "Budgets",
+  "Business my page": "My Page",
+  "Business leave": "Leave",
+  "Business joining and leaving": "Joining and Leaving",
+  "Business time sheets": "Time Sheets",
+  "Business equipment": "Equipment",
+  "Business policies and news": "Policies and News",
+  "Business personal data": "Personal Data",
   "Advertising overview": "Overview",
   "Advertising campaigns": "Campaigns",
   "Advertising create": "Create Ads",
@@ -428,6 +544,9 @@ const navNames: Partial<Record<Page, string>> = {
 };
 /** A page's name in the sidebar. */
 export const navTitle = (p: Page) => navNames[p] ?? pageTitle(p);
+/** The name of an area's own tab of a page: "Spaces" says what it lists only
+ * beside the other pages of Docs. */
+export const copyTitle = (p: Page) => (p === "Spaces" ? "Docs" : navTitle(p));
 /** A workspace area's name as the sidebar and the area menu show it. */
 export const areaTitle = (a: WorkspaceArea) =>
   a === "Infrastructure as code" ? "Infrastructure as Code" : titleCase(a);
@@ -837,6 +956,100 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "source maps",
     "releases",
   ],
+  "Business companies": [
+    "customers",
+    "contacts",
+    "crm",
+    "clients",
+    "suppliers",
+    "prospects",
+  ],
+  "Business requests": [
+    "customer requests",
+    "tickets",
+    "service desk",
+    "support",
+  ],
+  "Business servers": ["customer servers", "linked servers", "assets"],
+  "Business incidents": ["customer incidents", "outages"],
+  "Business deals": [
+    "sales",
+    "pipeline",
+    "quotes",
+    "opportunities",
+    "crm",
+    "leads",
+    "forecast",
+  ],
+  "Business follow-ups": ["reminders", "calls", "meetings", "promises"],
+  "Business playbooks": ["onboarding", "customer success", "churn"],
+  "Business reports": [
+    "sales report",
+    "customer report",
+    "headcount",
+    "win rate",
+  ],
+  "Business directory": [
+    "people",
+    "employees",
+    "staff",
+    "org chart",
+    "hr",
+    "managers",
+  ],
+  "Business contracts": [
+    "agreements",
+    "renewals",
+    "service levels",
+    "recurring revenue",
+  ],
+  "Business quotes": ["offers", "proposals", "estimates", "accept online"],
+  "Business service catalogue": ["prices", "products", "price list", "margins"],
+  "Business purchasing": [
+    "purchase orders",
+    "suppliers",
+    "bills",
+    "price requests",
+    "approvals",
+  ],
+  "Business stock": ["spare parts", "warehouse", "disks", "inventory count"],
+  "Business expenses": ["claims", "receipts", "travel", "reimbursement"],
+  "Business invoices": [
+    "billing",
+    "quickbooks",
+    "xero",
+    "accounting",
+    "payments",
+    "overdue",
+    "reminders",
+  ],
+  "Business margin": ["profit", "project cost", "cost centres", "hour rates"],
+  "Business budgets": ["spending plan", "forecast", "limits"],
+  "Business my page": ["my leave", "my documents", "self service", "profile"],
+  "Business leave": [
+    "vacation",
+    "holidays",
+    "time off",
+    "sick",
+    "absence",
+    "pto",
+  ],
+  "Business joining and leaving": [
+    "onboarding",
+    "offboarding",
+    "new hire",
+    "starters",
+    "leavers",
+  ],
+  "Business time sheets": ["hours", "payroll", "work logs"],
+  "Business equipment": ["laptops", "phones", "keys", "hand out"],
+  "Business policies and news": [
+    "handbook",
+    "announcements",
+    "letters",
+    "read and accept",
+  ],
+  "Business personal data": ["gdpr", "privacy", "retention", "data requests"],
   "Advertising overview": [
     "ads",
     "ad spend",
@@ -1571,3 +1784,39 @@ export function detailHash(d: Detail) {
               : [d.kind, d.environment, d.namespace, d.pod, d.tab];
   return "#" + parts.map(encodeURIComponent).join("/");
 }
+
+// The parts of a workspace whose sidebar is long. A page's part is named
+// above the first page of it.
+const groups: readonly (readonly [string, readonly Page[]])[] = [
+  [
+    "Operations",
+    [
+      "Business contracts",
+      "Business quotes",
+      "Business service catalogue",
+      "Business purchasing",
+      "Business stock",
+      "Business expenses",
+      "Business invoices",
+      "Business margin",
+      "Business budgets",
+    ],
+  ],
+  [
+    "People",
+    [
+      "Business my page",
+      "Business directory",
+      "Business leave",
+      "Business joining and leaving",
+      "Business time sheets",
+      "Business equipment",
+      "Business policies and news",
+      "Business personal data",
+    ],
+  ],
+];
+
+/** pageGroup names the part of its workspace a page is in, or "". */
+export const pageGroup = (page: Page | undefined) =>
+  (page && groups.find(([, pages]) => pages.includes(page))?.[0]) ?? "";

@@ -29,3 +29,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## DejaVu Fonts
+
+Quotes and purchase orders of the [Business](docs/BUSINESS.md) workspace are made into PDF files with DejaVu Sans Condensed, so that names in most scripts are written as they are. The fonts come unchanged from the [DejaVu project](https://dejavu-fonts.github.io/). Their license is in [LICENSE.txt](internal/modules/business/fonts/LICENSE.txt).

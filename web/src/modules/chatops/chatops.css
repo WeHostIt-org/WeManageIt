@@ -445,3 +445,25 @@
 .chatops-note:last-child {
   margin-bottom: 0;
 }
+.chatops-picks {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0 var(--space-14);
+  margin-bottom: 18px;
+}
+.chatops-picks > :not(.check) {
+  grid-column: 1 / -1;
+}
+.chatops-how {
+  grid-column: 1 / -1;
+  margin-bottom: var(--space-12);
+}
+.chatops-how legend {
+  margin-bottom: var(--space-4);
+  padding: 0;
+  font-weight: 600;
+}
+.chatops-checks .segmented {
+  justify-self: start;
+  max-width: 100%;
+  margin-bottom: 0;
+}

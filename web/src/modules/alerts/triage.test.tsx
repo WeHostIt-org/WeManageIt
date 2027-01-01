@@ -98,6 +98,10 @@ const page = (patch: Partial<AlertTriage> = {}): AlertTriage => ({
   resources: [
     { kind: "stack", id: "st1", name: "shop", environment: "edge", count: 2 },
   ],
+  workspaces: [
+    { id: "infrastructure", count: 6 },
+    { id: "observe", count: 142 },
+  ],
   ...patch,
 });
 
@@ -202,10 +206,14 @@ test("filters round-trip through the address, and nonsense is dropped", () => {
     environment: "s1",
     resource: "stack:st1",
     q: "disk & 90%",
+    workspace: "infrastructure",
   };
   assert.deepEqual(filtersFrom(alertsHref(f)), f);
   assert.deepEqual(filtersFrom("#Alerts"), noFilters);
-  assert.deepEqual(filtersFrom("#Alerts?level=loud&state=x"), noFilters);
+  assert.deepEqual(
+    filtersFrom("#Alerts?level=loud&state=x&workspace=nowhere"),
+    noFilters,
+  );
   assert.equal(alertsHref(noFilters), "#Alerts");
   assert.equal(triagePath(noFilters, true), "/alerts/triage");
   assert.equal(
@@ -476,5 +484,53 @@ test("Executions keep current failures apart from past ones", () => {
   assert.equal(
     groupQuery(f, "k", "2026-11-26T00:00:00Z"),
     "/jobs?state=failed&group=k&from=2026-11-26T00%3A00%3A00Z",
+  );
+});
+
+test("a workspace's own tab lists its alerts, and offers every workspace's", async () => {
+  const mine = "/alerts/triage?workspace=infrastructure",
+    list = () => <AlertList user={user} area="Infrastructure" />;
+  const own = await at("#Alerts?workspace=infrastructure", () =>
+    visit(list, { [mine]: page() }),
+  );
+  assert.match(
+    own,
+    /aria-pressed="true">Infrastructure<span[^>]*>6<\/span><\/button><button type="button" aria-pressed="false">All Workspaces<span[^>]*>148</,
+  );
+  assert.doesNotMatch(own, /<th>Workspace<\/th>/);
+  // All Workspaces names each alert's.
+  const every = await at("#Alerts", () =>
+    visit(list, {
+      "/alerts/triage": page({
+        groups: [
+          group({ alert: alert(1, { workspace: "backup-recovery" }) }),
+          group({ key: "g2", count: 1, alert: alert(2) }),
+        ],
+      }),
+    }),
+  );
+  assert.match(every, /aria-pressed="true">All Workspaces/);
+  assert.match(
+    every,
+    /<th>Workspace<\/th>[\s\S]*<td>Backup &amp; Recovery<\/td>[\s\S]*None/,
+  );
+  // The page's own workspace has no choice to make.
+  assert.doesNotMatch(
+    await visit(() => <AlertList user={user} />, { "/alerts/triage": page() }),
+    /All Workspaces/,
+  );
+  const quiet = await at("#Alerts?workspace=infrastructure", () =>
+    visit(list, {
+      [mine]: page({
+        groups: [],
+        total: 0,
+        matching: 0,
+        workspaces: [{ id: "observe", count: 2 }],
+      }),
+    }),
+  );
+  assert.match(
+    quiet,
+    /No Open Alerts in Infrastructure[\s\S]*Other workspaces have 2 open alerts\.[\s\S]*Show All Workspaces/,
   );
 });

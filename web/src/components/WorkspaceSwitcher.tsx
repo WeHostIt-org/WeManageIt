@@ -19,6 +19,7 @@ import {
   Sparkles,
   FileCode2,
   SquareKanban,
+  BriefcaseBusiness,
   Megaphone,
   ChevronDown,
   Check,
@@ -55,6 +56,7 @@ export const areaIcons: Record<WorkspaceArea, LucideIcon> = {
   "Infrastructure as code": FileCode2,
   Work: SquareKanban,
   Advertising: Megaphone,
+  Business: BriefcaseBusiness,
 };
 const descriptions: Record<WorkspaceArea, string> = {
   Dashboard: "Your dashboards, arranged your way",
@@ -79,6 +81,7 @@ const descriptions: Record<WorkspaceArea, string> = {
     "Plans of OpenTofu and Terraform repositories, run on your runners",
   Work: "Projects of issues, with fields and rights your team sets",
   Advertising: "Ad accounts, campaigns and what they spend",
+  Business: "Companies, their contacts and the people who work here",
 };
 export default function WorkspaceSwitcher({
   area,

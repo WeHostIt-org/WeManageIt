@@ -1,6 +1,7 @@
 package chatops
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -36,6 +37,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/chatops/connections/{id}", m.remove)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/register", m.register)
 	mux.HandleFunc("POST /api/chatops/connections/{id}/test", m.test)
+	mux.HandleFunc("GET /api/chatops/connections/{id}/teams-app", m.teamsApp)
 	mux.HandleFunc("GET /api/chatops/config", m.readConfig)
 	mux.HandleFunc("PUT /api/chatops/config", m.saveDraft)
 	mux.HandleFunc("POST /api/chatops/config/discard", m.discardDraft)
@@ -43,7 +45,15 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/chatops/config/versions", m.configVersions)
 	mux.HandleFunc("POST /api/chatops/config/versions/{number}/restore", m.restoreConfig)
 	mux.HandleFunc("POST /api/chatops/config/try", m.tryCommand)
+	mux.HandleFunc("GET /api/chatops/roles", m.roles)
 	mux.HandleFunc("POST /api/chatops/config/test", m.testDesign)
+	mux.HandleFunc("GET /api/chatops/posts", m.listPostings)
+	mux.HandleFunc("POST /api/chatops/posts", m.savePosting)
+	mux.HandleFunc("POST /api/chatops/posts/preview", m.previewPosting)
+	mux.HandleFunc("PUT /api/chatops/posts/{id}", m.savePosting)
+	mux.HandleFunc("DELETE /api/chatops/posts/{id}", m.removePosting)
+	mux.HandleFunc("POST /api/chatops/posts/{id}/send", m.sendNow)
+	mux.HandleFunc("PUT /api/chatops/links/{id}/notify", m.setNotify)
 	mux.HandleFunc("POST /api/chatops/links/code", m.newCode)
 	mux.HandleFunc("DELETE /api/chatops/links/{id}", m.unlink)
 	mux.HandleFunc("POST /api/chatops/requests/{id}/confirm", m.confirmRequest)
@@ -77,6 +87,10 @@ type LinkedAccount struct {
 	Mine       bool       `json:"mine"`
 	CreatedAt  time.Time  `json:"createdAt"`
 	LastUsedAt *time.Time `json:"lastUsedAt"`
+	// Notify are the notices the bot sends the person privately, and Problem
+	// why the last one did not arrive. Others do not see them.
+	Notify  []string `json:"notify"`
+	Problem string   `json:"problem"`
 }
 
 // ProviderInfo describes a platform's fields for the form.
@@ -88,6 +102,11 @@ type ProviderInfo struct {
 	// AppOnly says that the platform does not prove who sent a command, so
 	// changes are always confirmed in the app.
 	AppOnly bool `json:"appOnly"`
+	// Dials says that Core can connect to the platform itself, with
+	// DialSettings and DialSecrets in place of the others.
+	Dials        bool     `json:"dials"`
+	DialSettings []string `json:"dialSettings"`
+	DialSecrets  []string `json:"dialSecrets"`
 }
 
 // Overview is the ChatOps page.
@@ -105,6 +124,16 @@ type Overview struct {
 	Base string `json:"base"`
 	// Stats count today's commands, for those who manage connections.
 	Stats *Stats `json:"stats,omitempty"`
+	// Unknown are words people sent that are no command, for those who manage
+	// connections.
+	Unknown []UnknownWord `json:"unknown"`
+}
+
+// UnknownWord is a word of the last two weeks that is no command.
+type UnknownWord struct {
+	Word   string `json:"word"`
+	People int    `json:"people"`
+	Times  int    `json:"times"`
 }
 
 // Stats are the commands from chat since midnight, in the time zone of
@@ -117,7 +146,7 @@ type Stats struct {
 func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	u := platform.CurrentUser(r)
-	out := Overview{Manage: manages(ctx, u), Connections: []Connection{}, Providers: []ProviderInfo{}, Groups: []string{}, Base: m.base(ctx)}
+	out := Overview{Manage: manages(ctx, u), Connections: []Connection{}, Providers: []ProviderInfo{}, Groups: []string{}, Base: m.base(ctx), Unknown: []UnknownWord{}}
 	list, err := m.connections(ctx, `tenant_id=$1`, tenantOf(ctx))
 	if err == nil {
 		for _, c := range list {
@@ -138,9 +167,10 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	for _, name := range []string{"discord", "slack", "telegram", "matrix", "mattermost"} {
+	for _, name := range []string{"discord", "slack", "teams", "googlechat", "telegram", "matrix", "mattermost"} {
 		p := providers[name]
-		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets), AppOnly: p.AppOnly})
+		out.Providers = append(out.Providers, ProviderInfo{Name: p.Name, Label: p.Label, Settings: slices.Clone(append([]string{}, p.Settings...)), Secrets: slices.Clone(p.Secrets), AppOnly: p.AppOnly,
+			Dials: p.Dial != nil, DialSettings: append([]string{}, p.DialSettings...), DialSecrets: append([]string{}, p.DialSecrets...)})
 	}
 	if out.Manage {
 		cfg, _ := m.config(ctx)
@@ -148,6 +178,10 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 		out.Stats = &Stats{}
 		if err := m.DB.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE outcome='refused') FROM chatops_activity WHERE tenant_id=$1 AND at>=$2`, tenantOf(ctx),
 			time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())).Scan(&out.Stats.Commands, &out.Stats.Refused); err != nil {
+			fail(w, r, err)
+			return
+		}
+		if out.Unknown, err = m.unknownWords(ctx, cfg); err != nil {
 			fail(w, r, err)
 			return
 		}
@@ -161,15 +195,38 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
+// unknownWords are what linked people tried that no command is called, unless
+// one was made since.
+func (m *Module) unknownWords(ctx context.Context, cfg Config) ([]UnknownWord, error) {
+	rows, err := m.DB.Query(ctx, `SELECT command,count(DISTINCT chat_user)::int,count(*)::int FROM chatops_activity WHERE tenant_id=$1 AND at>=$2 AND outcome='refused' AND detail=$3 AND command<>'unknown command' GROUP BY command ORDER BY 2 DESC,3 DESC,1 LIMIT 20`,
+		tenantOf(ctx), m.now().Add(-14*24*time.Hour), notACommand)
+	if err != nil {
+		return nil, err
+	}
+	list, err := pgx.CollectRows(rows, pgx.RowToStructByPos[UnknownWord])
+	out := []UnknownWord{}
+	for _, x := range list {
+		_, builtIn := specOf(x.Word)
+		if _, own := cfg.own(x.Word); !own && !builtIn && len(out) < 5 {
+			out = append(out, x)
+		}
+	}
+	return out, err
+}
+
 func (m *Module) links(ctx context.Context, user string, all bool) ([]LinkedAccount, error) {
-	rows, err := m.DB.Query(ctx, `SELECT l.id::text,c.name,c.provider,l.chat_user,l.chat_name,u.username,l.user_id::text=$2,l.created_at,l.last_used_at FROM chatops_links l
+	rows, err := m.DB.Query(ctx, `SELECT l.id::text,c.name,c.provider,l.chat_user,l.chat_name,u.username,l.user_id::text=$2,l.created_at,l.last_used_at,l.notify,l.told_problem FROM chatops_links l
  JOIN chatops_connections c ON c.id=l.connection_id JOIN users u ON u.id=l.user_id WHERE l.tenant_id=$1 AND ($3 OR l.user_id::text=$2) ORDER BY lower(u.username),lower(c.name) LIMIT 1000`, tenantOf(ctx), user, all)
 	if err != nil {
 		return nil, err
 	}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (LinkedAccount, error) {
 		var l LinkedAccount
-		return l, row.Scan(&l.ID, &l.Connection, &l.Provider, &l.ChatUser, &l.ChatName, &l.Username, &l.Mine, &l.CreatedAt, &l.LastUsedAt)
+		err := row.Scan(&l.ID, &l.Connection, &l.Provider, &l.ChatUser, &l.ChatName, &l.Username, &l.Mine, &l.CreatedAt, &l.LastUsedAt, &l.Notify, &l.Problem)
+		if !l.Mine {
+			l.Notify, l.Problem = []string{}, ""
+		}
+		return l, err
 	})
 	if list == nil {
 		list = []LinkedAccount{}
@@ -230,7 +287,9 @@ type ConnectionInput struct {
 	AllowPrivate bool              `json:"allowPrivate"`
 	Addresses    []string          `json:"addresses"`
 	Channels     []Channel         `json:"channels"`
-	Version      int               `json:"version"`
+	// DialOut has Core connect to the platform (Discord and Slack).
+	DialOut bool `json:"dialOut"`
+	Version int  `json:"version"`
 }
 
 var runnablePattern = regexp.MustCompile(`^(action|procedure):[0-9a-f-]{36}$`)
@@ -240,7 +299,7 @@ var runnablePattern = regexp.MustCompile(`^(action|procedure):[0-9a-f-]{36}$`)
 func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (Connection, error) {
 	p := providers[in.Provider]
 	if p == nil {
-		return c, refuse(400, "provider is discord, slack, telegram, matrix or mattermost")
+		return c, refuse(400, "provider is discord, slack, teams, googlechat, telegram, matrix or mattermost")
 	}
 	if c.ID != "" && c.Provider != in.Provider {
 		return c, refuse(400, "A connection keeps its platform. Add another connection instead.")
@@ -258,6 +317,11 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 	if in.AllowPrivate && inTenant(ctx) {
 		return c, refuse(400, "Connections inside a tenant reach public addresses only")
 	}
+	if in.DialOut && p.Dial == nil {
+		return c, refuse(400, "WeManageIt cannot connect to "+p.Label+" itself: "+p.Label+" posts to WeManageIt")
+	}
+	c.DialOut = in.DialOut
+	needed, secret := p.fields(c.DialOut)
 	c.Enabled, c.ConfirmIn, c.AllowPrivate = in.Enabled, in.ConfirmIn, in.AllowPrivate
 	if c.appOnly() {
 		c.ConfirmIn = "app"
@@ -268,7 +332,7 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 	}
 	server := c.Settings["server"]
 	c.Settings = map[string]string{}
-	for _, k := range p.Settings {
+	for _, k := range needed {
 		v := strings.TrimSpace(in.Settings[k])
 		if v == "" || len(v) > 500 || strings.ContainsAny(v, "\r\n") {
 			return c, refuse(400, "Fill in every setting of the connection ("+k+")")
@@ -276,19 +340,30 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 		c.Settings[k] = v
 	}
 	for k := range in.Settings {
-		if !slices.Contains(p.Settings, k) {
+		if !slices.Contains(needed, k) {
 			return c, refuse(400, p.Label+" has no setting "+clip(k, 40))
 		}
 	}
 	secrets := map[string]string{}
 	for k, v := range c.secrets {
-		secrets[k] = v
+		if p.Dial == nil || slices.Contains(secret, k) {
+			secrets[k] = v
+		}
 	}
 	for k, v := range in.Secrets {
-		if !slices.Contains(p.Secrets, k) {
+		if !slices.Contains(secret, k) {
 			return c, refuse(400, p.Label+" has no secret "+clip(k, 40))
 		}
 		if v = strings.TrimSpace(v); v != "" {
+			if k == "serviceAccount" {
+				// A key file is pasted whole.
+				var b bytes.Buffer
+				if len(v) > 10000 || json.Compact(&b, []byte(v)) != nil {
+					return c, refuse(400, "The service account's key is the JSON file that Google Cloud gave")
+				}
+				secrets[k] = b.String()
+				continue
+			}
 			if len(v) > 1000 || strings.ContainsAny(v, "\r\n") {
 				return c, refuse(400, "A secret is one line of up to 1000 characters")
 			}
@@ -298,7 +373,7 @@ func (m *Module) check(ctx context.Context, c Connection, in ConnectionInput) (C
 	// Moving a connection to another server must not take the stored
 	// secrets there: they are typed again.
 	moved := c.ID != "" && c.Settings["server"] != server
-	for _, k := range p.Secrets {
+	for _, k := range secret {
 		if secrets[k] == "" || (moved && strings.TrimSpace(in.Secrets[k]) == "") {
 			if moved {
 				return c, refuse(400, "The server address changed, so enter the secrets again ("+k+")")
@@ -449,13 +524,13 @@ func (m *Module) save(w http.ResponseWriter, r *http.Request) {
 			if n >= maxConnections {
 				return refuse(409, "There are at most 20 chat connections")
 			}
-			if _, err := tx.Exec(ctx, `INSERT INTO chatops_connections(tenant_id,id,provider,name,enabled,settings,secrets,confirm_in,allow_private,created_by,addresses) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-				tenantOf(ctx), c.ID, c.Provider, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, platform.CurrentUser(r).Username, c.Addresses); err != nil {
+			if _, err := tx.Exec(ctx, `INSERT INTO chatops_connections(tenant_id,id,provider,name,enabled,settings,secrets,confirm_in,allow_private,created_by,addresses,dial_out,dial_state) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+				tenantOf(ctx), c.ID, c.Provider, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, platform.CurrentUser(r).Username, c.Addresses, c.DialOut, map[bool]string{true: "connecting"}[c.DialOut]); err != nil {
 				return err
 			}
 		} else {
-			tag, err := tx.Exec(ctx, `UPDATE chatops_connections SET name=$3,enabled=$4,settings=$5,secrets=$6,confirm_in=$7,allow_private=$8,addresses=$10,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$9`,
-				tenantOf(ctx), c.ID, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, c.Version, c.Addresses)
+			tag, err := tx.Exec(ctx, `UPDATE chatops_connections SET name=$3,enabled=$4,settings=$5,secrets=$6,confirm_in=$7,allow_private=$8,addresses=$10,dial_out=$11,dial_state=$12,dial_problem='',dial_at=NULL,version=version+1,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND version=$9`,
+				tenantOf(ctx), c.ID, c.Name, c.Enabled, settings, sealed, c.ConfirmIn, c.AllowPrivate, c.Version, c.Addresses, c.DialOut, map[bool]string{true: "connecting"}[c.DialOut])
 			if err != nil {
 				return err
 			}
@@ -501,7 +576,7 @@ func (c Connection) state() map[string]any {
 	for _, x := range c.Channels {
 		channels[x.Channel] = map[string]any{"commands": x.Commands, "runnable": x.Runnable}
 	}
-	return map[string]any{"provider": c.Provider, "enabled": c.Enabled, "confirmIn": c.ConfirmIn, "allowPrivate": c.AllowPrivate, "addresses": c.Addresses, "channels": channels}
+	return map[string]any{"provider": c.Provider, "enabled": c.Enabled, "confirmIn": c.ConfirmIn, "allowPrivate": c.AllowPrivate, "addresses": c.Addresses, "dialOut": c.DialOut, "channels": channels}
 }
 
 // audit records a change in the trail the caller's tenant reads. Confined
@@ -546,7 +621,7 @@ func (m *Module) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	base := m.base(ctx)
-	if !strings.HasPrefix(base, "https://") {
+	if !c.DialOut && !strings.HasPrefix(base, "https://") {
 		platform.Error(w, 409, "Set WeManageIt's public https address in Settings first: the chat platform posts to it")
 		return
 	}
@@ -661,7 +736,7 @@ func (m *Module) newCode(w http.ResponseWriter, r *http.Request) {
 	}
 	code := base32.StdEncoding.EncodeToString(raw)
 	out := Code{Code: code[:4] + "-" + code[4:8] + "-" + code[8:12] + "-" + code[12:], ExpiresAt: m.now().Add(codeLife)}
-	out.Command = map[string]string{"matrix": "!wmi link ", "discord": "/wmi link code:"}[c.Provider]
+	out.Command = map[string]string{"matrix": "!wmi link ", "discord": "/wmi link code:", "teams": "link "}[c.Provider]
 	if out.Command == "" {
 		out.Command = "/wmi link "
 	}

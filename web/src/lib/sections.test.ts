@@ -1,6 +1,10 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
   adminHidden,
+  copySection,
+  isOptional,
+  tabIn,
+  withSection,
   lockReason,
   pageSection,
   pageSlug,
@@ -150,5 +154,68 @@ test("Recovery pages hide like any other", () => {
       "backup-recovery/recovery-objectives",
     ),
     false,
+  );
+});
+
+test("a tab of issues, docs and the like shows once it is turned on", () => {
+  const key = copySection("Infrastructure", "Issues"),
+    view: SectionView = { hidden: [], sidebarCollapsed: false, locks: {} };
+  assert.ok(isOptional(key) && !isOptional("infrastructure/alerts"));
+  assert.ok(!visible(view, key) && !tabIn(view, "Infrastructure", "Issues"));
+  assert.ok(tabIn(view, "Infrastructure", "Alerts"));
+  // Turning it on names it, and off leaves nothing behind.
+  const on = { ...view, ...withSection(view, key, true) };
+  assert.deepEqual([on.hidden, on.added], [[], [key]]);
+  assert.ok(visible(on, key) && tabIn(on, "Infrastructure", "Issues"));
+  assert.ok(!visible(on, copySection("Observe", "Issues")));
+  assert.deepEqual(withSection(on, key, false), { hidden: [], added: [] });
+  assert.deepEqual(withSection(on, "infrastructure/alerts", false), {
+    hidden: ["infrastructure/alerts"],
+    added: [key],
+  });
+  // An administrator turns it on for people, or takes it away.
+  const lock = (mode: "shown" | "hidden", of = key): SectionView => ({
+    ...on,
+    added: mode === "shown" ? [] : [key],
+    locks: { [of]: { mode, source: "instance" } },
+  });
+  assert.ok(visible(lock("shown"), key));
+  assert.ok(!visible(lock("hidden"), key));
+  assert.ok(!visible(lock("hidden", "work/issues"), key));
+});
+
+test("a workspace's own tab of a page hides on its own, and with an administrator's lock", () => {
+  const key = copySection("Infrastructure", "Alerts"),
+    view = { hidden: [] as string[], sidebarCollapsed: false, locks: {} };
+  assert.equal(key, "infrastructure/alerts");
+  assert.ok(
+    sectionCatalogue().some((e) =>
+      e.pages.some((p) => p.key === key && p.copy && p.page === "Alerts"),
+    ),
+  );
+  assert.ok(visible(view, key));
+  // Hiding the page keeps the tab, and hiding the tab keeps the page.
+  assert.ok(visible({ ...view, hidden: ["overview/alerts", "overview"] }, key));
+  const without = { ...view, hidden: [key] };
+  assert.ok(!visible(without, key) && visible(without, "overview/alerts"));
+  assert.ok(visible(without, copySection("Status", "Alerts")));
+  assert.ok(!visible({ ...view, hidden: ["infrastructure"] }, key));
+  // An administrator who hid the page, or its workspace, hid it everywhere,
+  // even where they always show the tab.
+  for (const lock of ["overview/alerts", "overview"]) {
+    const locked: SectionView = {
+      ...view,
+      locks: {
+        [lock]: { mode: "hidden", source: "instance" },
+        [key]: { mode: "shown", source: "instance" },
+      },
+    };
+    assert.ok(!visible(locked, key) && adminHidden(locked, key), lock);
+  }
+  assert.ok(
+    adminHidden(
+      { ...view, locks: { [key]: { mode: "hidden", source: "instance" } } },
+      key,
+    ),
   );
 });

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -77,10 +78,10 @@ type ConfigVersion struct {
 	Changes     []ConfigChange `json:"changes"`
 }
 
-func (s stored) view(m *Module, told []Told) ConfigView {
+func (s stored) view(ctx context.Context, m *Module, told []Told) ConfigView {
 	v := ConfigView{Version: s.version, Draft: s.draft, Published: s.published, Changes: changes(s.published, s.draft), DraftBy: s.draftBy, DraftAt: s.draftUpdate,
 		Number: s.number, PublishedBy: s.publishedBy, PublishedAt: s.publishedAt, BuiltIn: []BuiltInCommand{}, Told: told}
-	at := &session{m: m, c: Connection{tenant: tenant.Platform}}
+	at := &session{m: m, c: Connection{tenant: tenant.Of(ctx)}}
 	for _, x := range specs {
 		if at.offered(x) {
 			v.BuiltIn = append(v.BuiltIn, BuiltInCommand{Name: x.name, Group: x.group, Usage: x.usage, Help: x.help, Waits: slices.Contains(waitingOnes, x.name), Shared: x.later})
@@ -89,18 +90,8 @@ func (s stored) view(m *Module, told []Told) ConfigView {
 	return v
 }
 
-// panel admits those who manage the platform's own ChatOps. Tenants have
-// the built-in commands only.
-func (m *Module) panel(w http.ResponseWriter, r *http.Request) bool {
-	if inTenant(r.Context()) {
-		platform.Error(w, 404, "Not found")
-		return false
-	}
-	return m.manager(w, r)
-}
-
 func (m *Module) readConfig(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	s, err := m.stored(r.Context(), m.DB, false)
@@ -108,7 +99,7 @@ func (m *Module) readConfig(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	platform.JSON(w, 200, s.view(m, nil))
+	platform.JSON(w, 200, s.view(r.Context(), m, nil))
 }
 
 func (m *Module) drafted(s *stored, r *http.Request) {
@@ -117,7 +108,7 @@ func (m *Module) drafted(s *stored, r *http.Request) {
 }
 
 func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	var in ConfigInput
@@ -125,7 +116,7 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	draft := in.Draft.filled()
-	if err := draft.check(); err != nil {
+	if err := draft.checkIn(r.Context()); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -141,11 +132,11 @@ func (m *Module) saveDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "chatops.config.draft", "ChatOps", nil, map[string]any{"changes": made})
-	platform.JSON(w, 200, s.view(m, nil))
+	platform.JSON(w, 200, s.view(r.Context(), m, nil))
 }
 
 func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	var in ConfigVersionInput
@@ -162,13 +153,13 @@ func (m *Module) discardDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "chatops.config.discard", "ChatOps", nil, nil)
-	platform.JSON(w, 200, s.view(m, nil))
+	platform.JSON(w, 200, s.view(r.Context(), m, nil))
 }
 
 // publishConfig makes the draft what chat follows. It may open commands to
 // people, so it needs a recent sign-in, as changing a connection does.
 func (m *Module) publishConfig(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) || !m.recent(w, r) {
+	if !m.manager(w, r) || !m.recent(w, r) {
 		return
 	}
 	var in ConfigVersionInput
@@ -178,7 +169,7 @@ func (m *Module) publishConfig(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	var made []ConfigChange
 	s, err := m.change(ctx, in.Version, func(tx pgx.Tx, s *stored) error {
-		if err := s.draft.check(); err != nil {
+		if err := s.draft.checkIn(ctx); err != nil {
 			return err
 		}
 		if made = changes(s.published, s.draft); len(made) == 0 {
@@ -207,15 +198,12 @@ func (m *Module) publishConfig(w http.ResponseWriter, r *http.Request) {
 		// Published all the same: the page says so.
 		slog.WarnContext(ctx, "ChatOps: the bots could not be told of the new commands", "error", err)
 	}
-	platform.JSON(w, 200, s.view(m, told))
+	platform.JSON(w, 200, s.view(r.Context(), m, told))
 }
 
 // takenBy are the commands that a connection's channels take.
 func (c Config) takenBy(x Connection) []OwnCommand {
 	var out []OwnCommand
-	if x.tenant != tenant.Platform {
-		return nil
-	}
 	for _, own := range c.Commands {
 		if !own.Off && slices.ContainsFunc(x.Channels, func(ch Channel) bool { return slices.Contains(own.Channels, ch.ID) }) {
 			out = append(out, own)
@@ -230,6 +218,9 @@ func (m *Module) takes(ctx context.Context, c Connection, name string) bool {
 	cfg, err := m.config(tenant.With(tenant.AsPlatform(ctx), c.tenant))
 	if err != nil {
 		return false
+	}
+	if strings.EqualFold(name, "status") && cfg.publicIn(c) {
+		return true
 	}
 	x, ok := cfg.own(name)
 	return ok && slices.ContainsFunc(cfg.takenBy(c), func(o OwnCommand) bool { return o.ID == x.ID })
@@ -279,13 +270,14 @@ func (m *Module) announce(ctx context.Context, cfg Config) ([]Told, error) {
 }
 
 // tellPlatform tells one connection's bot about the commands after its
-// channels changed. It does nothing while there are none.
+// channels changed. It does nothing while there are none of the
+// administrators' own.
 func (m *Module) tellPlatform(ctx context.Context, c Connection) {
 	a := providers[c.Provider].Announce
-	if a == nil || !c.Enabled || c.tenant != tenant.Platform {
+	if a == nil || !c.Enabled {
 		return
 	}
-	if cfg, err := m.config(ctx); err != nil || len(cfg.Commands) == 0 {
+	if cfg, err := m.config(ctx); err != nil || (len(cfg.Commands) == 0 && !cfg.Public.On && c.Provider != "discord") {
 		return
 	}
 	m.begin(func(ctx context.Context) {
@@ -296,7 +288,7 @@ func (m *Module) tellPlatform(ctx context.Context, c Connection) {
 }
 
 func (m *Module) configVersions(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	rows, err := m.DB.Query(r.Context(), `SELECT number,published_by,published_at,changes FROM chatops_config_versions WHERE tenant_id=$1 ORDER BY number DESC LIMIT 50`, tenantOf(r.Context()))
@@ -325,7 +317,7 @@ func (m *Module) configVersions(w http.ResponseWriter, r *http.Request) {
 // restoreConfig brings an earlier version back as the draft, to look at and
 // publish.
 func (m *Module) restoreConfig(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	var in ConfigVersionInput
@@ -356,7 +348,7 @@ func (m *Module) restoreConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "chatops.config.restore", "ChatOps", nil, map[string]any{"number": number})
-	platform.JSON(w, 200, s.view(m, nil))
+	platform.JSON(w, 200, s.view(r.Context(), m, nil))
 }
 
 // TryInput asks whether a person could use a command of the draft somewhere.
@@ -384,7 +376,7 @@ type TryStep struct {
 }
 
 func (m *Module) tryCommand(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	var in TryInput
@@ -435,8 +427,16 @@ func (m *Module) tryCommand(w http.ResponseWriter, r *http.Request) {
 	if !c.Enabled {
 		bot = refuse(409, "The connection is turned off.")
 	}
+	// Which roles someone has comes with what they send, so it is not known
+	// here.
+	rolesApart := func(r Rules) {
+		if len(r.Roles) > 0 && c.Provider == "discord" {
+			out.Steps = append(out.Steps, TryStep{What: "Discord roles", OK: true, Message: "Discord says who has them only when a command is sent."})
+		}
+	}
 	if step("Account", accountErr) && step("Bot", bot) {
 		if x, own := doc.draft.ownID(in.Command); own {
+			rolesApart(x.Rules)
 			if step("Channel and group", s.narrowed(ctx, "/"+x.Name, x.Rules, true)) && x.Kind == "shortcut" {
 				y, _ := specOf(split(x.Reply)[0])
 				step("Built-in command", s.ready(ctx, y))
@@ -453,6 +453,7 @@ func (m *Module) tryCommand(w http.ResponseWriter, r *http.Request) {
 				err = refuse(403, "This channel does not allow "+x.name+".")
 			}
 			if step("Channel", err) {
+				rolesApart(doc.draft.BuiltIn[x.name])
 				step("Rules", s.narrowed(ctx, x.name, doc.draft.BuiltIn[x.name], false))
 			}
 		} else {
@@ -488,7 +489,7 @@ func (c Config) sample(kind string, d Design, user string, now time.Time) Messag
 }
 
 func (m *Module) testDesign(w http.ResponseWriter, r *http.Request) {
-	if !m.panel(w, r) {
+	if !m.manager(w, r) {
 		return
 	}
 	var in DesignTest
@@ -531,4 +532,76 @@ func (m *Module) testDesign(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	platform.JSON(w, 200, map[string]bool{"ok": true})
+}
+
+// Role is a role of a Discord server the bot is in.
+type Role struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Server is the Discord server's name, and Connection the bot's.
+	Server     string `json:"server"`
+	Connection string `json:"connection"`
+}
+
+// RoleList are the roles there are, and why some could not be read.
+type RoleList struct {
+	Roles   []Role `json:"roles"`
+	Problem string `json:"problem"`
+}
+
+// roles reads the roles of the servers the listed Discord channels are on.
+func (m *Module) roles(w http.ResponseWriter, r *http.Request) {
+	if !m.manager(w, r) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+	defer cancel()
+	list, err := m.connections(ctx, `tenant_id=$1 AND provider='discord' AND enabled`, tenantOf(ctx))
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	out, seen := RoleList{Roles: []Role{}}, map[string]bool{}
+	for _, c := range list {
+		servers := []string{}
+		get := func(path string, to any) bool {
+			err := m.call(ctx, c, "GET", m.address(c, discordAPI)+path, discordAuth(c), nil, to)
+			if err != nil && out.Problem == "" {
+				out.Problem = c.Name + ": " + clip(oneLine(err.Error()), 200)
+			}
+			return err == nil
+		}
+		// A few channels are enough to find the servers; more would run into
+		// Discord's limits.
+		for _, ch := range c.Channels[:min(len(c.Channels), 10)] {
+			var at struct {
+				Guild string `json:"guild_id"`
+			}
+			if get("/channels/"+url.PathEscape(ch.Channel), &at) && snowflake.MatchString(at.Guild) && !slices.Contains(servers, at.Guild) {
+				servers = append(servers, at.Guild)
+			}
+		}
+		for _, id := range servers {
+			var guild struct {
+				Name  string `json:"name"`
+				Roles []struct {
+					ID      string `json:"id"`
+					Name    string `json:"name"`
+					Managed bool   `json:"managed"`
+				} `json:"roles"`
+			}
+			if seen[id] || !get("/guilds/"+id, &guild) {
+				continue
+			}
+			seen[id] = true
+			for _, x := range guild.Roles {
+				// The role with the server's own ID is everyone; managed ones
+				// belong to bots.
+				if x.ID != id && !x.Managed && snowflake.MatchString(x.ID) {
+					out.Roles = append(out.Roles, Role{x.ID, x.Name, guild.Name, c.Name})
+				}
+			}
+		}
+	}
+	platform.JSON(w, 200, out)
 }

@@ -56,7 +56,7 @@ export function ChatPreview({
             color && app !== "telegram" ? { borderLeftColor: color } : undefined
           }
         >
-          <strong>{m.title}</strong>
+          {m.title && <strong>{m.title}</strong>}
           {m.lines
             .filter((l) => l !== "")
             .map((l, i) => (

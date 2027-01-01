@@ -67,6 +67,8 @@ export type Runbook = {
   lastRun?: RunInfo;
   openRuns: number;
   can: string[];
+  /** The ids of the workspaces its links are about, in the list. */
+  workspaces?: string[];
 };
 export type Version = {
   version: number;
@@ -162,6 +164,7 @@ export const linkLabels: Record<string, string> = {
   tag: "Server Tag",
   "alert-type": "Alert Type",
   alerter: "Alerter",
+  workspace: "Workspace",
 };
 
 export const runsItem = (k: StepKind) =>

@@ -28,7 +28,15 @@ export function QuickAccessDefaults({
 }: {
   people: { id: string; username: string }[];
 }) {
-  const catalogue = useMemo(() => sectionCatalogue(), []);
+  // A favourite is a page; a workspace's own tab of one is a view of it.
+  const catalogue = useMemo(
+    () =>
+      sectionCatalogue().map((e) => ({
+        ...e,
+        pages: e.pages.filter((p) => !p.copy),
+      })),
+    [],
+  );
   const [defaults, setDefaults] = useState<QuickAccessDefault[] | null>(null);
   const [groups, setGroups] = useState<{ id: string; name: string }[]>([]);
   const [target, setTarget] = useState<Target>({ scope: "instance", id: "" });

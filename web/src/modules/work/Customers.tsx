@@ -30,14 +30,20 @@ const enc = encodeURIComponent;
 /** RaiseRequest raises a request for a customer with the portal's form. */
 export function RaiseRequest({
   project,
+  customers,
+  orgId = "",
   onClose,
 }: {
   project: Project;
+  /** customers are the only ones to choose from: a company's, for example. */
+  customers?: { value: string; label: string }[];
+  /** orgId shares the request with an organisation. */
+  orgId?: string;
   onClose: () => void;
 }) {
   const [types, setTypes] = useState<RequestType[] | null>(null);
   const [type, setType] = useState<RequestType | null>(null);
-  const [customer, setCustomer] = useState("");
+  const [customer, setCustomer] = useState(customers?.[0]?.value ?? "");
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -74,7 +80,7 @@ export function RaiseRequest({
           summary,
           description,
           fields: filledFields(type, values),
-          orgId: "",
+          orgId,
           pluginValues: type.pluginForm ? answers : undefined,
         },
       );
@@ -96,18 +102,33 @@ export function RaiseRequest({
         <p>This desk has no request types yet.</p>
       ) : (
         <div className="work-form">
-          <Field
-            label="Customer"
-            required
-            hint="The whole username or email address of someone who may use this desk."
-          >
-            <input
-              value={customer}
-              maxLength={254}
-              autoComplete="off"
-              onChange={(e) => setCustomer(e.target.value)}
-            />
-          </Field>
+          {customers ? (
+            <Field label="Customer">
+              <select
+                value={customer}
+                onChange={(e) => setCustomer(e.target.value)}
+              >
+                {customers.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : (
+            <Field
+              label="Customer"
+              required
+              hint="The whole username or email address of someone who may use this desk."
+            >
+              <input
+                value={customer}
+                maxLength={254}
+                autoComplete="off"
+                onChange={(e) => setCustomer(e.target.value)}
+              />
+            </Field>
+          )}
           <Field label="Request Type">
             <select
               value={type?.id ?? ""}

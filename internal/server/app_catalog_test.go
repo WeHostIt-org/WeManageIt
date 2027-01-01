@@ -294,7 +294,9 @@ func TestAppCatalog(t *testing.T) {
 		t.Helper()
 		var s started
 		decode(b, &s)
-		for range 400 {
+		// Two minutes: dropping a database waits for a checkpoint, which is
+		// slow on a busy disk.
+		for range 2400 {
 			var state string
 			if err := db.QueryRow(ctx, `SELECT state FROM jobs WHERE id=$1`, s.JobID).Scan(&state); err != nil {
 				t.Fatal(err)

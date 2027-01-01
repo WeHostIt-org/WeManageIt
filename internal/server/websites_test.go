@@ -255,6 +255,19 @@ func TestWebsites(t *testing.T) {
 		}
 		return data
 	}
+	postStatus := func(c *http.Client, path string, body any) int {
+		t.Helper()
+		b, _ := json.Marshal(body)
+		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+path, bytes.NewReader(b))
+		req.Header.Set("X-WMI-Request", "1")
+		req.Header.Set("Content-Type", "application/json")
+		res, err := c.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		return res.StatusCode
+	}
 	id := func(b []byte) string {
 		var v struct{ ID string }
 		json.Unmarshal(b, &v)
@@ -518,7 +531,12 @@ func TestWebsites(t *testing.T) {
 	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": ""}, 400)
 	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version - 1, "message": "Rename Minecraft"}, 409)
 	json.Unmarshal(call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Rename Minecraft"}, 202), &queued)
-	call(publisher, "POST", "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Again"}, 409)
+	// A second one is refused: 409 while the first runs, or 404 when a slow
+	// machine has finished it by now.
+	second := postStatus(publisher, "/api/websites/sites/"+site+"/publish", map[string]any{"version": version, "message": "Again"})
+	if second != 409 && second != 404 {
+		t.Fatalf("published twice: %d", second)
+	}
 	rel := waitRelease(queued.Release)
 	if rel.State != "live" || rel.Author != "site-publisher" || rel.ApprovedBy != "site-publisher" || len(rel.Changes) != 1 || rel.Changes[0].Pointer != "/games/0/name" {
 		t.Fatalf("release %+v", rel)

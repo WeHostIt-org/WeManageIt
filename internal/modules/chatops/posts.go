@@ -170,6 +170,7 @@ func (m *Module) noteAlert(ctx context.Context, alert int64, line string) {
 // IncidentChanged tells the threads of an incident's alerts that it was
 // acknowledged or its work moved on, wherever that was done.
 func (m *Module) IncidentChanged(ctx context.Context, incidentID, event string, number int64, by string) {
+	m.wakeRooms(tenant.With(tenant.AsPlatform(context.WithoutCancel(ctx)), tenant.Platform))
 	word := map[string]string{"incident.acknowledged": "acknowledged", "incident.investigating": "being investigated", "incident.mitigated": "mitigated", "incident.resolved": "resolved", "incident.reopened": "reopened"}[event]
 	if word == "" || m.AlertsOf == nil {
 		return

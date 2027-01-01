@@ -748,6 +748,7 @@ func (m *Module) createOrg(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Organisation")
 		return
 	}
+	m.orgsChanged(ctx)
 	platform.JSON(w, 201, Org{ID: id, Name: name, Members: []OrgMember{}})
 }
 
@@ -783,7 +784,15 @@ func (m *Module) orgMember(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Organisation")
 		return
 	}
+	m.orgsChanged(ctx)
 	w.WriteHeader(204)
+}
+
+// orgsChanged tells the Business workspace, whose companies they are.
+func (m *Module) orgsChanged(ctx context.Context) {
+	if m.OrgsChanged != nil {
+		m.OrgsChanged(ctx)
+	}
 }
 
 func (m *Module) getDeskAccess(w http.ResponseWriter, r *http.Request) {
@@ -970,6 +979,7 @@ func (m *Module) createCustomer(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.OrgID != "" {
 		_, _ = m.DB.Exec(ctx, `INSERT INTO work_org_members(tenant_id,org_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING`, tenantOf(ctx), in.OrgID, id)
+		m.orgsChanged(ctx)
 	}
 	platform.Audit(m.DB, r, "work.customer.create", in.Username, "success")
 	sent := false

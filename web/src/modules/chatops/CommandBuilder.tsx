@@ -21,6 +21,7 @@ import { Panel, Status } from "../../components/workspace";
 import { ChatPreview, useApp } from "./ChatPreview";
 import type { ChatConnection, ChatOverview } from "./model";
 import { startOf, starts } from "./packs";
+import { useInTenant } from "./tenant";
 import {
   commandName,
   fill,
@@ -96,6 +97,7 @@ export function WhoAndWhere({
   groups: Group[];
   own: boolean;
 }) {
+  const tenant = useInTenant();
   return (
     <Panel title="Who and Where">
       <div className="form-grid">
@@ -134,30 +136,108 @@ export function WhoAndWhere({
             </p>
           )}
         </fieldset>
-        <Field
-          label="WeManageIt Group"
-          hint="This can only narrow who uses it. People also need permission for what it runs."
-          keepHint
-        >
-          <select
-            value={rules.group}
-            onChange={(e) => onChange({ group: e.target.value })}
+        {!tenant && (
+          <Field
+            label="WeManageIt Group"
+            hint="This can only narrow who uses it. People also need permission for what it runs."
+            keepHint
           >
-            <option value="">Everyone Linked</option>
-            {groups
-              .filter((g) => !g.everyone)
-              .map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            {rules.group && !groups.some((g) => g.id === rules.group) && (
-              <option value={rules.group}>A removed group</option>
-            )}
-          </select>
-        </Field>
+            <select
+              value={rules.group}
+              onChange={(e) => onChange({ group: e.target.value })}
+            >
+              <option value="">Everyone Linked</option>
+              {groups
+                .filter((g) => !g.everyone)
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              {rules.group && !groups.some((g) => g.id === rules.group) && (
+                <option value={rules.group}>A removed group</option>
+              )}
+            </select>
+          </Field>
+        )}
       </div>
+      <Roles
+        chosen={rules.roles}
+        connections={connections}
+        onChange={(roles) => onChange({ roles })}
+      />
     </Panel>
+  );
+}
+
+type Role = { id: string; name: string; server: string };
+
+/** Roles narrow a command to Discord roles, where there is a Discord bot. */
+function Roles({
+  chosen,
+  connections,
+  onChange,
+}: {
+  chosen: string[];
+  connections: ChatConnection[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [list, setList] = useState<Role[] | null>(null),
+    [problem, setProblem] = useState("");
+  const discord = connections.some((c) => c.provider === "discord");
+  useEffect(() => {
+    if (!discord) return;
+    api<{ roles: Role[]; problem: string }>("/chatops/roles")
+      .then((x) => {
+        setList(x.roles);
+        setProblem(x.problem);
+      })
+      .catch((e) => {
+        setList([]);
+        setProblem(message(e));
+      });
+  }, [discord]);
+  if (!discord && chosen.length === 0) return null;
+  const servers = new Set(list?.map((r) => r.server));
+  const all = [
+    ...(list ?? []),
+    ...chosen
+      .filter((id) => !list?.some((r) => r.id === id))
+      .map((id) => ({ id, name: "Role " + id, server: "" })),
+  ];
+  return (
+    <fieldset className="chatops-checks chatops-picks">
+      <legend>Discord Roles</legend>
+      <p className="muted chatops-note">
+        On Discord, people need one of the ticked roles. With none ticked, any
+        role will do.
+      </p>
+      {discord && !list && <p className="muted">Reading the roles…</p>}
+      {all.map((r) => (
+        <label className="check" key={r.id}>
+          <input
+            type="checkbox"
+            checked={chosen.includes(r.id)}
+            onChange={(e) =>
+              onChange(
+                e.target.checked
+                  ? [...chosen, r.id]
+                  : chosen.filter((id) => id !== r.id),
+              )
+            }
+          />
+          <span>
+            {r.name}
+            {servers.size > 1 && r.server && <small>{r.server}</small>}
+          </span>
+        </label>
+      ))}
+      {problem && (
+        <p className="notice warning">
+          Some roles could not be read. {problem}
+        </p>
+      )}
+    </fieldset>
   );
 }
 
@@ -257,6 +337,7 @@ function Inputs({
   errors: Record<string, string>;
   onChange: (inputs: CommandInput[]) => void;
 }) {
+  const tenant = useInTenant();
   const known = Object.keys(target?.inputSchema?.properties ?? {});
   const free = known.filter(
     (k) => !c.inputs.some((i) => (i.field || i.name) === k),
@@ -348,11 +429,15 @@ function Inputs({
                   })
                 }
               >
-                {inputTypes.map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
+                {inputTypes
+                  .filter(
+                    ([v]) => !tenant || (v !== "website" && v !== "stack"),
+                  )
+                  .map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
               </select>
             </Field>
             {i.type === "choice" && (
@@ -754,6 +839,7 @@ export default function CommandBuilder({
     [shown, setShown] = useState(false),
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
+  const tenant = useInTenant();
   const list = useTargets(builtIn ? "reply" : c.kind);
   const target = Array.isArray(list)
     ? list.find((t) => t.id === c.target)
@@ -860,7 +946,10 @@ export default function CommandBuilder({
                   role="group"
                   aria-label="What it does"
                 >
-                  {(Object.keys(kindNames) as CommandKind[]).map((k) => {
+                  {(tenant
+                    ? (["reply", "shortcut"] as const)
+                    : (Object.keys(kindNames) as CommandKind[])
+                  ).map((k) => {
                     const Icon = kindIcons[k];
                     return (
                       <button

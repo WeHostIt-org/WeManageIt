@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"wemanageit/internal/platform"
+	"wemanageit/internal/pluginkit"
 	"wemanageit/internal/sections"
 )
 
@@ -74,6 +75,16 @@ type AlertTriage struct {
 	// other filters.
 	Servers   []AlertScope `json:"servers"`
 	Resources []AlertScope `json:"resources"`
+	// Workspaces are the alerts each workspace has under the same filters,
+	// whatever the workspace asked for, so a page can offer the others.
+	Workspaces []AlertWorkspace `json:"workspaces"`
+}
+
+// AlertWorkspace is how many of the matching alerts belong to a workspace:
+// the one with the page an alert's type is about, "" when it has none.
+type AlertWorkspace struct {
+	ID    string `json:"id"`
+	Count int    `json:"count"`
 }
 
 // alertGroup is the SQL key of the group of alert a: its rule (the type,
@@ -97,6 +108,7 @@ func scanAlert(row pgx.CollectableRow) (Alert, error) {
 	if err == nil {
 		err = json.Unmarshal(deliveries, &a.Deliveries)
 	}
+	a.Workspace = sections.WorkspaceOfAlert(a.Type)
 	return a, err
 }
 
@@ -139,8 +151,9 @@ const triageFilters = ` AND ($9='' OR a.environment_id::text=$9)
 // visibleScopes reads which kinds of alert, by type, level, Server and
 // resource, a person may see: as GET /api/alerts scopes its list. The rule
 // is Go's (Reach, sections), so it is asked once per distinct scope and the
-// answer goes back into SQL, which can then count and page exactly.
-func (m *Module) visibleScopes(ctx context.Context, tx pgx.Tx, r *http.Request, state string) ([]any, error) {
+// answer goes back into SQL (scopeArgs), which can then count and page
+// exactly.
+func (m *Module) visibleScopes(ctx context.Context, tx pgx.Tx, r *http.Request) ([]Alert, error) {
 	u := platform.CurrentUser(r)
 	admin := u.Role == "admin"
 	rows, err := tx.Query(ctx, `SELECT DISTINCT a.type,a.level,COALESCE(a.environment_id::text,''),a.resource_kind,a.resource_id FROM alerts a WHERE `+personal(`$1`, `$2`), admin, u.ID)
@@ -161,12 +174,19 @@ func (m *Module) visibleScopes(ctx context.Context, tx pgx.Tx, r *http.Request, 
 			list = slices.DeleteFunc(list, func(a Alert) bool { return e.Silenced("alert."+a.Type, a.Level) })
 		}
 	}
+	return scoped(list, platform.Reaching(r, "read"), admin), nil
+}
+
+// scopeArgs are triageBase's parameters: the state, who asks and the scopes
+// to read.
+func scopeArgs(r *http.Request, state string, scopes []Alert) []any {
+	u := platform.CurrentUser(r)
 	var types, lvls, envs, kinds, ids = []string{}, []string{}, []string{}, []string{}, []string{}
-	for _, a := range scoped(list, platform.Reaching(r, "read"), admin) {
+	for _, a := range scopes {
 		types, lvls, envs = append(types, a.Type), append(lvls, a.Level), append(envs, a.EnvironmentID)
 		kinds, ids = append(kinds, a.ResourceKind), append(ids, a.ResourceID)
 	}
-	return []any{state, admin, u.ID, types, lvls, envs, kinds, ids}, nil
+	return []any{state, u.Role == "admin", u.ID, types, lvls, envs, kinds, ids}
 }
 
 // pageOf reads limit (1 to 200, default 50) and offset.
@@ -216,16 +236,21 @@ func (m *Module) triage(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "Search for up to 200 characters")
 		return
 	}
+	workspace := q.Get("workspace")
+	if workspace != "" && !slices.Contains(pluginkit.Areas, workspace) {
+		platform.Error(w, 400, "workspace must be a workspace's ID, such as infrastructure")
+		return
+	}
 	limit, offset, ok := pageOf(w, r)
 	if !ok {
 		return
 	}
 	group := q.Get("group")
 	out := AlertTriage{Grouped: group == "" && q.Get("grouped") != "false", Groups: []AlertGroup{}, Alerts: []Alert{}, Limit: limit, Offset: offset,
-		Servers: []AlertScope{}, Resources: []AlertScope{}}
+		Servers: []AlertScope{}, Resources: []AlertScope{}, Workspaces: []AlertWorkspace{}}
 	// One snapshot, so the counts and the rows always agree.
 	err := pgx.BeginTxFunc(r.Context(), m.DB, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		return m.readTriage(r, tx, state, lvls, []any{q.Get("environment"), kind, resource, text, group}, &out)
+		return m.readTriage(r, tx, state, workspace, lvls, []any{q.Get("environment"), kind, resource, text, group}, &out)
 	})
 	if err != nil {
 		platform.Error(w, 500, "Could not load alerts")
@@ -234,15 +259,23 @@ func (m *Module) triage(w http.ResponseWriter, r *http.Request) {
 	platform.JSON(w, 200, out)
 }
 
-func (m *Module) readTriage(r *http.Request, tx pgx.Tx, state string, lvls []string, filters []any, out *AlertTriage) error {
+func (m *Module) readTriage(r *http.Request, tx pgx.Tx, state, workspace string, lvls []string, filters []any, out *AlertTriage) error {
 	ctx := r.Context()
-	base, err := m.visibleScopes(ctx, tx, r, state)
+	scopes, err := m.visibleScopes(ctx, tx, r)
 	if err != nil {
 		return err
 	}
+	const inLevel = `(cardinality($14::text[])=0 OR a.level=ANY($14))`
+	everywhere := append(append(scopeArgs(r, state, scopes), filters...), lvls)
+	if out.Workspaces, err = triageWorkspaces(ctx, tx, `SELECT a.type,count(*)`+triageBase+triageFilters+` AND `+inLevel+` GROUP BY 1`, everywhere); err != nil {
+		return err
+	}
+	if workspace != "" {
+		scopes = slices.DeleteFunc(scopes, func(a Alert) bool { return sections.WorkspaceOfAlert(a.Type) != workspace })
+	}
+	base := scopeArgs(r, state, scopes)
 	args := append(slices.Clone(base), filters...)
 	args = append(args, lvls)
-	const inLevel = `(cardinality($14::text[])=0 OR a.level=ANY($14))`
 	var groups, alerts int
 	if err = tx.QueryRow(ctx, `SELECT count(*) FILTER(WHERE a.resolved_at IS NULL),count(*) FILTER(WHERE a.resolved_at IS NULL AND a.level='critical'),
  count(*) FILTER(WHERE a.resolved_at IS NULL AND a.level='warning'),count(*) FILTER(WHERE a.resolved_at IS NULL AND a.level='info'),
@@ -334,6 +367,28 @@ func alertsByID(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64]Alert, e
 		out[a.ID] = a
 	}
 	return out, err
+}
+
+// triageWorkspaces adds up the alerts of each type by workspace, in the
+// workspaces' order.
+func triageWorkspaces(ctx context.Context, tx pgx.Tx, query string, args []any) ([]AlertWorkspace, error) {
+	rows, err := tx.Query(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	counts := map[string]int{}
+	var kind string
+	var n int
+	if _, err = pgx.ForEachRow(rows, []any{&kind, &n}, func() error { counts[sections.WorkspaceOfAlert(kind)] += n; return nil }); err != nil {
+		return nil, err
+	}
+	out := []AlertWorkspace{}
+	for _, id := range append(slices.Clone(pluginkit.Areas), "") {
+		if counts[id] > 0 {
+			out = append(out, AlertWorkspace{ID: id, Count: counts[id]})
+		}
+	}
+	return out, nil
 }
 
 // triageScopes lists the Servers and resources the visible alerts are

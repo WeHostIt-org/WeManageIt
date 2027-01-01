@@ -73,6 +73,20 @@ func TestHiddenSections(t *testing.T) {
 	if e := read(); e.Switcher != "classic" || len(e.PinnedAreas) != 2 || e.PinnedAreas[0] != "observe" || len(e.Panes) != 2 {
 		t.Fatalf("switcher kept %+v", e)
 	}
+	// So are the tabs of other workspaces' pages they turned on.
+	own["added"] = []string{"infrastructure/issues"}
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	delete(own, "added")
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	if e := read(); len(e.Added) != 1 || e.Added[0] != "infrastructure/issues" {
+		t.Fatalf("added %+v", e)
+	}
+	own["added"] = []string{}
+	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
+	delete(own, "added")
+	if e := read(); len(e.Added) != 0 {
+		t.Fatalf("added cleared %+v", e)
+	}
 	own["pinnedAreas"] = []string{}
 	f.call(f.viewer, "PUT", "/api/me/sections", own, 200)
 	delete(own, "pinnedAreas")
@@ -147,8 +161,8 @@ func TestHiddenSections(t *testing.T) {
 	}
 	var list struct{ Policies []sections.Policy }
 	json.Unmarshal(f.call(f.admin, "GET", "/api/sections/policies", nil, 200), &list)
-	// Six set here, and Advertising, which starts hidden.
-	if len(list.Policies) != 7 {
+	// Six set here, and Advertising and Business, which start hidden.
+	if len(list.Policies) != 8 {
 		t.Fatalf("policies %+v", list.Policies)
 	}
 	// Back to User's Choice: kept as choice, no longer listed.
