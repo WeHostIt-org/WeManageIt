@@ -41,6 +41,24 @@ var _ = provider(&Provider{
 		_, err := m.matrixSend(ctx, c, channel, "", message, msg)
 		return err
 	},
+	Pin: func(ctx context.Context, m *Module, c Connection, room, message string) error {
+		address := m.address(c, "") + "/_matrix/client/v3/rooms/" + url.PathEscape(room) + "/state/m.room.pinned_events/"
+		var now struct {
+			Pinned []string `json:"pinned"`
+		}
+		// A room without pins has none to read.
+		if err := m.call(ctx, c, "GET", address, bearer(c.secrets["asToken"]), nil, &now); err != nil && !strings.Contains(err.Error(), "answered 404") {
+			return err
+		}
+		return m.call(ctx, c, "PUT", address, bearer(c.secrets["asToken"]), map[string]any{"pinned": append(now.Pinned, message)}, nil)
+	},
+	Direct: func(ctx context.Context, m *Module, c Connection, user string) (string, error) {
+		var out struct {
+			ID string `json:"room_id"`
+		}
+		err := m.call(ctx, c, "POST", m.address(c, "")+"/_matrix/client/v3/createRoom", bearer(c.secrets["asToken"]), map[string]any{"is_direct": true, "invite": []string{user}, "preset": "trusted_private_chat", "name": "WeManageIt"}, &out)
+		return out.ID, err
+	},
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
 		var me struct {
 			UserID string `json:"user_id"`

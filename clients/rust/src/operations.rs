@@ -5184,6 +5184,2316 @@ impl Client {
         self.call("POST", "/api/delivery-metrics/report", &[], None).await
     }
 
+    /// Read Business.
+    ///
+    /// What the caller may do in the Business workspace: customers and people are empty, read or manage. owners are the people who can look after a company, for callers who may read customers.
+    ///
+    /// `GET /api/business` · requires any role.
+    pub async fn read_business(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business", query, None).await
+    }
+
+    /// List companies.
+    ///
+    /// Needs business.customers.read. A page at a time: limit (1 to 500, 100 by default) and offset. Narrow with q (name, website, email, city or a contact), kind (customer, prospect, supplier or partner), owner (a person's ID, or - for nobody), health (risk, watch or good), archived=true, and field. with an own field's ID: a value, - for none, or a range such as 10.. for numbers and days. sort is name, since, health, owner, city, updated or an own field, with - in front for the other way round. total counts every page.
+    ///
+    /// `GET /api/business/companies` · requires any role.
+    pub async fn list_companies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/companies", query, None).await
+    }
+
+    /// Add a company.
+    ///
+    /// Needs business.customers.manage. 409 when a company has that name. Audited as business.company.create.
+    ///
+    /// `POST /api/business/companies` · requires any role.
+    ///
+    /// Body schema: `BusinessCompanyInput` in the OpenAPI contract.
+    pub async fn add_company<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/companies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import companies from CSV.
+    ///
+    /// Needs business.customers.manage. The first row names the columns; Name is required. A row whose name exists changes that company, and its empty cells change nothing. At most 5000 rows. Without apply it only says what would happen. Audited as business.company.import.
+    ///
+    /// `POST /api/business/companies/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_companies_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/companies/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change one thing of many companies.
+    ///
+    /// Needs business.customers.manage. field is owner, kind, since, terms, archived or the ID of an own field; value is written as in a company. 1 to 500 ids. Without apply it only says what would change. Undone like an import, within 14 days, except archived. Audited as business.company.bulk.
+    ///
+    /// `POST /api/business/companies/bulk` · requires any role.
+    ///
+    /// Body schema: `BusinessBulkInput` in the OpenAPI contract.
+    pub async fn change_one_thing_of_many_companies<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/companies/bulk", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check a VAT number with the EU.
+    ///
+    /// Needs business.customers.manage. Asks the EU's VIES service whether the company's number of that scheme, such as eu-de, is registered, and keeps the answer. Only the number is sent. 503 when the service or the country's office does not answer. Audited as business.company.tax_check.
+    ///
+    /// `POST /api/business/companies/{id}/tax-check` · requires any role.
+    ///
+    /// Body schema: `BusinessTaxCheckInput` in the OpenAPI contract.
+    pub async fn check_v_a_t_number_with_e_u<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/tax-check", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List own fields.
+    ///
+    /// Fields the workspace added to companies, contacts and deals (business.customers.read) and people (business.people.read), with how many records use them.
+    ///
+    /// `GET /api/business/fields` · requires any role.
+    pub async fn list_own_fields(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/fields", query, None).await
+    }
+
+    /// Add an own field.
+    ///
+    /// Needs business.customers.manage, or business.people.manage for a person's. target is company, contact, deal or person; kind is text, number, date, yesno, one, many, link or person; choices are for one and many. At most 50 for a target. Audited as business.field.create.
+    ///
+    /// `POST /api/business/fields` · requires any role.
+    ///
+    /// Body schema: `BusinessFieldInput` in the OpenAPI contract.
+    pub async fn add_own_field<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/fields", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an own field.
+    ///
+    /// Needs the right to add it. Current revision required. target and kind stay. A choice left out goes from every record; one with its ID is renamed. Audited as business.field.update.
+    ///
+    /// `PUT /api/business/fields/{field}` · requires any role.
+    ///
+    /// Body schema: `BusinessFieldInput` in the OpenAPI contract.
+    pub async fn change_own_field<B: Serialize + ?Sized>(&self, field: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/fields/{field}", &[("field", field)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an own field.
+    ///
+    /// Needs the right to add it. Its values go too, and cannot be brought back. Audited as business.field.delete.
+    ///
+    /// `DELETE /api/business/fields/{field}` · requires any role.
+    pub async fn remove_own_field(&self, field: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/fields/{field}", &[("field", field)]), &[], None).await
+    }
+
+    /// List saved lists of companies.
+    ///
+    /// Needs business.customers.read. The caller's own and those shared with everyone, with how many companies fit now.
+    ///
+    /// `GET /api/business/lists` · requires any role.
+    pub async fn list_saved_lists_of_companies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/lists", query, None).await
+    }
+
+    /// Save a list.
+    ///
+    /// Needs business.customers.read, and business.customers.manage when shared. query is what GET /api/business/companies takes. A shared one is audited as business.list.create.
+    ///
+    /// `POST /api/business/lists` · requires any role.
+    ///
+    /// Body schema: `BusinessListInput` in the OpenAPI contract.
+    pub async fn save_list<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/lists", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a saved list.
+    ///
+    /// Your own, or a shared one with business.customers.manage. Current revision required. A shared one is audited as business.list.update.
+    ///
+    /// `PUT /api/business/lists/{list}` · requires any role.
+    ///
+    /// Body schema: `BusinessListInput` in the OpenAPI contract.
+    pub async fn change_saved_list<B: Serialize + ?Sized>(&self, list: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/lists/{list}", &[("list", list)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a saved list.
+    ///
+    /// Your own, or a shared one with business.customers.manage. No company changes. A shared one is audited as business.list.delete.
+    ///
+    /// `DELETE /api/business/lists/{list}` · requires any role.
+    pub async fn remove_saved_list(&self, list: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/lists/{list}", &[("list", list)]), &[], None).await
+    }
+
+    /// Read reports.
+    ///
+    /// Sales, customers and support need business.customers.read, people needs business.people.read; the others are left out. since and until are days (the last 12 months by default, five years at most); periods are days, weeks or months by how long that is. owner narrows to who looks after a company or deal, and list to a saved list.
+    ///
+    /// `GET /api/business/reports` · requires any role.
+    pub async fn read_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/reports", query, None).await
+    }
+
+    /// Download reports.
+    ///
+    /// Every number of GET /api/business/reports, with the same parameters.
+    ///
+    /// `GET /api/business/reports.csv` · requires any role.
+    pub async fn download_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/reports.csv", query, None).await
+    }
+
+    /// Read when reports come by email.
+    ///
+    /// The caller's own schedule. canMail says that WeManageIt can send email.
+    ///
+    /// `GET /api/business/reports/mail` · requires any role.
+    pub async fn read_when_reports_come_by_email(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/reports/mail", query, None).await
+    }
+
+    /// Send reports on a schedule.
+    ///
+    /// every is week (Mondays) or month (the first day), at a time such as 08:00 in zone. everyone also sends them to everyone who manages customers, and needs that right. Each person gets the last 12 months of what they may read, with a CSV file. active false ends it. Audited as business.report_mail.save or stop.
+    ///
+    /// `PUT /api/business/reports/mail` · requires any role.
+    ///
+    /// Body schema: `BusinessReportMail` in the OpenAPI contract.
+    pub async fn send_reports_on_schedule<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/reports/mail", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Count what an export would hold.
+    ///
+    /// Needs business.customers.manage or business.people.manage; what the caller may not export counts as 0.
+    ///
+    /// `GET /api/business/export` · requires any role.
+    pub async fn count_what_export_would_hold(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/export", query, None).await
+    }
+
+    /// Export Business.
+    ///
+    /// parts are companies (with contacts), timeline, deals (with leads) and followUps, which need business.customers.manage, and people, which needs business.people.manage. format is csv (a ZIP; companies, contacts and people can be imported again) or json. Without parts it is a CSV of the companies that ids or query name, for business.customers.read. WeManageIt keeps no copy. Audited as business.export or business.company.export.
+    ///
+    /// `POST /api/business/export` · requires any role.
+    ///
+    /// Body schema: `BusinessExportInput` in the OpenAPI contract.
+    pub async fn export_business<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/export", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a company.
+    ///
+    /// Needs business.customers.read. The company with its contacts, the main one first.
+    ///
+    /// `GET /api/business/companies/{id}` · requires any role.
+    pub async fn read_company(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/companies/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Change a company.
+    ///
+    /// Needs business.customers.manage. Current revision required; 409 when someone changed it meanwhile. A new name also renames its organisation in Work. Audited as business.company.update.
+    ///
+    /// `PUT /api/business/companies/{id}` · requires any role.
+    ///
+    /// Body schema: `BusinessCompanyInput` in the OpenAPI contract.
+    pub async fn change_company<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/companies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a company.
+    ///
+    /// Needs business.customers.manage. Removes its contacts too. Refused with 409 for an organisation of Work, which can be archived. Audited as business.company.delete.
+    ///
+    /// `DELETE /api/business/companies/{id}` · requires any role.
+    pub async fn remove_company(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/companies/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Archive or restore a company.
+    ///
+    /// Needs business.customers.manage. Changes nothing in Work. Audited as business.company.archive or business.company.restore.
+    ///
+    /// `PUT /api/business/companies/{id}/archived` · requires any role.
+    ///
+    /// Body schema: `BusinessArchiveInput` in the OpenAPI contract.
+    pub async fn archive_or_restore_company<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/companies/{id}/archived", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a contact.
+    ///
+    /// Needs business.customers.manage. A contact needs no account. A new main contact replaces the one before. Audited as business.contact.create.
+    ///
+    /// `POST /api/business/companies/{id}/contacts` · requires any role.
+    ///
+    /// Body schema: `BusinessContactInput` in the OpenAPI contract.
+    pub async fn add_contact<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/contacts", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import contacts from CSV.
+    ///
+    /// Needs business.customers.manage. Name and Company are required, and the company must exist. A row fits a contact of the company by email address, else by name. Without apply it only says what would happen. Audited as business.contact.import.
+    ///
+    /// `POST /api/business/contacts/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_contacts_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/contacts/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a contact.
+    ///
+    /// Needs business.customers.manage. Current revision required. The name and address of a contact with an account stay the account's. Audited as business.contact.update.
+    ///
+    /// `PUT /api/business/contacts/{contact}` · requires any role.
+    ///
+    /// Body schema: `BusinessContactInput` in the OpenAPI contract.
+    pub async fn change_contact<B: Serialize + ?Sized>(&self, contact: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/contacts/{contact}", &[("contact", contact)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a contact.
+    ///
+    /// Needs business.customers.manage. Refused with 409 while they are a member of the company's organisation in Work. Audited as business.contact.delete.
+    ///
+    /// `DELETE /api/business/contacts/{contact}` · requires any role.
+    pub async fn remove_contact(&self, contact: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/contacts/{contact}", &[("contact", contact)]), &[], None).await
+    }
+
+    /// List a company's servers and monitors.
+    ///
+    /// Needs business.customers.read. Assets of the inventory the caller may see there, by name; hidden counts the others.
+    ///
+    /// `GET /api/business/companies/{id}/links` · requires any role.
+    pub async fn list_company_s_servers_and_monitors(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/companies/{id}/links", &[("id", id)]), query, None).await
+    }
+
+    /// Link a server or monitor to a company.
+    ///
+    /// Needs business.customers.manage. asset is the ID of an asset the caller may see in the inventory. It can be linked to more than one company. Audited as business.company.link.
+    ///
+    /// `PUT /api/business/companies/{id}/links/{asset}` · requires any role.
+    pub async fn link_server_or_monitor_to_company(&self, id: &str, asset: &str) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/companies/{id}/links/{asset}", &[("id", id), ("asset", asset)]), &[], None).await
+    }
+
+    /// Unlink a server or monitor.
+    ///
+    /// Needs business.customers.manage. The asset stays in the inventory. Audited as business.company.unlink.
+    ///
+    /// `DELETE /api/business/companies/{id}/links/{asset}` · requires any role.
+    pub async fn unlink_server_or_monitor(&self, id: &str, asset: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/companies/{id}/links/{asset}", &[("id", id), ("asset", asset)]), &[], None).await
+    }
+
+    /// Read what was logged about a company.
+    ///
+    /// Needs business.customers.read. Calls, meetings, emails and notes, newest first: limit 1 to 500, 50 by default. total counts all.
+    ///
+    /// `GET /api/business/companies/{id}/activities` · requires any role.
+    pub async fn read_what_was_logged_about_company(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/companies/{id}/activities", &[("id", id)]), query, None).await
+    }
+
+    /// Log a call, meeting, email or note.
+    ///
+    /// Needs business.customers.manage. kind is call, meeting, email or note (the default); at is now when left out; contactId is a contact of the company. Customers never see it. Audited as business.activity.create, without the text.
+    ///
+    /// `POST /api/business/companies/{id}/activities` · requires any role.
+    ///
+    /// Body schema: `BusinessActivityInput` in the OpenAPI contract.
+    pub async fn log_call_meeting_email_or_note<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/activities", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an entry of a company's timeline.
+    ///
+    /// Needs business.customers.manage. Current revision required. Audited as business.activity.update, without the text.
+    ///
+    /// `PUT /api/business/activities/{activity}` · requires any role.
+    ///
+    /// Body schema: `BusinessActivityInput` in the OpenAPI contract.
+    pub async fn change_entry_of_company_s_timeline<B: Serialize + ?Sized>(&self, activity: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/activities/{activity}", &[("activity", activity)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an entry of a company's timeline.
+    ///
+    /// Needs business.customers.manage. Audited as business.activity.delete.
+    ///
+    /// `DELETE /api/business/activities/{activity}` · requires any role.
+    pub async fn remove_entry_of_company_s_timeline(&self, activity: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/activities/{activity}", &[("activity", activity)]), &[], None).await
+    }
+
+    /// List deals.
+    ///
+    /// Needs business.customers.read. Every open deal and those closed in the last 90 days; company narrows it to one company's. Amounts are exact, in the workspace's currency. suggested has chances worked out from your closed deals, once there are 20.
+    ///
+    /// `GET /api/business/deals` · requires any role.
+    pub async fn list_deals(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/deals", query, None).await
+    }
+
+    /// Add a deal.
+    ///
+    /// Needs business.customers.manage. stage is new, talking, quote, agreed or lost; per is month, year or once. Audited as business.deal.create.
+    ///
+    /// `POST /api/business/deals` · requires any role.
+    ///
+    /// Body schema: `BusinessDealInput` in the OpenAPI contract.
+    pub async fn add_deal<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/deals", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change or move a deal.
+    ///
+    /// Needs business.customers.manage. Current revision required. A prospect becomes a customer when its deal is agreed. Audited as business.deal.update.
+    ///
+    /// `PUT /api/business/deals/{deal}` · requires any role.
+    ///
+    /// Body schema: `BusinessDealInput` in the OpenAPI contract.
+    pub async fn change_or_move_deal<B: Serialize + ?Sized>(&self, deal: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/deals/{deal}", &[("deal", deal)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a deal.
+    ///
+    /// Needs business.customers.manage. Audited as business.deal.delete.
+    ///
+    /// `DELETE /api/business/deals/{deal}` · requires any role.
+    pub async fn remove_deal(&self, deal: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/deals/{deal}", &[("deal", deal)]), &[], None).await
+    }
+
+    /// Read the health of customers.
+    ///
+    /// Needs business.customers.read. A score from 0 to 100 for each customer, or for one company with company, with the parts it is made of. score is null when nothing is measured yet; before is the score about 30 days ago.
+    ///
+    /// `GET /api/business/health` · requires any role.
+    pub async fn read_health_of_customers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/health", query, None).await
+    }
+
+    /// List the incidents of customers.
+    ///
+    /// Needs business.customers.read. Incidents of the servers and monitors linked to companies, and of what runs on those servers, newest first, 100 at a time (before is the cursor); company narrows it to one. Only incidents the caller may read under /api/incidents.
+    ///
+    /// `GET /api/business/incidents` · requires any role.
+    pub async fn list_incidents_of_customers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/incidents", query, None).await
+    }
+
+    /// List the servers and monitors of every company.
+    ///
+    /// Needs business.customers.read. Each asset once, with the companies it is linked to; archived companies are left out. Only what the caller may see in the inventory; hidden counts the others.
+    ///
+    /// `GET /api/business/links` · requires any role.
+    pub async fn list_servers_and_monitors_of_every_company(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/links", query, None).await
+    }
+
+    /// Read Business settings.
+    ///
+    /// Needs business.customers.read. The currency of deals, how much each part of the health score counts, the chance of each stage for the forecast, and the Work project of follow-ups.
+    ///
+    /// `GET /api/business/settings` · requires any role.
+    pub async fn read_business_settings(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/settings", query, None).await
+    }
+
+    /// Change Business settings.
+    ///
+    /// Needs business.customers.manage. currency is three letters; each weight and chance is 0 to 100, and one weight has to count. taskProject is a Work project's key. Amounts are not converted. Audited as business.settings.update.
+    ///
+    /// `PUT /api/business/settings` · requires any role.
+    ///
+    /// Body schema: `BusinessSettings` in the OpenAPI contract.
+    pub async fn change_business_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List playbooks.
+    ///
+    /// Needs business.customers.read. Flows with a WeManageIt Event trigger on business.customer.added, business.health.dropped, business.customer.no_contact or business.playbook.started; byHand says that people can start it for a customer.
+    ///
+    /// `GET /api/business/playbooks` · requires any role.
+    pub async fn list_playbooks(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/playbooks", query, None).await
+    }
+
+    /// Start a playbook for a customer.
+    ///
+    /// Needs business.customers.manage. Starts the Flow as whoever last saved it. 409 when it is off, has no business.playbook.started event or does not start. Audited as business.playbook.start.
+    ///
+    /// `POST /api/business/companies/{id}/playbooks/{playbook}` · requires any role.
+    pub async fn start_playbook_for_customer(&self, id: &str, playbook: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/playbooks/{playbook}", &[("id", id), ("playbook", playbook)]), &[], None).await
+    }
+
+    /// List leads.
+    ///
+    /// Needs business.customers.read. state is new (the default), deal or unfit; newest first, up to 500, with what looks like spam last. waiting counts new ones that do not look like spam.
+    ///
+    /// `GET /api/business/leads` · requires any role.
+    pub async fn list_leads(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/leads", query, None).await
+    }
+
+    /// Add a lead.
+    ///
+    /// Needs business.customers.manage. Without ownerId it goes to whoever the lead form says. Audited as business.lead.create, without the details.
+    ///
+    /// `POST /api/business/leads` · requires any role.
+    ///
+    /// Body schema: `BusinessLeadInput` in the OpenAPI contract.
+    pub async fn add_lead<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/leads", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Give a lead to someone, or say whether it fits.
+    ///
+    /// Needs business.customers.manage. state is new or unfit; one that is unfit is deleted after the days the lead form says. Audited as business.lead.update.
+    ///
+    /// `PUT /api/business/leads/{lead}` · requires any role.
+    ///
+    /// Body schema: `BusinessLeadChange` in the OpenAPI contract.
+    pub async fn give_lead_to_someone_or_say_whether_it_fits<B: Serialize + ?Sized>(&self, lead: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/leads/{lead}", &[("lead", lead)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Delete a lead.
+    ///
+    /// Needs business.customers.manage. Audited as business.lead.delete, without the details.
+    ///
+    /// `DELETE /api/business/leads/{lead}` · requires any role.
+    pub async fn delete_lead(&self, lead: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/leads/{lead}", &[("lead", lead)]), &[], None).await
+    }
+
+    /// Make a deal of a lead.
+    ///
+    /// Needs business.customers.manage. Adds a prospect and a contact unless they are there already, with when they agreed to news. Audited as business.lead.deal.
+    ///
+    /// `POST /api/business/leads/{lead}/deal` · requires any role.
+    pub async fn make_deal_of_lead(&self, lead: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/leads/{lead}/deal", &[("lead", lead)]), &[], None).await
+    }
+
+    /// Read the lead form and who gets new leads.
+    ///
+    /// Needs business.customers.read. url is empty until it was saved once.
+    ///
+    /// `GET /api/business/lead-form` · requires any role.
+    pub async fn read_lead_form_and_who_gets_new_leads(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/lead-form", query, None).await
+    }
+
+    /// Change the lead form and who gets new leads.
+    ///
+    /// Needs business.customers.manage. The form is at /public/leads/{key} while open, for anyone. share is turns (people, in order), rules (the first whose words a lead mentions; commas separate words) or nobody. Audited as business.lead_form.update.
+    ///
+    /// `PUT /api/business/lead-form` · requires any role.
+    ///
+    /// Body schema: `BusinessLeadFormInput` in the OpenAPI contract.
+    pub async fn change_lead_form_and_who_gets_new_leads<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/lead-form", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List follow-ups.
+    ///
+    /// Needs business.customers.read. Tasks in Work about customers that are not done, soonest first; company narrows it to one. Only tasks the caller may browse in Work.
+    ///
+    /// `GET /api/business/follow-ups` · requires any role.
+    pub async fn list_follow_ups(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/follow-ups", query, None).await
+    }
+
+    /// Add a follow-up.
+    ///
+    /// Needs business.customers.manage. Creates a task in the Work project the settings name, as the caller, who needs the rights for it there. kind is call, meeting or task; day is the day that at falls on for the caller. Audited as business.follow_up.create.
+    ///
+    /// `POST /api/business/follow-ups` · requires any role.
+    ///
+    /// Body schema: `BusinessFollowUpInput` in the OpenAPI contract.
+    pub async fn add_follow_up<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/follow-ups", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Move a follow-up.
+    ///
+    /// Needs business.customers.manage. Also moves the due date of its task in Work. Audited as business.follow_up.move.
+    ///
+    /// `PUT /api/business/follow-ups/{issue}` · requires any role.
+    ///
+    /// Body schema: `BusinessFollowUpTime` in the OpenAPI contract.
+    pub async fn move_follow_up<B: Serialize + ?Sized>(&self, issue: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/follow-ups/{issue}", &[("issue", issue)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Finish a follow-up.
+    ///
+    /// Needs business.customers.manage. Moves the task to a finished status in Work, and adds it to the company's timeline. 409 when its workflow asks for more. Audited as business.follow_up.finish.
+    ///
+    /// `POST /api/business/follow-ups/{issue}/done` · requires any role.
+    pub async fn finish_follow_up(&self, issue: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/follow-ups/{issue}/done", &[("issue", issue)]), &[], None).await
+    }
+
+    /// Read whether you have a private calendar address.
+    ///
+    /// One key opens every calendar of WeManageIt's.
+    ///
+    /// `GET /api/business/calendar` · requires any role.
+    pub async fn read_whether_you_have_private_calendar_address(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/calendar", query, None).await
+    }
+
+    /// Make your private calendar address.
+    ///
+    /// url, of your follow-ups, and leaveUrl, of your leave, are shown once. Ends the key that you had, for every calendar.
+    ///
+    /// `POST /api/business/calendar` · requires any role.
+    pub async fn make_your_private_calendar_address(&self) -> Result<Value> {
+        self.call("POST", "/api/business/calendar", &[], None).await
+    }
+
+    /// List past imports.
+    ///
+    /// The last 100 the caller may undo: companies and contacts with business.customers.manage, people with business.people.manage.
+    ///
+    /// `GET /api/business/imports` · requires any role.
+    pub async fn list_past_imports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/imports", query, None).await
+    }
+
+    /// Read what undoing an import would do.
+    ///
+    /// Needs the right to import its kind. Changes nothing.
+    ///
+    /// `GET /api/business/imports/{id}` · requires any role.
+    pub async fn read_what_undoing_import_would_do(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/imports/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Undo an import.
+    ///
+    /// Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.
+    ///
+    /// `POST /api/business/imports/{id}/undo` · requires any role.
+    pub async fn undo_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/imports/{id}/undo", &[("id", id)]), &[], None).await
+    }
+
+    /// List people who work here.
+    ///
+    /// Needs business.people.read. Everyone in the directory by name, with their manager, account and state: starting, working, leaving or left.
+    ///
+    /// `GET /api/business/people` · requires any role.
+    pub async fn list_people_who_work_here(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people", query, None).await
+    }
+
+    /// Add a person.
+    ///
+    /// Needs business.people.manage. They need no account; userId links one. Audited as business.person.create.
+    ///
+    /// `POST /api/business/people` · requires any role.
+    ///
+    /// Body schema: `BusinessPersonInput` in the OpenAPI contract.
+    pub async fn add_person<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Import people from CSV.
+    ///
+    /// Needs business.people.manage. Name is required. A row fits a person by email address, else by name. Manager is a name or email address, of anyone in the file or the directory. Without apply it only says what would happen. Audited as business.person.import.
+    ///
+    /// `POST /api/business/people/import` · requires any role.
+    ///
+    /// Body schema: `BusinessImportInput` in the OpenAPI contract.
+    pub async fn import_people_from_c_s_v<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people/import", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List accounts that are not in the directory.
+    ///
+    /// Needs business.people.manage. Active accounts of people who work here; no customers, guests or service accounts.
+    ///
+    /// `GET /api/business/people/accounts` · requires any role.
+    pub async fn list_accounts_that_are_not_in_directory(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people/accounts", query, None).await
+    }
+
+    /// Add accounts to the directory.
+    ///
+    /// Needs business.people.manage. Makes a person for each account, or links the person who has its email address. Audited as business.person.accounts.
+    ///
+    /// `POST /api/business/people/accounts` · requires any role.
+    ///
+    /// Body schema: `BusinessAccountsInput` in the OpenAPI contract.
+    pub async fn add_accounts_to_directory<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/people/accounts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a person.
+    ///
+    /// Needs business.people.manage. Current revision required. 409 when the manager reports to them, directly or through others. Audited as business.person.update.
+    ///
+    /// `PUT /api/business/people/{id}` · requires any role.
+    ///
+    /// Body schema: `BusinessPersonInput` in the OpenAPI contract.
+    pub async fn change_person<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/people/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a person.
+    ///
+    /// Needs business.people.manage. People who reported to them report to nobody, and their account stays. For someone who left, set their last day instead. Audited as business.person.delete.
+    ///
+    /// `DELETE /api/business/people/{id}` · requires any role.
+    pub async fn remove_person(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/people/{id}", &[("id", id)]), &[], None).await
+    }
+
+    /// Read the rules for people.
+    ///
+    /// Needs business.people.read. Kinds of leave, what differs by location, when to remind about documents, and what managers see. calendars are the public holidays to choose from.
+    ///
+    /// `GET /api/business/people/settings` · requires any role.
+    pub async fn read_rules_for_people(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people/settings", query, None).await
+    }
+
+    /// Change the rules for people.
+    ///
+    /// Needs business.people.manage; managers.pay also needs business.hr. Current revision required. The first place has no location and is for everyone else. A kind that is used cannot be removed. Audited as business.people.settings.
+    ///
+    /// `PUT /api/business/people/settings` · requires any role.
+    ///
+    /// Body schema: `BusinessPeopleSettings` in the OpenAPI contract.
+    pub async fn change_rules_for_people<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/people/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List documents that end soon.
+    ///
+    /// Needs business.hr. Those that end within days (0 to 730; 90 by default) or have ended, of people who have not left.
+    ///
+    /// `GET /api/business/people/documents` · requires any role.
+    pub async fn list_documents_that_end_soon(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/people/documents", query, None).await
+    }
+
+    /// List someone's jobs.
+    ///
+    /// Needs business.people.read. Newest first, with those that are planned. Never what they pay, only hasPay.
+    ///
+    /// `GET /api/business/people/{id}/jobs` · requires any role.
+    pub async fn list_someone_s_jobs(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/people/{id}/jobs", &[("id", id)]), query, None).await
+    }
+
+    /// Add a job.
+    ///
+    /// Needs business.people.manage; pay also needs business.hr. kind is change, back (they return after their last day) or second. The directory follows on the first day. Audited as business.job.save.
+    ///
+    /// `POST /api/business/people/{id}/jobs` · requires any role.
+    ///
+    /// Body schema: `BusinessJobInput` in the OpenAPI contract.
+    pub async fn add_job<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/jobs", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a job.
+    ///
+    /// Needs business.people.manage; pay also needs business.hr, and stays when left out. Audited as business.job.save.
+    ///
+    /// `PUT /api/business/jobs/{job}` · requires any role.
+    ///
+    /// Body schema: `BusinessJobInput` in the OpenAPI contract.
+    pub async fn change_job<B: Serialize + ?Sized>(&self, job: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/jobs/{job}", &[("job", job)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a job.
+    ///
+    /// Needs business.people.manage. The first job stays. The directory goes back to the job before. Audited as business.job.delete.
+    ///
+    /// `DELETE /api/business/jobs/{job}` · requires any role.
+    pub async fn remove_job(&self, job: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/jobs/{job}", &[("job", job)]), &[], None).await
+    }
+
+    /// Open someone's private details.
+    ///
+    /// Needs business.hr, which administrators do not have by themselves when duties are separated. The reason is audited as business.private.open and shown to the person.
+    ///
+    /// `POST /api/business/people/{id}/private/open` · requires any role.
+    ///
+    /// Body schema: `BusinessOpenInput` in the OpenAPI contract.
+    pub async fn open_someone_s_private_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/private/open", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change someone's private details.
+    ///
+    /// Needs business.hr, and never your own. Current revision required. Audited as business.private.update with what changed, not to what.
+    ///
+    /// `PUT /api/business/people/{id}/private` · requires any role.
+    ///
+    /// Body schema: `BusinessPrivateInput` in the OpenAPI contract.
+    pub async fn change_someone_s_private_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/people/{id}/private", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Accept or refuse new bank details.
+    ///
+    /// Needs business.hr. Never the person themselves. Audited as business.bank.accept or business.bank.refuse.
+    ///
+    /// `POST /api/business/people/{id}/private/bank` · requires any role.
+    ///
+    /// Body schema: `BusinessBankAnswer` in the OpenAPI contract.
+    pub async fn accept_or_refuse_new_bank_details<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/private/bank", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List who opened someone's private details.
+    ///
+    /// Needs business.hr. The last 100.
+    ///
+    /// `GET /api/business/people/{id}/private/views` · requires any role.
+    pub async fn list_who_opened_someone_s_private_details(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/people/{id}/private/views", &[("id", id)]), query, None).await
+    }
+
+    /// List someone's documents.
+    ///
+    /// Needs business.hr. Without the files.
+    ///
+    /// `GET /api/business/people/{id}/documents` · requires any role.
+    pub async fn list_someone_s_documents(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/people/{id}/documents", &[("id", id)]), query, None).await
+    }
+
+    /// Add a document.
+    ///
+    /// Needs business.hr. file is base64, at most 10 MB: PDF, picture, text, Word, Excel or OpenDocument. Sealed at rest. signing asks the person to sign it, who then has to see it. Audited as business.document.add.
+    ///
+    /// `POST /api/business/people/{id}/documents` · requires any role.
+    ///
+    /// Body schema: `BusinessDocumentInput` in the OpenAPI contract.
+    pub async fn add_document<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/documents", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a document.
+    ///
+    /// Needs business.hr. Without file the file stays. 409 for the name or file of a signed one. Audited as business.document.update.
+    ///
+    /// `PUT /api/business/documents/{document}` · requires any role.
+    ///
+    /// Body schema: `BusinessDocumentInput` in the OpenAPI contract.
+    pub async fn change_document<B: Serialize + ?Sized>(&self, document: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/documents/{document}", &[("document", document)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a document.
+    ///
+    /// Needs business.hr. Audited as business.document.delete.
+    ///
+    /// `DELETE /api/business/documents/{document}` · requires any role.
+    pub async fn remove_document(&self, document: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/documents/{document}", &[("document", document)]), &[], None).await
+    }
+
+    /// Sign a document.
+    ///
+    /// Only the person it is about. name is theirs as in the directory, and digest that of the file they read. Audited as business.document.sign.
+    ///
+    /// `POST /api/business/documents/{document}/sign` · requires any role.
+    ///
+    /// Body schema: `BusinessSignInput` in the OpenAPI contract.
+    pub async fn sign_document<B: Serialize + ?Sized>(&self, document: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/documents/{document}/sign", &[("document", document)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read your own page.
+    ///
+    /// Needs no right. Your person, jobs, documents, team and who opened your private details. 404 when your account is not in the directory.
+    ///
+    /// `GET /api/business/me` · requires any role.
+    pub async fn read_your_own_page(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/me", query, None).await
+    }
+
+    /// Read your private details.
+    ///
+    /// Needs no right. Also what your jobs pay.
+    ///
+    /// `GET /api/business/me/private` · requires any role.
+    pub async fn read_your_private_details(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/me/private", query, None).await
+    }
+
+    /// Change your private details.
+    ///
+    /// Needs no right. Current revision required. New bank details wait until someone with business.hr accepts them. notes are left as they are. Audited as business.private.update.
+    ///
+    /// `PUT /api/business/me/private` · requires any role.
+    ///
+    /// Body schema: `BusinessPrivateInput` in the OpenAPI contract.
+    pub async fn change_your_private_details<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/me/private", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read who stands in for you.
+    ///
+    /// Needs no right. personId is empty when nobody does.
+    ///
+    /// `GET /api/business/me/stand-in` · requires any role.
+    pub async fn read_who_stands_in_for_you(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/me/stand-in", query, None).await
+    }
+
+    /// Choose who stands in for you.
+    ///
+    /// Needs no right. Requests of your team go to them between the days. An empty personId ends it. Audited as business.standin.
+    ///
+    /// `PUT /api/business/me/stand-in` · requires any role.
+    ///
+    /// Body schema: `BusinessStandIn` in the OpenAPI contract.
+    pub async fn choose_who_stands_in_for_you<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/me/stand-in", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read someone on your team.
+    ///
+    /// Only for managers above them. Documents and pay as far as the settings let managers see them.
+    ///
+    /// `GET /api/business/me/team/{id}` · requires any role.
+    pub async fn read_someone_on_your_team(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/me/team/{id}", &[("id", id)]), query, None).await
+    }
+
+    /// Read someone's leave.
+    ///
+    /// Your own, or person's: for business.people.manage, managers above them and those standing in. year is this one by default. Managers see no quiet kinds, such as sick leave.
+    ///
+    /// `GET /api/business/leave` · requires any role.
+    pub async fn read_someone_s_leave(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/leave", query, None).await
+    }
+
+    /// Ask for leave.
+    ///
+    /// Your own, or someone else's with business.people.manage, which is approved at once. Audited as business.leave.ask.
+    ///
+    /// `POST /api/business/leave` · requires any role.
+    ///
+    /// Body schema: `BusinessLeaveInput` in the OpenAPI contract.
+    pub async fn ask_for_leave<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/leave", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Check leave before you ask.
+    ///
+    /// How many days it is, what is left after it, who else is away and who answers. problem says why it cannot be asked for. Saves nothing.
+    ///
+    /// `POST /api/business/leave/check` · requires any role.
+    ///
+    /// Body schema: `BusinessLeaveInput` in the OpenAPI contract.
+    pub async fn check_leave_before_you_ask<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/leave/check", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read who is away.
+    ///
+    /// from and until, at most 92 days apart. Everyone with business.people.read, else or with team=true your own team. What kind of leave it is only shows to the person, their managers where the settings allow, and business.people.manage.
+    ///
+    /// `GET /api/business/leave/calendar` · requires any role.
+    pub async fn read_who_is_away(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/leave/calendar", query, None).await
+    }
+
+    /// List leave that waits for you.
+    ///
+    /// Requests of those below you, of those whose manager you stand in for, and all with business.people.manage. Never your own.
+    ///
+    /// `GET /api/business/leave/waiting` · requires any role.
+    pub async fn list_leave_that_waits_for_you(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/leave/waiting", query, None).await
+    }
+
+    /// Correct a balance.
+    ///
+    /// Needs business.people.manage. days is more or less, in halves. The person sees the note. Audited as business.leave.correct.
+    ///
+    /// `POST /api/business/leave/changes` · requires any role.
+    ///
+    /// Body schema: `BusinessLeaveChange` in the OpenAPI contract.
+    pub async fn correct_balance<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/leave/changes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or decline leave.
+    ///
+    /// For whoever it waits for. 409 when it was answered meanwhile. Approved leave is an absence in Work. Audited as business.leave.approved or business.leave.declined.
+    ///
+    /// `POST /api/business/leave/{leave}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessLeaveAnswer` in the OpenAPI contract.
+    pub async fn approve_or_decline_leave<B: Serialize + ?Sized>(&self, leave: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/leave/{leave}/answer", &[("leave", leave)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel leave.
+    ///
+    /// Your own until it begins, or with business.people.manage. Ends the absence in Work. Audited as business.leave.cancel.
+    ///
+    /// `POST /api/business/leave/{leave}/cancel` · requires any role.
+    pub async fn cancel_leave(&self, leave: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/leave/{leave}/cancel", &[("leave", leave)]), &[], None).await
+    }
+
+    /// List checklists for joining and leaving.
+    ///
+    /// Open ones. business.people.manage sees all, others those with a step for them. mine says which steps are the reader's, and accounts that they may let automatic steps run.
+    ///
+    /// `GET /api/business/checklists` · requires any role.
+    pub async fn list_checklists_for_joining_and_leaving(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/checklists", query, None).await
+    }
+
+    /// Start a checklist.
+    ///
+    /// Needs business.people.manage. kind is joining or leaving. day becomes their first or last day. heirId gets what their account owns when it ends. Audited as business.checklist.start.
+    ///
+    /// `POST /api/business/checklists` · requires any role.
+    ///
+    /// Body schema: `BusinessChecklistStart` in the OpenAPI contract.
+    pub async fn start_checklist<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/checklists", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change the steps of a checklist.
+    ///
+    /// Needs business.people.manage. Current revision required. Steps with an ID keep what was done. Another heir means that automatic steps have to be let again. Audited as business.checklist.update.
+    ///
+    /// `PUT /api/business/checklists/{checklist}` · requires any role.
+    ///
+    /// Body schema: `BusinessChecklistInput` in the OpenAPI contract.
+    pub async fn change_steps_of_checklist<B: Serialize + ?Sized>(&self, checklist: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/checklists/{checklist}", &[("checklist", checklist)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Close a checklist.
+    ///
+    /// Needs business.people.manage. Finished or not. Its automatic steps no longer run. Audited as business.checklist.close.
+    ///
+    /// `DELETE /api/business/checklists/{checklist}` · requires any role.
+    pub async fn close_checklist(&self, checklist: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/checklists/{checklist}", &[("checklist", checklist)]), &[], None).await
+    }
+
+    /// Tick a step.
+    ///
+    /// For whoever the step is for, or business.people.manage. let lets an automatic step switch their account on, or end it, on the day: only an administrator who may change that account, after a recent sign-in, and never for their own. Audited as business.checklist.tick, untick or let.
+    ///
+    /// `POST /api/business/checklists/{checklist}/steps/{step}` · requires any role.
+    ///
+    /// Body schema: `BusinessStepAnswer` in the OpenAPI contract.
+    pub async fn tick_step<B: Serialize + ?Sized>(&self, checklist: &str, step: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/checklists/{checklist}/steps/{step}", &[("checklist", checklist), ("step", step)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List equipment.
+    ///
+    /// Needs business.people.manage. With person, or as someone without that right, only what one person has: me is yourself, and managers may ask for those below them.
+    ///
+    /// `GET /api/business/equipment` · requires any role.
+    pub async fn list_equipment(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/equipment", query, None).await
+    }
+
+    /// Add an item.
+    ///
+    /// Needs business.people.manage. tag is unique. assetId links an asset of the inventory. Audited as business.equipment.save.
+    ///
+    /// `POST /api/business/equipment` · requires any role.
+    ///
+    /// Body schema: `BusinessEquipmentInput` in the OpenAPI contract.
+    pub async fn add_item<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/equipment", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List devices that can be added.
+    ///
+    /// Needs business.people.manage. Devices and hardware of the inventory that the caller may see and that are not in the list yet.
+    ///
+    /// `GET /api/business/equipment/devices` · requires any role.
+    pub async fn list_devices_that_can_be_added(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/equipment/devices", query, None).await
+    }
+
+    /// Read an item and who had it.
+    ///
+    /// Needs business.people.manage.
+    ///
+    /// `GET /api/business/equipment/{item}` · requires any role.
+    pub async fn read_item_and_who_had_it(&self, item: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/equipment/{item}", &[("item", item)]), query, None).await
+    }
+
+    /// Change an item.
+    ///
+    /// Needs business.people.manage. Current revision required. Audited as business.equipment.save.
+    ///
+    /// `PUT /api/business/equipment/{item}` · requires any role.
+    ///
+    /// Body schema: `BusinessEquipmentInput` in the OpenAPI contract.
+    pub async fn change_item<B: Serialize + ?Sized>(&self, item: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/equipment/{item}", &[("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove an item.
+    ///
+    /// Needs business.people.manage. Also who had it. Audited as business.equipment.delete.
+    ///
+    /// `DELETE /api/business/equipment/{item}` · requires any role.
+    pub async fn remove_item(&self, item: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/equipment/{item}", &[("item", item)]), &[], None).await
+    }
+
+    /// Hand out an item.
+    ///
+    /// Needs business.people.manage. 409 while someone has it. confirm asks them to say that they received it. Audited as business.equipment.handed.
+    ///
+    /// `POST /api/business/equipment/{item}/hand` · requires any role.
+    ///
+    /// Body schema: `BusinessHandInput` in the OpenAPI contract.
+    pub async fn hand_out_item<B: Serialize + ?Sized>(&self, item: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/equipment/{item}/hand", &[("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take back an item.
+    ///
+    /// Needs business.people.manage. Audited as business.equipment.returned.
+    ///
+    /// `POST /api/business/equipment/{item}/return` · requires any role.
+    ///
+    /// Body schema: `BusinessReturnInput` in the OpenAPI contract.
+    pub async fn take_back_item<B: Serialize + ?Sized>(&self, item: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/equipment/{item}/return", &[("item", item)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Confirm that you received an item.
+    ///
+    /// Only whoever has it. Audited as business.equipment.confirmed.
+    ///
+    /// `POST /api/business/equipment/{item}/confirm` · requires any role.
+    pub async fn confirm_that_you_received_item(&self, item: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/equipment/{item}/confirm", &[("item", item)]), &[], None).await
+    }
+
+    /// Read a time sheet.
+    ///
+    /// Your own, or person's, for business.people.manage, managers above them and those standing in. week is a day in it, this week by default. Lines without an ID are work logs in Work.
+    ///
+    /// `GET /api/business/time` · requires any role.
+    pub async fn read_time_sheet(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/time", query, None).await
+    }
+
+    /// List the time sheets of your team.
+    ///
+    /// Everyone with business.people.manage, else those below you or whose manager you stand in for. week is a day in it.
+    ///
+    /// `GET /api/business/time/team` · requires any role.
+    pub async fn list_time_sheets_of_your_team(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/time/team", query, None).await
+    }
+
+    /// Add hours.
+    ///
+    /// Your own, in a week that was not sent. companyId is the customer it was for.
+    ///
+    /// `POST /api/business/time/hours` · requires any role.
+    ///
+    /// Body schema: `BusinessHoursInput` in the OpenAPI contract.
+    pub async fn add_hours<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/time/hours", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove hours.
+    ///
+    /// Your own that were added by hand, in a week that was not sent.
+    ///
+    /// `DELETE /api/business/time/hours/{hours}` · requires any role.
+    pub async fn remove_hours(&self, hours: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/time/hours/{hours}", &[("hours", hours)]), &[], None).await
+    }
+
+    /// Send a time sheet for approval.
+    ///
+    /// Your own. week is its Monday. Audited as business.time.send.
+    ///
+    /// `POST /api/business/time/{week}/send` · requires any role.
+    pub async fn send_time_sheet_for_approval(&self, week: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/time/{week}/send", &[("week", week)]), &[], None).await
+    }
+
+    /// Approve or return a time sheet.
+    ///
+    /// For whoever answers for that person, never for yourself. Returning needs a note. Audited as business.time.approved or business.time.returned.
+    ///
+    /// `POST /api/business/time/{week}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessSheetAnswer` in the OpenAPI contract.
+    pub async fn approve_or_return_time_sheet<B: Serialize + ?Sized>(&self, week: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/time/{week}/answer", &[("week", week)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List policies.
+    ///
+    /// Those for you, with when you accepted them. business.people.manage sees all, with how many accepted and who has not.
+    ///
+    /// `GET /api/business/policies` · requires any role.
+    pub async fn list_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/policies", query, None).await
+    }
+
+    /// Add a policy.
+    ///
+    /// Needs business.people.manage. The text is body, in Markdown, or a copy of the Docs page pageId, which the caller must be able to read. Everyone it is for is asked to accept it. Audited as business.policy.save.
+    ///
+    /// `POST /api/business/policies` · requires any role.
+    ///
+    /// Body schema: `BusinessPolicyInput` in the OpenAPI contract.
+    pub async fn add_policy<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/policies", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a policy.
+    ///
+    /// With its text. For those it is for, or business.people.manage.
+    ///
+    /// `GET /api/business/policies/{policy}` · requires any role.
+    pub async fn read_policy(&self, policy: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/policies/{policy}", &[("policy", policy)]), query, None).await
+    }
+
+    /// Change a policy.
+    ///
+    /// Needs business.people.manage. The text only changes with again, which makes a new version and asks everyone again. Audited as business.policy.save.
+    ///
+    /// `PUT /api/business/policies/{policy}` · requires any role.
+    ///
+    /// Body schema: `BusinessPolicyInput` in the OpenAPI contract.
+    pub async fn change_policy<B: Serialize + ?Sized>(&self, policy: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/policies/{policy}", &[("policy", policy)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a policy.
+    ///
+    /// Needs business.people.manage. Who accepted it stays. Audited as business.policy.archive.
+    ///
+    /// `DELETE /api/business/policies/{policy}` · requires any role.
+    pub async fn archive_policy(&self, policy: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/policies/{policy}", &[("policy", policy)]), &[], None).await
+    }
+
+    /// Accept a policy.
+    ///
+    /// For those it is for. version is the one they read. Audited as business.policy.accept.
+    ///
+    /// `POST /api/business/policies/{policy}/accept` · requires any role.
+    ///
+    /// Body schema: `BusinessAcceptInput` in the OpenAPI contract.
+    pub async fn accept_policy<B: Serialize + ?Sized>(&self, policy: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/policies/{policy}/accept", &[("policy", policy)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remind those who have not accepted a policy.
+    ///
+    /// Needs business.people.manage.
+    ///
+    /// `POST /api/business/policies/{policy}/remind` · requires any role.
+    pub async fn remind_those_who_have_not_accepted_policy(&self, policy: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/policies/{policy}/remind", &[("policy", policy)]), &[], None).await
+    }
+
+    /// List news.
+    ///
+    /// News for you that still shows, newest first. business.people.manage sees all.
+    ///
+    /// `GET /api/business/news` · requires any role.
+    pub async fn list_news(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/news", query, None).await
+    }
+
+    /// Write news.
+    ///
+    /// Needs business.people.manage. team and location narrow whom it is for, and notify tells them. Audited as business.news.save.
+    ///
+    /// `POST /api/business/news` · requires any role.
+    ///
+    /// Body schema: `BusinessNewsInput` in the OpenAPI contract.
+    pub async fn write_news<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/news", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change news.
+    ///
+    /// Needs business.people.manage. Audited as business.news.save.
+    ///
+    /// `PUT /api/business/news/{news}` · requires any role.
+    ///
+    /// Body schema: `BusinessNewsInput` in the OpenAPI contract.
+    pub async fn change_news<B: Serialize + ?Sized>(&self, news: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/news/{news}", &[("news", news)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove news.
+    ///
+    /// Needs business.people.manage. Audited as business.news.delete.
+    ///
+    /// `DELETE /api/business/news/{news}` · requires any role.
+    pub async fn remove_news(&self, news: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/news/{news}", &[("news", news)]), &[], None).await
+    }
+
+    /// List letter templates.
+    ///
+    /// Needs business.hr. fields are what a template can fill in, as {{name}}.
+    ///
+    /// `GET /api/business/letters` · requires any role.
+    pub async fn list_letter_templates(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/letters", query, None).await
+    }
+
+    /// Add a letter template.
+    ///
+    /// Needs business.hr. Audited as business.letter.save.
+    ///
+    /// `POST /api/business/letters` · requires any role.
+    ///
+    /// Body schema: `BusinessLetterInput` in the OpenAPI contract.
+    pub async fn add_letter_template<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/letters", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a letter template.
+    ///
+    /// Needs business.hr. Audited as business.letter.save.
+    ///
+    /// `PUT /api/business/letters/{letter}` · requires any role.
+    ///
+    /// Body schema: `BusinessLetterInput` in the OpenAPI contract.
+    pub async fn change_letter_template<B: Serialize + ?Sized>(&self, letter: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/letters/{letter}", &[("letter", letter)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a letter template.
+    ///
+    /// Needs business.hr. Letters written with it stay. Audited as business.letter.delete.
+    ///
+    /// `DELETE /api/business/letters/{letter}` · requires any role.
+    pub async fn remove_letter_template(&self, letter: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/letters/{letter}", &[("letter", letter)]), &[], None).await
+    }
+
+    /// Fill in a letter for someone.
+    ///
+    /// Needs business.hr. empty are fields nothing is known for. A template that names pay reads it, which is audited and shown to the person. Saves nothing.
+    ///
+    /// `POST /api/business/people/{id}/letters/{letter}/preview` · requires any role.
+    pub async fn fill_in_letter_for_someone(&self, id: &str, letter: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/letters/{letter}/preview", &[("id", id), ("letter", letter)]), &[], None).await
+    }
+
+    /// Add a letter to someone's documents.
+    ///
+    /// Needs business.hr. A PDF, or plain text when its letters are not Western. signing asks them to sign it. Audited as business.document.add.
+    ///
+    /// `POST /api/business/people/{id}/letters` · requires any role.
+    ///
+    /// Body schema: `BusinessLetterWrite` in the OpenAPI contract.
+    pub async fn add_letter_to_someone_s_documents<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/letters", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read requests, holds and documents that end.
+    ///
+    /// Needs business.hr.
+    ///
+    /// `GET /api/business/personal-data` · requires any role.
+    pub async fn read_requests_holds_and_documents_that_end(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/personal-data", query, None).await
+    }
+
+    /// Add a request for a copy or for deletion.
+    ///
+    /// Needs business.hr. It is due 30 days after askedOn. Audited as business.data.request.
+    ///
+    /// `POST /api/business/personal-data/requests` · requires any role.
+    ///
+    /// Body schema: `BusinessDataRequestInput` in the OpenAPI contract.
+    pub async fn add_request_for_copy_or_for_deletion<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/personal-data/requests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Finish a request.
+    ///
+    /// Needs business.hr. A request for deletion needs their name typed and only works after their last day. It deletes for good what no period or hold keeps. Audited as business.data.copy or business.data.delete.
+    ///
+    /// `POST /api/business/personal-data/requests/{request}/finish` · requires any role.
+    ///
+    /// Body schema: `BusinessDataAnswer` in the OpenAPI contract.
+    pub async fn finish_request<B: Serialize + ?Sized>(&self, request: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/personal-data/requests/{request}/finish", &[("request", request)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Hold or release someone's records.
+    ///
+    /// Needs business.hr. Nothing of them is deleted while a reason is set; an empty one ends it. Audited as business.hold.start or business.hold.end.
+    ///
+    /// `PUT /api/business/people/{id}/hold` · requires any role.
+    ///
+    /// Body schema: `BusinessHoldInput` in the OpenAPI contract.
+    pub async fn hold_or_release_someone_s_records<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/people/{id}/hold", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a page for a new starter.
+    ///
+    /// Needs business.hr. url opens without an account until untilOn, at most 90 days ahead, and is shown once. There they sign documents, fill in their details and accept policies. A new one ends the one before. Audited as business.guest.invite.
+    ///
+    /// `POST /api/business/people/{id}/guest` · requires any role.
+    ///
+    /// Body schema: `BusinessGuestInput` in the OpenAPI contract.
+    pub async fn make_page_for_new_starter<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/people/{id}/guest", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// End the page of a new starter.
+    ///
+    /// Needs business.hr. Audited as business.guest.end.
+    ///
+    /// `DELETE /api/business/people/{id}/guest` · requires any role.
+    pub async fn end_page_of_new_starter(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/people/{id}/guest", &[("id", id)]), &[], None).await
+    }
+
+    /// List the service catalogue.
+    ///
+    /// Needs business.contracts.read. Prices are exact amounts in currency, before tax. cost is empty without business.contracts.manage. sold counts what is in running contracts.
+    ///
+    /// `GET /api/business/services` · requires any role.
+    pub async fn list_service_catalogue(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/services", query, None).await
+    }
+
+    /// Add a service.
+    ///
+    /// Needs business.contracts.manage. billed is month, year, hour or once. 409 when a service has that name. Audited as business.service.save.
+    ///
+    /// `POST /api/business/services` · requires any role.
+    ///
+    /// Body schema: `BusinessServiceInput` in the OpenAPI contract.
+    pub async fn add_service<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/services", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a service.
+    ///
+    /// Needs business.contracts.manage. Current revision required. Quotes and contracts keep the price they were made with. Audited as business.service.save.
+    ///
+    /// `PUT /api/business/services/{service}` · requires any role.
+    ///
+    /// Body schema: `BusinessServiceInput` in the OpenAPI contract.
+    pub async fn change_service_2<B: Serialize + ?Sized>(&self, service: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/services/{service}", &[("service", service)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take a service off the catalogue.
+    ///
+    /// Needs business.contracts.manage. Quotes and contracts keep it. Audited as business.service.archive.
+    ///
+    /// `DELETE /api/business/services/{service}` · requires any role.
+    pub async fn take_service_off_catalogue(&self, service: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/services/{service}", &[("service", service)]), &[], None).await
+    }
+
+    /// List contracts.
+    ///
+    /// Needs business.contracts.read. Narrow with company; ended=true includes those that ended. state is starting, active, renewal (ends within 60 days) or ended. usedMinutes is the time logged for the company this month.
+    ///
+    /// `GET /api/business/contracts` · requires any role.
+    pub async fn list_contracts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/contracts", query, None).await
+    }
+
+    /// Add a contract.
+    ///
+    /// Needs business.contracts.manage. An accepted quote makes one by itself. covered are assets that are linked to the company. Audited as business.contract.save.
+    ///
+    /// `POST /api/business/contracts` · requires any role.
+    ///
+    /// Body schema: `BusinessContractInput` in the OpenAPI contract.
+    pub async fn add_contract<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/contracts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a contract.
+    ///
+    /// Needs business.contracts.read. With its files, the uptime measured over 30 days, and the contract that follows it.
+    ///
+    /// `GET /api/business/contracts/{contract}` · requires any role.
+    pub async fn read_contract(&self, contract: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/contracts/{contract}", &[("contract", contract)]), query, None).await
+    }
+
+    /// Change a contract.
+    ///
+    /// Needs business.contracts.manage. Current revision required. Audited as business.contract.save.
+    ///
+    /// `PUT /api/business/contracts/{contract}` · requires any role.
+    ///
+    /// Body schema: `BusinessContractInput` in the OpenAPI contract.
+    pub async fn change_contract<B: Serialize + ?Sized>(&self, contract: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/contracts/{contract}", &[("contract", contract)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a contract.
+    ///
+    /// Needs business.contracts.manage. Refused with 409 for one a customer accepted; set its last day instead. Audited as business.contract.delete.
+    ///
+    /// `DELETE /api/business/contracts/{contract}` · requires any role.
+    pub async fn remove_contract(&self, contract: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/contracts/{contract}", &[("contract", contract)]), &[], None).await
+    }
+
+    /// Add a file to a contract.
+    ///
+    /// Needs business.contracts.manage. file is base64, at most 10 MB; it is sealed with the master key. Audited as business.file.add.
+    ///
+    /// `POST /api/business/contracts/{contract}/files` · requires any role.
+    ///
+    /// Body schema: `BusinessFileInput` in the OpenAPI contract.
+    pub async fn add_file_to_contract<B: Serialize + ?Sized>(&self, contract: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/contracts/{contract}/files", &[("contract", contract)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List quotes.
+    ///
+    /// Needs business.contracts.read. Newest first; narrow with company. state is draft, asked, approved, sent, accepted, declined, expired, withdrawn or replaced.
+    ///
+    /// `GET /api/business/quotes` · requires any role.
+    pub async fn list_quotes(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/quotes", query, None).await
+    }
+
+    /// Write a quote.
+    ///
+    /// Needs business.contracts.manage. A draft; the number is given when it is sent. Audited as business.quote.save.
+    ///
+    /// `POST /api/business/quotes` · requires any role.
+    ///
+    /// Body schema: `BusinessQuoteInput` in the OpenAPI contract.
+    pub async fn write_quote<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/quotes", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read how quotes are made.
+    ///
+    /// Needs business.contracts.read.
+    ///
+    /// `GET /api/business/quotes/settings` · requires any role.
+    pub async fn read_how_quotes_are_made(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/quotes/settings", query, None).await
+    }
+
+    /// Change how quotes are made.
+    ///
+    /// Needs business.contracts.manage. Current revision required. The next number can only go up. Audited as business.quotes.settings.
+    ///
+    /// `PUT /api/business/quotes/settings` · requires any role.
+    ///
+    /// Body schema: `BusinessSalesSettings` in the OpenAPI contract.
+    pub async fn change_how_quotes_are_made<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/quotes/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a quote.
+    ///
+    /// Needs business.contracts.read, or to be asked to approve it. paper is what the customer sees; cost and margin are only for those who manage contracts or approve it.
+    ///
+    /// `GET /api/business/quotes/{quote}` · requires any role.
+    pub async fn read_quote(&self, quote: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/quotes/{quote}", &[("quote", quote)]), query, None).await
+    }
+
+    /// Change a draft.
+    ///
+    /// Needs business.contracts.manage. Current revision required; 409 once it was sent. A change takes an approval away. Audited as business.quote.save.
+    ///
+    /// `PUT /api/business/quotes/{quote}` · requires any role.
+    ///
+    /// Body schema: `BusinessQuoteInput` in the OpenAPI contract.
+    pub async fn change_draft<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/quotes/{quote}", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a draft.
+    ///
+    /// Needs business.contracts.manage. 409 once it was sent. Audited as business.quote.delete.
+    ///
+    /// `DELETE /api/business/quotes/{quote}` · requires any role.
+    pub async fn remove_draft(&self, quote: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/quotes/{quote}", &[("quote", quote)]), &[], None).await
+    }
+
+    /// Start a draft from a quote.
+    ///
+    /// Needs business.contracts.manage. With correct, sending the draft takes the place of the quote. Audited as business.quote.copy.
+    ///
+    /// `POST /api/business/quotes/{quote}/copy` · requires any role.
+    ///
+    /// Body schema: `BusinessQuoteCopy` in the OpenAPI contract.
+    pub async fn start_draft_from_quote<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/copy", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Ask for approval of a discount.
+    ///
+    /// Needs business.contracts.manage. Goes to the approver of the settings, or whoever the caller reports to. Audited as business.quote.ask.
+    ///
+    /// `POST /api/business/quotes/{quote}/ask` · requires any role.
+    pub async fn ask_for_approval_of_discount(&self, quote: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/ask", &[("quote", quote)]), &[], None).await
+    }
+
+    /// Approve a discount or not.
+    ///
+    /// Whoever was asked, never the one who asked. A no needs a note. Audited as business.quote.approve or business.quote.refuse.
+    ///
+    /// `POST /api/business/quotes/{quote}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessAnswerInput` in the OpenAPI contract.
+    pub async fn approve_discount_or_not<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/answer", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send a quote.
+    ///
+    /// Needs business.contracts.manage. Gives it a number and keeps what the customer sees. url opens without an account and is shown once; sending again makes a new one and ends the one before. With email, a mail with the link and a PDF goes out. Audited as business.quote.send.
+    ///
+    /// `POST /api/business/quotes/{quote}/send` · requires any role.
+    ///
+    /// Body schema: `BusinessQuoteSend` in the OpenAPI contract.
+    pub async fn send_quote<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/send", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Withdraw a quote or record an answer.
+    ///
+    /// Needs business.contracts.manage. state is accepted, declined or withdrawn. An accepted quote makes the contract. Audited as business.quote.accepted, business.quote.declined or business.quote.withdrawn.
+    ///
+    /// `POST /api/business/quotes/{quote}/close` · requires any role.
+    ///
+    /// Body schema: `BusinessQuoteClose` in the OpenAPI contract.
+    pub async fn withdraw_quote_or_record_answer<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/close", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Answer a question about a quote.
+    ///
+    /// Needs business.contracts.manage. It shows on the customer's page and goes to where the quote was sent. Audited as business.quote.reply.
+    ///
+    /// `POST /api/business/quotes/{quote}/reply` · requires any role.
+    ///
+    /// Body schema: `BusinessTalkInput` in the OpenAPI contract.
+    pub async fn answer_question_about_quote<B: Serialize + ?Sized>(&self, quote: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/quotes/{quote}/reply", &[("quote", quote)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the spending rules.
+    ///
+    /// Anyone in the directory, or with business.purchasing.read.
+    ///
+    /// `GET /api/business/spending` · requires any role.
+    pub async fn read_spending_rules(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/spending", query, None).await
+    }
+
+    /// Change the spending rules.
+    ///
+    /// Needs business.purchasing.manage. Current revision required. The next numbers can only go up. Audited as business.spending.settings.
+    ///
+    /// `PUT /api/business/spending` · requires any role.
+    ///
+    /// Body schema: `BusinessSpendingSettings` in the OpenAPI contract.
+    pub async fn change_spending_rules<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/spending", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List purchases.
+    ///
+    /// Anyone in the directory, or with business.purchasing.read. Without that right only the caller's own, and those they may approve. approver is who would approve the caller's next one.
+    ///
+    /// `GET /api/business/orders` · requires any role.
+    pub async fn list_purchases(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/orders", query, None).await
+    }
+
+    /// Ask for a purchase.
+    ///
+    /// Anyone in the directory. Above the amount of the spending rules it waits for approval. Audited as business.order.save.
+    ///
+    /// `POST /api/business/orders` · requires any role.
+    ///
+    /// Body schema: `BusinessOrderInput` in the OpenAPI contract.
+    pub async fn ask_for_purchase<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/orders", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a purchase.
+    ///
+    /// Your own, or any with business.purchasing.manage, until it is ordered. Current revision required. A higher total asks for approval again. Audited as business.order.save.
+    ///
+    /// `PUT /api/business/orders/{order}` · requires any role.
+    ///
+    /// Body schema: `BusinessOrderInput` in the OpenAPI contract.
+    pub async fn change_purchase<B: Serialize + ?Sized>(&self, order: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/orders/{order}", &[("order", order)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve a purchase or not.
+    ///
+    /// Whoever it waits for, never the one who asked. A no needs a note. Audited as business.order.approve or business.order.decline.
+    ///
+    /// `POST /api/business/orders/{order}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessAnswerInput` in the OpenAPI contract.
+    pub async fn approve_purchase_or_not<B: Serialize + ?Sized>(&self, order: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/orders/{order}/answer", &[("order", order)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Order an approved purchase.
+    ///
+    /// Needs business.purchasing.manage. Gives it a number. WeManageIt sends nothing to the supplier; download the PDF. Audited as business.order.place.
+    ///
+    /// `POST /api/business/orders/{order}/place` · requires any role.
+    ///
+    /// Body schema: `BusinessPlaceInput` in the OpenAPI contract.
+    pub async fn order_approved_purchase<B: Serialize + ?Sized>(&self, order: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/orders/{order}/place", &[("order", order)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take in what arrived.
+    ///
+    /// Needs business.purchasing.manage. received has a count for each line. Parts go into stock. Audited as business.order.receive.
+    ///
+    /// `POST /api/business/orders/{order}/receive` · requires any role.
+    ///
+    /// Body schema: `BusinessReceiveInput` in the OpenAPI contract.
+    pub async fn take_in_what_arrived<B: Serialize + ?Sized>(&self, order: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/orders/{order}/receive", &[("order", order)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Cancel a purchase.
+    ///
+    /// Your own until it is ordered, or any with business.purchasing.manage until something arrived. A number that was given stays used. Audited as business.order.cancel.
+    ///
+    /// `POST /api/business/orders/{order}/cancel` · requires any role.
+    pub async fn cancel_purchase(&self, order: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/orders/{order}/cancel", &[("order", order)]), &[], None).await
+    }
+
+    /// List suppliers.
+    ///
+    /// Needs business.purchasing.read. Companies whose kind is supplier, with what was ordered in 12 months and how long delivery took.
+    ///
+    /// `GET /api/business/suppliers` · requires any role.
+    pub async fn list_suppliers(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/suppliers", query, None).await
+    }
+
+    /// List suppliers' bills.
+    ///
+    /// Needs business.purchasing.read. check is match, more (than was ordered), early (not everything arrived), copy (of another bill) or none (no order).
+    ///
+    /// `GET /api/business/bills` · requires any role.
+    pub async fn list_suppliers_bills(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/bills", query, None).await
+    }
+
+    /// Add a bill.
+    ///
+    /// Needs business.purchasing.manage. An empty payBy takes the supplier's terms. Audited as business.bill.save.
+    ///
+    /// `POST /api/business/bills` · requires any role.
+    ///
+    /// Body schema: `BusinessBillInput` in the OpenAPI contract.
+    pub async fn add_bill<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/bills", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a bill.
+    ///
+    /// Needs business.purchasing.manage. Current revision required; 409 once it was answered. Audited as business.bill.save.
+    ///
+    /// `PUT /api/business/bills/{bill}` · requires any role.
+    ///
+    /// Body schema: `BusinessBillInput` in the OpenAPI contract.
+    pub async fn change_bill<B: Serialize + ?Sized>(&self, bill: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/bills/{bill}", &[("bill", bill)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Approve or reject a bill.
+    ///
+    /// Needs business.purchasing.manage. state is approved, rejected, aside, or new to open it again. A copy cannot be approved, and more than was ordered needs a reason. Nothing is paid. Audited as business.bill. and the state.
+    ///
+    /// `POST /api/business/bills/{bill}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessBillAnswer` in the OpenAPI contract.
+    pub async fn approve_or_reject_bill<B: Serialize + ?Sized>(&self, bill: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/bills/{bill}/answer", &[("bill", bill)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Add a file to a bill.
+    ///
+    /// Needs business.purchasing.manage. file is base64, at most 10 MB. Audited as business.file.add.
+    ///
+    /// `POST /api/business/bills/{bill}/files` · requires any role.
+    ///
+    /// Body schema: `BusinessFileInput` in the OpenAPI contract.
+    pub async fn add_file_to_bill<B: Serialize + ?Sized>(&self, bill: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/bills/{bill}/files", &[("bill", bill)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List price requests.
+    ///
+    /// Needs business.purchasing.read. With what every supplier answered.
+    ///
+    /// `GET /api/business/price-requests` · requires any role.
+    pub async fn list_price_requests(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/price-requests", query, None).await
+    }
+
+    /// Ask suppliers for prices.
+    ///
+    /// Needs business.purchasing.manage. Each supplier gets a private page, whose links are shown once and mailed to the addresses in emails. Audited as business.prices.ask.
+    ///
+    /// `POST /api/business/price-requests` · requires any role.
+    ///
+    /// Body schema: `BusinessPriceAsk` in the OpenAPI contract.
+    pub async fn ask_suppliers_for_prices<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/price-requests", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Type in a supplier's prices.
+    ///
+    /// Needs business.purchasing.manage. prices has one for each line, empty where there is none. Audited as business.prices.type.
+    ///
+    /// `POST /api/business/price-requests/{request}/prices` · requires any role.
+    ///
+    /// Body schema: `BusinessPriceInput` in the OpenAPI contract.
+    pub async fn type_in_supplier_s_prices<B: Serialize + ?Sized>(&self, request: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/price-requests/{request}/prices", &[("request", request)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Make a purchase from prices.
+    ///
+    /// Needs business.purchasing.manage. The spending rules hold. Closes the request. Audited as business.prices.order.
+    ///
+    /// `POST /api/business/price-requests/{request}/order` · requires any role.
+    ///
+    /// Body schema: `BusinessPriceChoice` in the OpenAPI contract.
+    pub async fn make_purchase_from_prices<B: Serialize + ?Sized>(&self, request: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/price-requests/{request}/order", &[("request", request)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Close a price request.
+    ///
+    /// Needs business.purchasing.manage. The private pages stop. Audited as business.prices.close.
+    ///
+    /// `POST /api/business/price-requests/{request}/close` · requires any role.
+    pub async fn close_price_request(&self, request: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/price-requests/{request}/close", &[("request", request)]), &[], None).await
+    }
+
+    /// List what is in stock.
+    ///
+    /// Needs business.purchasing.read. Low ones first.
+    ///
+    /// `GET /api/business/parts` · requires any role.
+    pub async fn list_what_is_in_stock(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/parts", query, None).await
+    }
+
+    /// Add a part.
+    ///
+    /// Needs business.purchasing.manage. count is how many there are now. Audited as business.part.save.
+    ///
+    /// `POST /api/business/parts` · requires any role.
+    ///
+    /// Body schema: `BusinessStockPartInput` in the OpenAPI contract.
+    pub async fn add_part<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/parts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Count stock.
+    ///
+    /// Needs business.purchasing.manage. was is the count the list showed; 409 when it changed meanwhile. Audited as business.part.count.
+    ///
+    /// `POST /api/business/parts/count` · requires any role.
+    ///
+    /// Body schema: `BusinessCountInput` in the OpenAPI contract.
+    pub async fn count_stock<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/parts/count", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a part.
+    ///
+    /// Needs business.purchasing.read. With the last 200 changes of its count.
+    ///
+    /// `GET /api/business/parts/{part}` · requires any role.
+    pub async fn read_part(&self, part: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/parts/{part}", &[("part", part)]), query, None).await
+    }
+
+    /// Change a part.
+    ///
+    /// Needs business.purchasing.manage. Current revision required. count is ignored; count stock instead. Audited as business.part.save.
+    ///
+    /// `PUT /api/business/parts/{part}` · requires any role.
+    ///
+    /// Body schema: `BusinessStockPartInput` in the OpenAPI contract.
+    pub async fn change_part<B: Serialize + ?Sized>(&self, part: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/parts/{part}", &[("part", part)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take a part off the list.
+    ///
+    /// Needs business.purchasing.manage. 409 while it is on order. Audited as business.part.archive.
+    ///
+    /// `DELETE /api/business/parts/{part}` · requires any role.
+    pub async fn take_part_off_list(&self, part: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/parts/{part}", &[("part", part)]), &[], None).await
+    }
+
+    /// Take parts out of stock.
+    ///
+    /// Needs business.purchasing.manage. Name the server, the customer or a note. A server of one customer counts for that customer. Audited as business.part.use.
+    ///
+    /// `POST /api/business/parts/{part}/use` · requires any role.
+    ///
+    /// Body schema: `BusinessUseInput` in the OpenAPI contract.
+    pub async fn take_parts_out_of_stock<B: Serialize + ?Sized>(&self, part: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/parts/{part}/use", &[("part", part)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read the accounting connection.
+    ///
+    /// Needs business.money.read. The settings for invoices, taxes and reminders, which accounting system is connected, and when payments were read. The app's secret is never sent.
+    ///
+    /// `GET /api/business/books` · requires any role.
+    pub async fn read_accounting_connection(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/books", query, None).await
+    }
+
+    /// Change the accounting settings.
+    ///
+    /// Needs business.money.manage. provider is quickbooks, xero or file; the first two have to be connected. Current revision required. sendBills sends bills approved from that day on. remind sends reminders by itself, on working days. Audited as business.money.settings.
+    ///
+    /// `PUT /api/business/books/settings` · requires any role.
+    ///
+    /// Body schema: `BusinessMoneySettings` in the OpenAPI contract.
+    pub async fn change_accounting_settings<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/books/settings", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Save the app of your accounting system.
+    ///
+    /// Needs business.money.manage. The client ID and secret of an app you made at QuickBooks Online or Xero, which has to allow redirectUrl. The secret is sealed; empty keeps it. Current revision required. Another app ends the connection. Audited as business.books.app.
+    ///
+    /// `PUT /api/business/books/app` · requires any role.
+    ///
+    /// Body schema: `BusinessBooksApp` in the OpenAPI contract.
+    pub async fn save_app_of_your_accounting_system<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/books/app", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Start the sign-in to the accounting system.
+    ///
+    /// Needs business.money.manage. Returns the consent address with a single-use state (10 minutes), bound to the caller and to their browser by a cookie. The accounting system returns to GET /oauth/business.
+    ///
+    /// `POST /api/business/books/sign-in` · requires any role.
+    pub async fn start_sign_in_to_accounting_system(&self) -> Result<Value> {
+        self.call("POST", "/api/business/books/sign-in", &[], None).await
+    }
+
+    /// List accounts and taxes of the accounting system.
+    ///
+    /// Needs business.money.manage. Where income and bills can go, and the taxes, read from the connected system.
+    ///
+    /// `GET /api/business/books/choices` · requires any role.
+    pub async fn list_accounts_and_taxes_of_accounting_system(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/books/choices", query, None).await
+    }
+
+    /// Disconnect the accounting system.
+    ///
+    /// Needs business.money.manage. Ends the sign-in there too. Invoices stay on both sides. Audited as business.books.disconnect.
+    ///
+    /// `DELETE /api/business/books` · requires any role.
+    pub async fn disconnect_accounting_system(&self) -> Result<Value> {
+        self.call("DELETE", "/api/business/books", &[], None).await
+    }
+
+    /// List sent invoices.
+    ///
+    /// Needs business.money.read. company narrows them to one; open=true to those with something left to pay. late are the days since the date to pay.
+    ///
+    /// `GET /api/business/invoices` · requires any role.
+    pub async fn list_sent_invoices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/invoices", query, None).await
+    }
+
+    /// Download a month's invoices.
+    ///
+    /// Needs business.money.read. month such as 2027-01. One row a line, for an accounting system that is not connected.
+    ///
+    /// `GET /api/business/invoices.csv` · requires any role.
+    pub async fn download_month_s_invoices(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/invoices.csv", query, None).await
+    }
+
+    /// Read a month's invoice drafts.
+    ///
+    /// Needs business.money.read. month such as 2027-01. Worked out now from contracts, logged hours, billed projects and expenses; a draft without an id was not changed by anyone. check is hours (over those included), order (an order number is missing), month (it is not over) or empty.
+    ///
+    /// `GET /api/business/invoices/drafts` · requires any role.
+    pub async fn read_month_s_invoice_drafts(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/invoices/drafts", query, None).await
+    }
+
+    /// Change or skip a draft.
+    ///
+    /// Needs business.money.manage. Keeps these lines from now on. The draft's revision is required, 0 for one nobody changed. Audited as business.invoice.draft.
+    ///
+    /// `PUT /api/business/invoices/drafts` · requires any role.
+    ///
+    /// Body schema: `BusinessInvoiceInput` in the OpenAPI contract.
+    pub async fn change_or_skip_draft<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/invoices/drafts", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Send drafts to the accounting system.
+    ///
+    /// Needs business.money.manage. 1 to 50, each with the digest of the draft that was read; 409 if it changed. Answers with each invoice, sent or failed with why. A failed one can be sent again and is not made twice. With provider file nothing leaves WeManageIt. Audited as business.invoice.send.
+    ///
+    /// `POST /api/business/invoices/send` · requires any role.
+    ///
+    /// Body schema: `BusinessInvoiceSend` in the OpenAPI contract.
+    pub async fn send_drafts_to_accounting_system<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/invoices/send", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read payments now.
+    ///
+    /// Needs business.money.manage. Happens every hour by itself. Sends approved bills too, if that is on.
+    ///
+    /// `POST /api/business/invoices/read` · requires any role.
+    pub async fn read_payments_now(&self) -> Result<Value> {
+        self.call("POST", "/api/business/invoices/read", &[], None).await
+    }
+
+    /// Work a draft out again.
+    ///
+    /// Needs business.money.manage. Forgets changes, a skipped month, and an invoice that was refused. 409 for one that is in the accounting system or paid. Audited as business.invoice.reset.
+    ///
+    /// `DELETE /api/business/invoices/{invoice}` · requires any role.
+    pub async fn work_draft_out_again(&self, invoice: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/invoices/{invoice}", &[("invoice", invoice)]), &[], None).await
+    }
+
+    /// Note what was paid.
+    ///
+    /// Needs business.money.manage. Only for provider file; a connected accounting system says it itself. Current revision required. Audited as business.invoice.paid.
+    ///
+    /// `PUT /api/business/invoices/{invoice}/paid` · requires any role.
+    ///
+    /// Body schema: `BusinessInvoicePaid` in the OpenAPI contract.
+    pub async fn note_what_was_paid<B: Serialize + ?Sized>(&self, invoice: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/invoices/{invoice}/paid", &[("invoice", invoice)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read what a reminder would say.
+    ///
+    /// Needs business.money.manage. The text for how late the invoice is, filled in.
+    ///
+    /// `GET /api/business/invoices/{invoice}/reminder` · requires any role.
+    pub async fn read_what_reminder_would_say(&self, invoice: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/invoices/{invoice}/reminder", &[("invoice", invoice)]), query, None).await
+    }
+
+    /// Remind a customer.
+    ///
+    /// Needs business.money.manage. Sends this email, with the customer's private page if there is one. Audited as business.invoice.remind.
+    ///
+    /// `POST /api/business/invoices/{invoice}/reminder` · requires any role.
+    ///
+    /// Body schema: `BusinessReminder` in the OpenAPI contract.
+    pub async fn remind_customer<B: Serialize + ?Sized>(&self, invoice: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/invoices/{invoice}/reminder", &[("invoice", invoice)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Read a customer's private page.
+    ///
+    /// Needs business.money.manage. An empty url says there is none.
+    ///
+    /// `GET /api/business/companies/{id}/invoice-page` · requires any role.
+    pub async fn read_customer_s_private_page(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/companies/{id}/invoice-page", &[("id", id)]), query, None).await
+    }
+
+    /// Make a customer's private page.
+    ///
+    /// Needs business.money.manage. The page shows sent invoices without a sign-in to anyone who has the link. An older link stops working. Audited as business.invoices.page.
+    ///
+    /// `POST /api/business/companies/{id}/invoice-page` · requires any role.
+    pub async fn make_customer_s_private_page(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/companies/{id}/invoice-page", &[("id", id)]), &[], None).await
+    }
+
+    /// End a customer's private page.
+    ///
+    /// Needs business.money.manage. Audited as business.invoices.page.end.
+    ///
+    /// `DELETE /api/business/companies/{id}/invoice-page` · requires any role.
+    pub async fn end_customer_s_private_page(&self, id: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/companies/{id}/invoice-page", &[("id", id)]), &[], None).await
+    }
+
+    /// Read what customers bring and cost.
+    ///
+    /// Needs business.money.read. month such as 2027-01. Income from contracts, hours and projects, before tax, with a twelfth of what is billed yearly; servers from Costs; time at its rates.
+    ///
+    /// `GET /api/business/margin` · requires any role.
+    pub async fn read_what_customers_bring_and_cost(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/margin", query, None).await
+    }
+
+    /// Read what projects bring and cost.
+    ///
+    /// Needs business.money.read. Up to now, for projects of Work that were set up here; others are the rest.
+    ///
+    /// `GET /api/business/projects` · requires any role.
+    pub async fn read_what_projects_bring_and_cost(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/projects", query, None).await
+    }
+
+    /// Set how a project is billed.
+    ///
+    /// Needs business.money.manage. billing is none, hours or fixed. The project's revision is required, 0 the first time. Audited as business.project.save.
+    ///
+    /// `PUT /api/business/projects/{project}` · requires any role.
+    ///
+    /// Body schema: `BusinessProjectInput` in the OpenAPI contract.
+    pub async fn set_how_project_is_billed<B: Serialize + ?Sized>(&self, project: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/projects/{project}", &[("project", project)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List cost centres.
+    ///
+    /// Needs business.money.read. month such as 2027-01. The one without an id is what counts for none.
+    ///
+    /// `GET /api/business/centres` · requires any role.
+    pub async fn list_cost_centres(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/centres", query, None).await
+    }
+
+    /// Add a cost centre.
+    ///
+    /// Needs business.money.manage. Shares are of a team or a person, together at most 100 percent over all cost centres. Audited as business.centre.save.
+    ///
+    /// `POST /api/business/centres` · requires any role.
+    ///
+    /// Body schema: `BusinessCentreInput` in the OpenAPI contract.
+    pub async fn add_cost_centre<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/centres", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a cost centre.
+    ///
+    /// Needs business.money.manage. Current revision required. Audited as business.centre.save.
+    ///
+    /// `PUT /api/business/centres/{centre}` · requires any role.
+    ///
+    /// Body schema: `BusinessCentreInput` in the OpenAPI contract.
+    pub async fn change_cost_centre<B: Serialize + ?Sized>(&self, centre: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/centres/{centre}", &[("centre", centre)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a cost centre.
+    ///
+    /// Needs business.money.manage. Its costs count for whoever asked for them again. Audited as business.centre.archive.
+    ///
+    /// `DELETE /api/business/centres/{centre}` · requires any role.
+    pub async fn archive_cost_centre(&self, centre: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/centres/{centre}", &[("centre", centre)]), &[], None).await
+    }
+
+    /// Read what an hour costs.
+    ///
+    /// Needs business.money.read. A person's rate wins over their team's, and that over everyone's. Never taken from pay.
+    ///
+    /// `GET /api/business/rates` · requires any role.
+    pub async fn read_what_hour_costs(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/rates", query, None).await
+    }
+
+    /// Set rates from a day on.
+    ///
+    /// Needs business.money.manage. Hours before from keep the old rates. 0 takes the rate of the team, or of everyone. Audited as business.rates.save.
+    ///
+    /// `PUT /api/business/rates` · requires any role.
+    ///
+    /// Body schema: `BusinessRatesInput` in the OpenAPI contract.
+    pub async fn set_rates_from_day_on<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/business/rates", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// List budgets.
+    ///
+    /// Needs business.money.read. With what was spent in the period now, what is expected at its end, and state within, warn, ahead (it will go over) or over.
+    ///
+    /// `GET /api/business/budgets` · requires any role.
+    pub async fn list_budgets(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/budgets", query, None).await
+    }
+
+    /// Add a budget.
+    ///
+    /// Needs business.money.manage. kind is purchases, expenses, servers, project or centre; per is month, quarter, year or once. Audited as business.budget.save.
+    ///
+    /// `POST /api/business/budgets` · requires any role.
+    ///
+    /// Body schema: `BusinessBudgetInput` in the OpenAPI contract.
+    pub async fn add_budget<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/budgets", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change a budget.
+    ///
+    /// Needs business.money.manage. Current revision required. Audited as business.budget.save.
+    ///
+    /// `PUT /api/business/budgets/{budget}` · requires any role.
+    ///
+    /// Body schema: `BusinessBudgetInput` in the OpenAPI contract.
+    pub async fn change_budget<B: Serialize + ?Sized>(&self, budget: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/budgets/{budget}", &[("budget", budget)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Archive a budget.
+    ///
+    /// Needs business.money.manage. Audited as business.budget.archive.
+    ///
+    /// `DELETE /api/business/budgets/{budget}` · requires any role.
+    pub async fn archive_budget(&self, budget: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/budgets/{budget}", &[("budget", budget)]), &[], None).await
+    }
+
+    /// List expenses.
+    ///
+    /// Anyone in the directory, or with business.purchasing.read. Without that right only the caller's own, and those of people who report to them.
+    ///
+    /// `GET /api/business/expenses` · requires any role.
+    pub async fn list_expenses(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/expenses", query, None).await
+    }
+
+    /// Claim an expense.
+    ///
+    /// Anyone in the directory. receipt is a base64 file, needed from the amount in the rules. over says how much it is above the limit. Audited as business.expense.save.
+    ///
+    /// `POST /api/business/expenses` · requires any role.
+    ///
+    /// Body schema: `BusinessExpenseInput` in the OpenAPI contract.
+    pub async fn claim_expense<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/expenses", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Download approved expenses.
+    ///
+    /// Needs business.purchasing.manage. Those that are approved and not paid yet. Audited as business.expense.export.
+    ///
+    /// `GET /api/business/expenses.csv` · requires any role.
+    pub async fn download_approved_expenses(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/business/expenses.csv", query, None).await
+    }
+
+    /// Mark expenses as paid.
+    ///
+    /// Needs business.purchasing.manage. Pays nothing itself. Audited as business.expense.pay.
+    ///
+    /// `POST /api/business/expenses/paid` · requires any role.
+    ///
+    /// Body schema: `BusinessExpensesPaid` in the OpenAPI contract.
+    pub async fn mark_expenses_as_paid<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/business/expenses/paid", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Change an expense.
+    ///
+    /// Your own, until it is approved. Current revision required. It asks for an answer again. Audited as business.expense.save.
+    ///
+    /// `PUT /api/business/expenses/{expense}` · requires any role.
+    ///
+    /// Body schema: `BusinessExpenseInput` in the OpenAPI contract.
+    pub async fn change_expense<B: Serialize + ?Sized>(&self, expense: &str, body: &B) -> Result<Value> {
+        self.call("PUT", &crate::path("/api/business/expenses/{expense}", &[("expense", expense)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Take an expense back.
+    ///
+    /// Your own, until it is approved. Audited as business.expense.delete.
+    ///
+    /// `DELETE /api/business/expenses/{expense}` · requires any role.
+    pub async fn take_expense_back(&self, expense: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/expenses/{expense}", &[("expense", expense)]), &[], None).await
+    }
+
+    /// Approve an expense or not.
+    ///
+    /// Whoever they report to, a stand-in, or business.purchasing.manage; never your own. A no needs a note. Audited as business.expense.approve or business.expense.decline.
+    ///
+    /// `POST /api/business/expenses/{expense}/answer` · requires any role.
+    ///
+    /// Body schema: `BusinessAnswerInput` in the OpenAPI contract.
+    pub async fn approve_expense_or_not<B: Serialize + ?Sized>(&self, expense: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/expenses/{expense}/answer", &[("expense", expense)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Remove a file of Business.
+    ///
+    /// Needs the right to change what it belongs to. Audited as business.file.delete.
+    ///
+    /// `DELETE /api/business/files/{file}` · requires any role.
+    pub async fn remove_file_of_business(&self, file: &str) -> Result<Value> {
+        self.call("DELETE", &crate::path("/api/business/files/{file}", &[("file", file)]), &[], None).await
+    }
+
     /// Read Advertising.
     ///
     /// The Advertising workspace: what needs someone, spend by day, currency and network over days (7, 14, 30 or 90; 7 by default) with the same time before, and the ad accounts the caller may see. Amounts are in millionths of their currency, and currencies are never added together. setup is filled for people who may manage it. Without advertising.read only accounts given to the caller or their groups count.
@@ -23761,7 +26071,7 @@ impl Client {
 
     /// List and search issues.
     ///
-    /// Issues of the projects the caller may browse, named in the query itself. project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
+    /// Issues of the projects the caller may browse, named in the query itself. workspace (a workspace's ID: issues of the projects that name it, created there, or linked to its assets and alerts), project, q (a key or words), assignee (me, none or an ID), status, category (todo, in_progress, done, open), type, label, priority, parent, watching=true, flagged=true, archived=true (archived issues instead of the others), trash=true (projects where the caller may delete), sort (updated, created, key, priority, due; with dir=asc or desc any field of ORDER BY), group (status, assignee, priority, type or sprint: keeps each group's issues together, before that order), columns (more columns to answer in extra and custom, separated by commas: reporter, components, fixVersions, sprint, parent, start, estimate, spent, resolved, cf: and a custom field's ID), limit up to 200, offset.
     ///
     /// `GET /api/work/issues` · requires any role.
     pub async fn list_and_search_issues(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -23770,7 +26080,7 @@ impl Client {
 
     /// Create an issue.
     ///
-    /// Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
+    /// workspace is the workspace it is created from, which keeps listing it. Create permission (and assign to set an assignee, who must be able to browse the project). The key is the project key and its next number. A sub-task needs a parent; a parent is one level above. fields are custom field values by ID; required fields need one unless they have a default. securityId is a security level that lets the caller in (edit permission); without it the issue takes its parent's or the project's default, and none asks for no level. @mentions in the description tell the people named who may browse the project. Audited.
     ///
     /// `POST /api/work/issues` · requires any role.
     ///
@@ -27796,7 +30106,7 @@ impl Client {
 
     /// List executions.
     ///
-    /// Newest first, 50 per page; nextCursor=0 ends pagination.
+    /// Newest first, 50 per page; nextCursor=0 ends pagination. workspace (a workspace's ID) lists only the executions of its pages; each execution names the workspace of its kind.
     ///
     /// `GET /api/jobs` · requires administrator.
     pub async fn list_executions(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -28161,7 +30471,7 @@ impl Client {
 
     /// Group executions by job and target.
     ///
-    /// Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; limit 1–200 (default 50) and offset page the groups.
+    /// Executions since from (default: the last 7 days) grouped by kind and resource, or by label for work about no resource. Jobs whose last finished run failed and is not resolved come first (current), then jobs whose failures are past, then the rest, the newest first. Each has its runs, failures and unresolved failures, first and last time and latest execution. state, kind, resource, tag, actor, resolved, from and to as GET /api/jobs, where group=<key> lists a group's executions; q finds labels and resources, not output; workspace as GET /api/jobs; limit 1–200 (default 50) and offset page the groups.
     ///
     /// `GET /api/jobs/groups` · requires administrator.
     pub async fn group_executions_by_job_and_target(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -31284,7 +33594,7 @@ impl Client {
     /// Compliance policies and, read-only, Fleets governance policies as sources (origin fleets), with open finding counts.
     ///
     /// `GET /api/compliance/policies` · requires any role.
-    pub async fn list_policies(&self, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn list_policies_2(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/compliance/policies", query, None).await
     }
 
@@ -31335,7 +33645,7 @@ impl Client {
     /// With its versions and open finding count.
     ///
     /// `GET /api/compliance/policies/{id}` · requires any role.
-    pub async fn read_policy(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+    pub async fn read_policy_2(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", &crate::path("/api/compliance/policies/{id}", &[("id", id)]), query, None).await
     }
 
@@ -31346,7 +33656,7 @@ impl Client {
     /// `PUT /api/compliance/policies/{id}` · requires operator or administrator.
     ///
     /// Body schema: `CompliancePolicyInput` in the OpenAPI contract.
-    pub async fn change_policy<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+    pub async fn change_policy_2<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("PUT", &crate::path("/api/compliance/policies/{id}", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
@@ -31744,7 +34054,7 @@ impl Client {
 
     /// Read ChatOps commands and messages.
     ///
-    /// Those who manage connections; not served inside a tenant. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
+    /// Those who manage connections. The draft and what is published: your own commands (commands), the rules for built-in commands (builtIn), message designs (messages, by kind: alert, resolved, answer, confirm or error; one that is missing is sent as standard) and defaults. changes lists what differs. builtIn beside them lists the built-in commands there are.
     ///
     /// `GET /api/chatops/config` · requires any role.
     pub async fn read_chat_ops_commands_and_messages(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -31753,11 +34063,29 @@ impl Client {
 
     /// List published ChatOps versions.
     ///
-    /// Those who manage connections; not served inside a tenant. Newest first.
+    /// Those who manage connections. Newest first.
     ///
     /// `GET /api/chatops/config/versions` · requires any role.
     pub async fn list_published_chat_ops_versions(&self, query: &[(&str, &str)]) -> Result<Value> {
         self.call("GET", "/api/chatops/config/versions", query, None).await
+    }
+
+    /// List Discord roles.
+    ///
+    /// Those who manage connections. The roles of the Discord servers that listed channels are on, for a command's roles. problem says why some could not be read.
+    ///
+    /// `GET /api/chatops/roles` · requires any role.
+    pub async fn list_discord_roles(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/roles", query, None).await
+    }
+
+    /// List status boards and reports.
+    ///
+    /// Those who manage connections. What the bot posts by itself. runsAs is whose view a post shows; empty when that person is gone. problem is why the last try did not work.
+    ///
+    /// `GET /api/chatops/posts` · requires any role.
+    pub async fn list_status_boards_and_reports(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/chatops/posts", query, None).await
     }
 
     /// Mark a notification read.
@@ -32449,7 +34777,7 @@ impl Client {
 
     /// Triage alerts.
     ///
-    /// The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters). Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
+    /// The Alerts page's list: open alerts first, critical first within them, then the newest. state open (default) or all; level (info, warning, critical, or several separated by commas); environment (a Server's ID); resource (kind:id, as resources lists them); q (text in the title, message, details, resource or Server name, up to 200 characters); workspace (a workspace's ID, such as infrastructure: only the alerts whose type is about a page of it). workspaces counts the matching alerts of each workspace, whichever one is asked for. Grouped by rule and resource unless grouped=false: each group has its count, first and last occurrence, earlier resolved ones, and the alert that matters most; group=<key> lists one group's alerts. limit 1–200 (default 50) and offset page groups or alerts; total counts them. counts are the open alerts by level under the same filters except level, so each is what choosing that level lists. The same alerts are left out as in GET /api/alerts.
     ///
     /// `GET /api/alerts/triage` · requires any role.
     pub async fn triage_alerts(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -32496,7 +34824,7 @@ impl Client {
 
     /// List incidents.
     ///
-    /// state open (default), resolved or all; severity 1–4; asset; team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
+    /// state open (default), resolved or all; severity 1–4; asset; on (asset IDs, separated by commas: incidents of any of them, and of what runs on those that are servers or clusters); team; mine=true (you are a responder or were paged); q (title or number); from and to (RFC 3339); workspace (a workspace's ID: incidents opened there, or about its resources, alerts or findings; workspaces names them for each); before (a number, the cursor) and limit (1–200, default 50). Only incidents you may read: every resource they name must be readable to you, unless you are a responder or on the owning team.
     ///
     /// `GET /api/incidents` · requires any role.
     pub async fn list_incidents_2(&self, query: &[(&str, &str)]) -> Result<Value> {
@@ -32505,7 +34833,7 @@ impl Client {
 
     /// Open an incident.
     ///
-    /// title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]). source is manual.
+    /// title (1–200), severity 1–4, optional summary (Markdown), resources ([{kind,id}], each readable to you), assetIds, escalationPolicyId (pages at once), responders ([{userId,role}]), workspace (the workspace it is opened from, which keeps listing it). source is manual.
     ///
     /// `POST /api/incidents` · requires operator or administrator.
     ///

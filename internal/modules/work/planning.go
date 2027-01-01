@@ -2691,3 +2691,18 @@ func (m *Module) renderICS(entries []CalendarEntry, base string, now time.Time) 
 	line("END:VCALENDAR")
 	return []byte(b.String())
 }
+
+// RecordAbsence writes an absence that another part of WeManageIt decided
+// on, such as approved leave in Business, in its transaction. The kind of
+// leave stays there.
+func RecordAbsence(ctx context.Context, tx pgx.Tx, account, name, from, until, by string) (string, error) {
+	id := platform.ID()
+	_, err := tx.Exec(ctx, `INSERT INTO work_absences(tenant_id,id,user_id,user_name,from_date,to_date,note,created_by) VALUES($1,$2,$3,$4,$5::date,$6::date,'On leave',$7)`, tenantOf(ctx), id, account, name, from, until, by)
+	return id, err
+}
+
+// EndAbsence takes an absence of RecordAbsence away again.
+func EndAbsence(ctx context.Context, tx pgx.Tx, id string) error {
+	_, err := tx.Exec(ctx, `UPDATE work_absences SET removed_at=now() WHERE tenant_id=$1 AND id::text=$2 AND removed_at IS NULL`, tenantOf(ctx), id)
+	return err
+}

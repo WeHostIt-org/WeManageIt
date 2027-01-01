@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/modules/workspaces"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 )
 
 // Workspace access: viewers read Runbooks and their runs, operators start
@@ -190,6 +191,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		b.Definition, b.Draft = &Definition{Steps: make([]Step, 0, steps)}, nil
 		out = append(out, b)
 	}
+	m.place(ctx, out)
 	m.summaries(ctx, out)
 	platform.JSON(w, 200, out)
 }
@@ -268,11 +270,20 @@ func (m *Module) create(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, err.Error())
 		return
 	}
+	if in.Area != "" && (inTenant(ctx) || !pluginkit.ValidArea(in.Area)) {
+		platform.Error(w, 400, "area must be a workspace's ID, such as infrastructure")
+		return
+	}
 	id := platform.ID()
 	err := m.tx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO runbooks(id,workspace_id,folder_id,name,description,owner_id,draft,draft_by,draft_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,now())`,
 			id, in.WorkspaceID, in.FolderID, in.Name, in.Description, u.ID, in.Draft, u.Username); err != nil {
 			return uniqueName(err)
+		}
+		if in.Area != "" {
+			if _, err := tx.Exec(ctx, `INSERT INTO runbook_links(runbook_id,kind,ref) VALUES($1,'workspace',$2)`, id, in.Area); err != nil {
+				return err
+			}
 		}
 		return platform.AuditTx(ctx, tx, r, "runbook.create", id, "success", nil, in)
 	})
@@ -480,7 +491,7 @@ func (m *Module) saveLinks(w http.ResponseWriter, r *http.Request) {
 		l := in.Links[i]
 		l.Ref = strings.TrimSpace(l.Ref)
 		if !slices.Contains(linkKinds, l.Kind) || l.Ref == "" || len(l.Ref) > 200 {
-			platform.Error(w, 400, "Each link is an environment, stack, asset, tag, alert-type or alerter with a reference")
+			platform.Error(w, 400, "Each link is an environment, stack, asset, tag, alert-type, alerter or workspace with a reference")
 			return
 		}
 		if types := alerts.CurrentTypes("", []string{l.Ref}); l.Kind == "alert-type" && len(types) > 1 {
@@ -493,6 +504,11 @@ func (m *Module) saveLinks(w http.ResponseWriter, r *http.Request) {
 		case "environment", "stack":
 			if !uuidRe.MatchString(l.Ref) || (m.CanRead != nil && !m.CanRead(ctx, u.ID, map[string]string{"environment": "server", "stack": "stack"}[l.Kind], l.Ref)) {
 				platform.Error(w, 400, "Link only Servers and Stacks you can read")
+				return
+			}
+		case "workspace":
+			if !pluginkit.ValidArea(l.Ref) {
+				platform.Error(w, 400, "A workspace link takes a workspace's ID, such as infrastructure")
 				return
 			}
 		case "asset", "alerter":

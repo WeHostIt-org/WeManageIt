@@ -9,7 +9,10 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
 import {
+  areaCopies,
   areaIds,
+  copiedIn,
+  optionalCopy,
   pageAreas,
   workspaceAreas,
   type Page,
@@ -32,6 +35,8 @@ export type SectionLock = {
 };
 export type SectionView = {
   hidden: string[];
+  // The optional tabs of other workspaces' pages they turned on.
+  added?: string[];
   sidebarCollapsed: boolean;
   // Whether lists group their repeats, for each they chose for
   // (lib/grouping.ts).
@@ -71,10 +76,33 @@ export function pageSection(p: Page): string {
   return areaIds[pageAreas[p]] + "/" + pageSlug(p);
 }
 
+/** The section an area's own tab of a page is, such as
+ * infrastructure/alerts: it hides on its own. */
+export const copySection = (a: WorkspaceArea, p: Page) =>
+  areaIds[a] + "/" + pageSlug(p);
+
+// The section of the page each copy is of, by the copy's own section.
+const originals = new Map(
+  workspaceAreas.flatMap((a) =>
+    (areaCopies[a] ?? []).map((p) => [copySection(a, p), pageSection(p)]),
+  ),
+);
+
+// The copies that are off until someone turns them on.
+const optional = new Set(
+  workspaceAreas.flatMap((a) =>
+    (areaCopies[a] ?? []).filter(optionalCopy).map((p) => copySection(a, p)),
+  ),
+);
+/** Whether a section is a tab that shows only when the person, or an
+ * administrator, turns it on. */
+export const isOptional = (key: string) => optional.has(key);
+
 export type SectionEntry = {
   area: WorkspaceArea;
   key: string;
-  pages: { page: Page; key: string }[];
+  /** copy: the area's own tab of a page that lives in another. */
+  pages: { page: Page; key: string; copy?: boolean }[];
 };
 
 /** Every workspace with its pages, in the order the app lists them. */
@@ -85,9 +113,14 @@ export function sectionCatalogue(
     .map((area) => ({
       area,
       key: areaSection(area),
-      pages: pages
-        .filter((p) => p !== "Settings" && pageAreas[p] === area)
-        .map((page) => ({ page, key: pageSection(page) })),
+      pages: [
+        ...pages
+          .filter((p) => p !== "Settings" && pageAreas[p] === area)
+          .map((page) => ({ page, key: pageSection(page) })),
+        ...pages
+          .filter((p) => copiedIn(area, p))
+          .map((page) => ({ page, key: copySection(area, page), copy: true })),
+      ],
     }))
     .filter((e) => e.pages.length > 0);
 }
@@ -99,15 +132,39 @@ export const emptyView: SectionView = {
 };
 
 /** Whether a section shows: a page hides with its workspace, and a lock
- * beats the person's own choice (internal/sections Effective.Visible). */
+ * beats the person's own choice (internal/sections Effective.Visible). A
+ * page an administrator hid is hidden in every workspace with a tab of it;
+ * one the person hid keeps those tabs. */
 export function visible(view: SectionView, key: string): boolean {
   if (!key) return true;
+  if (adminHidden(view, originals.get(key) ?? "")) return false;
   const [ws, page] = key.split("/");
   if (page !== undefined && !visible(view, ws)) return false;
   const lock = view.locks[key];
   if (lock) return lock.mode === "shown";
   if (page !== undefined && view.locks[ws]?.mode === "hidden") return false;
+  if (optional.has(key) && !view.added?.includes(key)) return false;
   return !view.hidden.includes(key);
+}
+
+/** Whether an area has a tab of a page that lives in another, for this
+ * person: an optional one they did not turn on is no tab, so the page opens
+ * there as a guest. */
+export const tabIn = (view: SectionView, a: WorkspaceArea, p: Page) =>
+  copiedIn(a, p) && (!optionalCopy(p) || visible(view, copySection(a, p)));
+
+/** The person's choices with a section shown or hidden. */
+export function withSection(
+  view: SectionView,
+  key: string,
+  show: boolean,
+): { hidden: string[]; added: string[] } {
+  const without = (l: string[] = []) => l.filter((k) => k !== key),
+    hidden = without(view.hidden),
+    added = without(view.added);
+  return optional.has(key)
+    ? { hidden, added: show ? [...added, key] : added }
+    : { hidden: show ? hidden : [...hidden, key], added };
 }
 
 /** The lock that decides a section, its own or its workspace's. */
@@ -115,7 +172,9 @@ export function lockOf(
   view: SectionView,
   key: string,
 ): SectionLock | undefined {
-  const ws = key.split("/")[0];
+  const ws = key.split("/")[0],
+    original = originals.get(key);
+  if (original && adminHidden(view, original)) return lockOf(view, original);
   return (
     view.locks[key] ??
     (view.locks[ws]?.mode === "hidden" ? view.locks[ws] : undefined)
@@ -168,6 +227,7 @@ export const sectionView = () => current;
 export function setSectionView(v: SectionView) {
   current = {
     hidden: v.hidden ?? [],
+    added: v.added ?? [],
     sidebarCollapsed: !!v.sidebarCollapsed,
     grouped: v.grouped ?? {},
     panes: v.panes ?? {},
@@ -182,9 +242,11 @@ export function setSectionView(v: SectionView) {
   window.dispatchEvent(new Event(sectionsEvent));
 }
 
-/** Saves the person's own choices and applies them. */
+/** Saves the person's own choices and applies them. Core keeps the tabs
+ * they added when added is left out. */
 export async function saveSections(prefs: {
   hidden: string[];
+  added?: string[];
   sidebarCollapsed: boolean;
 }) {
   const v = await api<SectionView>("/me/sections", "PUT", prefs);

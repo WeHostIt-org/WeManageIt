@@ -226,12 +226,12 @@ type projectRow struct {
 }
 
 const projectColumns = `p.id::text,p.key,p.name,p.description,p.template,p.category,p.icon,p.lead_id,p.lead_name,
- COALESCE((SELECT array_agg(x::text) FROM unnest(p.issue_type_ids) x),'{}'),p.version,p.created_at,p.updated_at,p.archived_at,COALESCE(p.desk->>'enabled'='true',false),p.free_moves,p.view`
+ COALESCE((SELECT array_agg(x::text) FROM unnest(p.issue_type_ids) x),'{}'),p.version,p.created_at,p.updated_at,p.archived_at,COALESCE(p.desk->>'enabled'='true',false),p.free_moves,p.view,p.workspaces`
 
 func scanProject(row pgx.Row) (projectRow, error) {
 	var p projectRow
 	err := row.Scan(&p.ID, &p.Key, &p.Name, &p.Description, &p.Template, &p.Category, &p.Icon, &p.LeadID, &p.LeadName,
-		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt, &p.Desk, &p.FreeMoves, &p.View)
+		&p.IssueTypeIDs, &p.Version, &p.CreatedAt, &p.UpdatedAt, &p.ArchivedAt, &p.Desk, &p.FreeMoves, &p.View, &p.Workspaces)
 	p.View, p.TemplateName = cmp.Or(p.View, firstView(p.Template)), templateName(p.Template)
 	return p, err
 }

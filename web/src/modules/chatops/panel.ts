@@ -7,6 +7,8 @@ export type Rules = {
   off: boolean;
   channels: string[];
   group: string;
+  /** roles are Discord roles, by ID; on Discord a person needs one. */
+  roles: string[];
   confirm: "" | "app" | "chat" | "second";
   wait: number;
   answer: "" | "person" | "channel";
@@ -69,6 +71,8 @@ export type PanelConfig = {
   builtIn: Record<string, Rules>;
   messages: Partial<Record<MessageKind, Design>>;
   defaults: { answer: "person" | "channel"; timeZone: string };
+  /** public is the status command anyone in the chat may use. */
+  public: { on: boolean; page: string; channels: string[] };
 };
 
 export type ConfigChange = {
@@ -172,6 +176,7 @@ export const plainRules = (): Rules => ({
   off: false,
   channels: [],
   group: "",
+  roles: [],
   confirm: "",
   wait: 0,
   answer: "",
@@ -306,12 +311,22 @@ export const fill = (template: string, values: Record<string, string>) =>
     (all, name: string) => values[name] ?? all,
   );
 
-export type NamedChannel = { id: string; name: string; bot: string };
+export type NamedChannel = {
+  id: string;
+  name: string;
+  bot: string;
+  provider: string;
+};
 
 /** channelsOf lists every channel of every connection, with its bot. */
 export const channelsOf = (connections: ChatConnection[]): NamedChannel[] =>
   connections.flatMap((c) =>
-    c.channels.map((x) => ({ id: x.id, name: x.name, bot: c.name })),
+    c.channels.map((x) => ({
+      id: x.id,
+      name: x.name,
+      bot: c.name,
+      provider: c.provider,
+    })),
   );
 
 /** channelWords say where a command works. */
@@ -432,6 +447,7 @@ export const panelTabs = [
   "connections",
   "commands",
   "messages",
+  "posts",
   "access",
   "activity",
 ] as const;

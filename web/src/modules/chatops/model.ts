@@ -17,6 +17,12 @@ export type ChatConnection = {
   configured: string[];
   confirmIn: "app" | "chat";
   allowPrivate: boolean;
+  /** dialOut has WeManageIt connect to the platform, which then needs no
+   * way in. dialState is how that goes, and empty when it does not. */
+  dialOut: boolean;
+  dialState: "" | "connecting" | "connected" | "problem";
+  dialProblem: string;
+  dialAt: string | null;
   /** The only addresses the platform's requests are taken from; none means
    * any. */
   addresses: string[];
@@ -37,6 +43,10 @@ export type ChatLink = {
   mine: boolean;
   createdAt: string;
   lastUsedAt: string | null;
+  /** notify are the notices the bot sends the person privately, and problem
+   * why the last one did not arrive; empty for other people's accounts. */
+  notify: string[];
+  problem: string;
 };
 
 export type ChatRequest = {
@@ -60,6 +70,11 @@ export type ChatProvider = {
   /** The platform does not prove who sent a command, so changes are always
    * confirmed in the app. */
   appOnly: boolean;
+  /** WeManageIt can connect to the platform itself, with these fields in
+   * place of the others. */
+  dials: boolean;
+  dialSettings: string[];
+  dialSecrets: string[];
 };
 
 export type ChatOverview = {
@@ -72,6 +87,8 @@ export type ChatOverview = {
   base: string;
   /** stats count today's commands, for those who manage connections. */
   stats?: { commands: number; refused: number };
+  /** unknown are words people sent lately that are no command. */
+  unknown: { word: string; people: number; times: number }[];
 };
 
 export type ChatActivity = {
@@ -99,6 +116,21 @@ export const fieldNames: Record<string, [label: string, hint: string]> = {
   botToken: ["Bot Token", ""],
   signingSecret: ["Signing Secret", "Basic Information of the app."],
   commandToken: ["Command Token", "Shown when the slash command is made."],
+  appToken: [
+    "App-Level Token",
+    "Starts with xapp-. Basic Information of the app, with the connections:write scope.",
+  ],
+  clientId: ["Application (Client) ID", "Overview of the app registration."],
+  tenantId: ["Directory (Tenant) ID", "Overview of the app registration."],
+  clientSecret: [
+    "Client Secret",
+    "The value under Certificates & Secrets, shown once.",
+  ],
+  projectNumber: ["Project Number", "On the Google Cloud project's dashboard."],
+  serviceAccount: [
+    "Service Account Key",
+    "The whole JSON file that Google Cloud gave.",
+  ],
   asToken: ["Application Service Token", "as_token of the registration."],
   hsToken: ["Homeserver Token", "hs_token of the registration."],
 };
@@ -120,6 +152,7 @@ export const groupNames: Record<string, string> = {
   run: "Run Allowed Actions and Procedures",
   approvals: "Answer Approvals",
   issues: "Create Work Issues",
+  ask: "Ask the AI Assistant",
   killswitch: "Use Kill Switches",
 };
 
@@ -142,26 +175,68 @@ export const registerLabel = (provider: string) =>
       ? "Register Webhook"
       : "Check Token";
 
+/** fieldsOf are the settings and secrets a connection needs, by which side
+ * connects. */
+export const fieldsOf = (p: ChatProvider, dialOut: boolean) =>
+  dialOut && p.dials
+    ? { settings: p.dialSettings, secrets: p.dialSecrets }
+    : { settings: p.settings, secrets: p.secrets };
+
 /** setupSteps are what to do on the platform's side once the connection is
- * saved. endpoint is the full address the platform posts to. */
-export function setupSteps(provider: string, endpoint: string): string[] {
+ * saved. endpoint is the full address the platform posts to, which nothing
+ * needs when WeManageIt connects itself. */
+export function setupSteps(
+  provider: string,
+  endpoint: string,
+  dialOut = false,
+): string[] {
   switch (provider) {
     case "discord":
       return [
-        `In the application's General Information, set Interactions Endpoint URL to ${endpoint}`,
-        "Invite the bot to your server with the bot and applications.commands scopes and the Send Messages, Embed Links and Attach Files permissions.",
+        dialOut
+          ? "In the application's General Information, leave Interactions Endpoint URL empty. Discord sends commands to one place only."
+          : `In the application's General Information, set Interactions Endpoint URL to ${endpoint}`,
+        "Invite the bot to your server with the bot and applications.commands scopes and the Send Messages, Embed Links, Attach Files and Pin Messages permissions.",
         "Choose Register Command here. The /wmi command then shows in the server.",
+        "For incident rooms, also give it Create Public Threads and Send Messages in Threads, and Manage Channels for channels of their own.",
       ];
     case "slack":
       return [
-        `Add a slash command /wmi with the Request URL ${endpoint}`,
-        "Turn on Interactivity with the same Request URL.",
-        "Give the bot the chat:write, commands and files:write scopes, install the app and invite the bot to the channels.",
+        ...(dialOut
+          ? [
+              "Turn on Socket Mode in the app's settings. The app-level token needs the connections:write scope.",
+              "Add a slash command /wmi. With Socket Mode it has no Request URL.",
+              "Turn on Interactivity.",
+            ]
+          : [
+              `Add a slash command /wmi with the Request URL ${endpoint}`,
+              "Turn on Interactivity with the same Request URL.",
+            ]),
+        "Under Interactivity, add a message shortcut named Create Work Issue with the Callback ID wmi_issue. This one is optional.",
+        "Give the bot the chat:write, commands, files:write and pins:write scopes, install the app and invite the bot to the channels.",
+        "For incident rooms with channels of their own, add channels:manage, groups:write, channels:read and groups:read.",
+      ];
+    case "teams":
+      return [
+        `In the Azure Bot of this application, set Messaging Endpoint to ${endpoint}`,
+        "Under Channels of the Azure Bot, add Microsoft Teams.",
+        "Download the app package here and upload it in Teams, under Apps, Manage Your Apps. An organization may need its Teams administrator for this.",
+        "Add the app to the teams and chats. In a channel people mention the bot, such as @WeManageIt status. In a chat with the bot they just write.",
+      ];
+    case "googlechat":
+      return [
+        "In the Google Cloud project, turn on the Google Chat API and open its Configuration page.",
+        "Untick Build This Chat App as a Google Workspace Add-On, turn on Interactive Features, and let the app join spaces and group conversations.",
+        `Under Connection Settings choose HTTP endpoint URL and enter ${endpoint}`,
+        "Set Authentication Audience to Project Number.",
+        "Add a slash command /wmi with the command ID 1.",
+        "Add the app to the spaces.",
       ];
     case "telegram":
       return [
         "Add the bot to the chats.",
         "Choose Register Webhook here. Telegram then posts messages to WeManageIt.",
+        "To pin status boards, make the bot an administrator with the right to pin messages. For private messages, each person first writes to the bot.",
       ];
     case "mattermost":
       return [
@@ -186,6 +261,7 @@ export type ConnectionDraft = {
   secrets: Record<string, string>;
   confirmIn: "app" | "chat";
   allowPrivate: boolean;
+  dialOut: boolean;
   addresses: string;
   channels: Omit<ChatChannel, "id">[];
   version: number;
@@ -199,6 +275,7 @@ export const draftOf = (c?: ChatConnection): ConnectionDraft => ({
   secrets: {},
   confirmIn: c?.confirmIn ?? "app",
   allowPrivate: c?.allowPrivate ?? false,
+  dialOut: c?.dialOut ?? false,
   addresses: (c?.addresses ?? []).join("\n"),
   channels: (c?.channels ?? []).map(
     ({ channel, name, commands, runnable }) => ({
@@ -215,16 +292,19 @@ export const draftOf = (c?: ChatConnection): ConnectionDraft => ({
 export function body(d: ConnectionDraft, p: ChatProvider) {
   const only = (keys: string[], from: Record<string, string>) =>
     Object.fromEntries(keys.map((k) => [k, (from[k] ?? "").trim()]));
+  const dialOut = d.dialOut && p.dials,
+    fields = fieldsOf(p, dialOut);
   const secrets = Object.fromEntries(
-    Object.entries(only(p.secrets, d.secrets)).filter(([, v]) => v),
+    Object.entries(only(fields.secrets, d.secrets)).filter(([, v]) => v),
   );
   return {
     ...d,
     name: d.name.trim(),
-    settings: only(p.settings, d.settings),
+    settings: only(fields.settings, d.settings),
     secrets,
     confirmIn: p.appOnly ? "app" : d.confirmIn,
     allowPrivate: d.allowPrivate && p.settings.includes("server"),
+    dialOut,
     addresses: d.addresses.split(/[\s,]+/).filter(Boolean),
     channels: d.channels.map((c) => ({
       ...c,

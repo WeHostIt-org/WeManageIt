@@ -12,6 +12,7 @@ import { FolderKanban, Settings2 } from "lucide-react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { usePane } from "../../lib/panes";
+import { wikiFromLocation } from "../../lib/wiki";
 import { pageVisible, useSectionView } from "../../lib/sections";
 import {
   flatTarget,
@@ -20,7 +21,11 @@ import {
   workTabs,
   type WorkTab,
 } from "../../lib/workroute";
-import type { Page } from "../../lib/workspaces";
+import {
+  detailFromLocation,
+  unknownHash,
+  type Page,
+} from "../../lib/workspaces";
 import { LoadingPlaceholder } from "../../components/Skeleton";
 import { Empty, ErrorBox, Modal } from "../../components/ui";
 import { PageGuide } from "../../components/PageGuide";
@@ -59,7 +64,14 @@ const besideFrom = 960;
  * the tab the address names, or one issue. A link from before projects had
  * tabs goes to the project it means. */
 export default function ProjectShell({ page }: { page: Page }) {
-  const hash = useWorkHash();
+  // A guide, a server or an address that names nothing opens over this page,
+  // which stays as it was underneath. Reading that address as an old link
+  // would send the person straight back here.
+  const now = useWorkHash();
+  const own = useRef("");
+  if (!wikiFromLocation() && !detailFromLocation() && !unknownHash())
+    own.current = now;
+  const hash = own.current;
   const issue = issueFromHash(hash);
   const route = workRoute(hash);
   if (issue)
@@ -68,6 +80,7 @@ export default function ProjectShell({ page }: { page: Page }) {
         <IssueView issueKey={issue} />
       </Suspense>
     );
+  if (!route && !hash) return null;
   if (!route) return <OldLink page={page} hash={hash} />;
   return (
     <ProjectPage

@@ -66,7 +66,7 @@ var checks = []check{
 	{key: "git", section: "integrations/git-repositories", min: "admin", table: "git_repositories", sql: `(EXISTS(SELECT 1 FROM git_repositories WHERE tenant_id=1) OR EXISTS(SELECT 1 FROM git_accounts WHERE tenant_id=1))`},
 	// What is set for everyone counts for the administrators who set it.
 	{key: "sections", min: "viewer", table: "section_policies", sql: `(EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND section_prefs->'hidden' <> '[]'::jsonb)
- OR (EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND role='admin') AND EXISTS(SELECT 1 FROM section_policies WHERE scope='instance' AND mode<>'choice' AND NOT (section='advertising' AND updated_by='WeManageIt'))))`},
+ OR (EXISTS(SELECT 1 FROM users WHERE id::text=$1 AND role='admin') AND EXISTS(SELECT 1 FROM section_policies WHERE scope='instance' AND mode<>'choice' AND NOT (section IN ('advertising','business') AND updated_by='WeManageIt'))))`},
 }
 
 // ItemKeys names every checklist item.

@@ -6,6 +6,13 @@ import { formatDateTime } from "../../lib/datetime";
 import { useGrouping } from "../../lib/grouping";
 import { useList } from "../../lib/liststate";
 import { invalidateCached } from "../../lib/pagecache";
+import { routeEvent } from "../../lib/workroute";
+import {
+  areaIds,
+  areaOfHash,
+  areaTitle,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
 import {
   GroupSwitch,
   GroupToggle,
@@ -13,6 +20,7 @@ import {
   toggled,
 } from "../../components/Grouped";
 import { HelpTip } from "../../components/HelpTip";
+import { WorkspaceCell, WorkspaceScope } from "../../components/WorkspaceScope";
 import { ListState, ReadStatus } from "../../components/ListState";
 import { Badge, Empty, ErrorBox, TableWrap } from "../../components/ui";
 import { Status } from "../../components/workspace";
@@ -23,6 +31,7 @@ import { Pager } from "../resources/Resources";
 import type { Alert } from "./types";
 import {
   alertsHref,
+  countIn,
   filtersFrom,
   groupPath,
   levelChoices,
@@ -52,8 +61,18 @@ function since(from: string, to: string | null) {
 
 const here = () => (typeof location === "undefined" ? "" : location.hash);
 
-export function AlertList({ user }: { user: User }) {
+/** area: the workspace whose own tab this is; its alerts come first, and All
+ * Workspaces shows the rest. */
+export function AlertList({
+  user,
+  area,
+}: {
+  user: User;
+  area?: WorkspaceArea;
+}) {
   const [filters, setFilters] = useState(() => filtersFrom(here())),
+    // The workspace an address named, if not the one it is read in.
+    [named, setNamed] = useState(() => areaOfHash(here())),
     [text, setText] = useState(filters.q),
     [offset, setOffset] = useState(0),
     [grouped, setGrouped] = useGrouping("alerts", user.id),
@@ -80,13 +99,16 @@ export function AlertList({ user }: { user: User }) {
       const next = filtersFrom(here());
       setFilters(next);
       setText(next.q);
+      setNamed(areaOfHash(here()));
       setOffset(0);
     };
     window.addEventListener("hashchange", on);
     window.addEventListener("popstate", on);
+    window.addEventListener(routeEvent, on);
     return () => {
       window.removeEventListener("hashchange", on);
       window.removeEventListener("popstate", on);
+      window.removeEventListener(routeEvent, on);
     };
   }, []);
   // The search applies once typing pauses.
@@ -125,7 +147,17 @@ export function AlertList({ user }: { user: User }) {
       setBusy(false);
     }
   }
-  const row = { operator: user.role !== "viewer", busy, onResolve: resolve };
+  const own = named ?? area,
+    ownId = own && areaIds[own],
+    everywhere = !!own && !filters.workspace;
+  const scope = (all: boolean) =>
+    apply({ ...filters, q: text, workspace: all ? "" : ownId! });
+  const row = {
+    everywhere,
+    operator: user.role !== "viewer",
+    busy,
+    onResolve: resolve,
+  };
   return (
     <>
       <ErrorBox error={error} />
@@ -133,6 +165,14 @@ export function AlertList({ user }: { user: User }) {
         <div className="success" role="status">
           {notice}
         </div>
+      )}
+      {own && (
+        <WorkspaceScope
+          area={own}
+          all={everywhere}
+          counts={page && [countIn(page, ownId), countIn(page)]}
+          onChange={scope}
+        />
       )}
       <TriageFilters
         filters={filters}
@@ -170,7 +210,13 @@ export function AlertList({ user }: { user: User }) {
               action={
                 <button
                   type="button"
-                  onClick={() => apply({ ...noFilters, state: filters.state })}
+                  onClick={() =>
+                    apply({
+                      ...noFilters,
+                      state: filters.state,
+                      workspace: filters.workspace,
+                    })
+                  }
                 >
                   Clear Filters
                 </button>
@@ -178,6 +224,19 @@ export function AlertList({ user }: { user: User }) {
             >
               No {filters.state === "open" ? "open " : ""}alert matches these
               filters.
+            </Empty>
+          ) : own && filters.workspace ? (
+            <Empty
+              title={`No ${filters.state === "open" ? "Open " : ""}Alerts in ${areaTitle(own)}`}
+              action={
+                <button type="button" onClick={() => scope(true)}>
+                  Show All Workspaces
+                </button>
+              }
+            >
+              {page && countIn(page) > 0
+                ? `Other workspaces have ${many(countIn(page), filters.state === "open" ? "open alert" : "alert")}.`
+                : "Other workspaces have none either."}
             </Empty>
           ) : (
             <Empty
@@ -202,6 +261,7 @@ export function AlertList({ user }: { user: User }) {
                   <tr>
                     <th>Alert</th>
                     <th>Level</th>
+                    {everywhere && <th>Workspace</th>}
                     <th>When</th>
                     <th>Notified</th>
                     <th>
@@ -389,6 +449,8 @@ export function LevelCounts({
 }
 
 type RowActions = {
+  /** everywhere: a column names each alert's workspace. */
+  everywhere?: boolean;
   operator: boolean;
   busy: boolean;
   onResolve: (a: Alert) => void;
@@ -434,6 +496,7 @@ export function AlertGroupRows({
         <td>
           <AlertLevel alert={a} />
         </td>
+        {row.everywhere && <WorkspaceCell id={a.workspace} />}
         <td>
           {g.count > 1 ? (
             <>
@@ -477,7 +540,7 @@ function GroupAlerts({
     <>
       {(!page || !!read.error) && (
         <tr className="group-row">
-          <td colSpan={5}>
+          <td colSpan={row.everywhere ? 6 : 5}>
             {read.error ? <ReadStatus read={read} /> : "Loading…"}
           </td>
         </tr>
@@ -487,7 +550,7 @@ function GroupAlerts({
       ))}
       {page && page.total > page.limit && (
         <tr className="group-row">
-          <td colSpan={5}>
+          <td colSpan={row.everywhere ? 6 : 5}>
             <Pager
               offset={page.offset}
               limit={page.limit}
@@ -539,6 +602,7 @@ function AlertRow({
       <td>
         <AlertLevel alert={a} />
       </td>
+      {row.everywhere && <WorkspaceCell id={a.workspace} />}
       <td>
         <AlertWhen alert={a} />
       </td>

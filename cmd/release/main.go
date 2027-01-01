@@ -7,6 +7,10 @@
 //	    Creates the GitLab release and its v<version> tag from DIR, and
 //	    commits DIR/CHANGELOG.md to the default branch as CHANGELOG.md.
 //
+// A commit that adds a file to changelog/ is listed by that file's lines
+// instead of its subject. A file named after a commit, such as 0e2082d9.md,
+// does the same for a commit that is already merged.
+//
 // RELEASE_BUMP (patch, minor or major) overrides the decided bump. See
 // internal/release for how the bump is decided.
 package main
@@ -23,6 +27,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -61,8 +66,64 @@ func git(args ...string) (string, error) {
 	return string(out), nil
 }
 
+// notesDir holds the changelog files, next to CHANGELOG.md.
+const notesDir = "changelog"
+
+var commitName = regexp.MustCompile(`^[0-9a-f]{8,40}$`)
+
+// changelogNotes reads notesDir and returns each file's lines by the commit
+// they describe: the one the file is named after, or else the one that added
+// it. A file that cannot be read is reported and left out, because a mistake
+// in it must not stop a release; TestChangelogFiles finds it earlier.
+func changelogNotes() (map[string][]release.Note, error) {
+	files, err := filepath.Glob(filepath.Join(notesDir, "*.md"))
+	if err != nil || len(files) == 0 {
+		return nil, err
+	}
+	out, err := git("log", "--no-merges", "--no-renames", "--diff-filter=A", "--format=%x1e%H", "--name-only", "--", notesDir)
+	if err != nil {
+		return nil, err
+	}
+	// Newest first, so the first commit that added a file is the one kept.
+	added := map[string]string{}
+	for _, record := range strings.Split(out, "\x1e") {
+		lines := strings.Fields(record)
+		for i := 1; i < len(lines); i++ {
+			added[lines[i]] = lines[0]
+		}
+	}
+	notes := map[string][]release.Note{}
+	for _, file := range files {
+		name := strings.TrimSuffix(filepath.Base(file), ".md")
+		sha := added[filepath.ToSlash(file)]
+		if commitName.MatchString(name) {
+			full, err := git("rev-parse", "--verify", "--quiet", name+"^{commit}")
+			if err != nil {
+				fmt.Printf("%s was left out: there is no commit %s here.\n", file, name)
+				continue
+			}
+			sha = strings.TrimSpace(full)
+		}
+		if sha == "" {
+			fmt.Printf("%s was left out: it is not committed.\n", file)
+			continue
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		lines, err := release.ParseNotes(string(raw))
+		if err != nil {
+			fmt.Printf("%s was left out: %v.\n", file, err)
+			continue
+		}
+		notes[sha] = append(notes[sha], lines...)
+	}
+	return notes, nil
+}
+
 // commits lists the non-merge commits in a range, newest first.
-func commits(rangeSpec string) ([]release.Commit, error) {
+func commits(rangeSpec string, notes map[string][]release.Note) ([]release.Commit, error) {
 	out, err := git("log", "--no-merges", "--format=%x1e%H%x1f%s%x1f%b%x1f", "--name-only", rangeSpec)
 	if err != nil {
 		return nil, err
@@ -74,6 +135,7 @@ func commits(rangeSpec string) ([]release.Commit, error) {
 			continue
 		}
 		c := release.Commit{SHA: strings.TrimSpace(parts[0]), Subject: parts[1], Body: parts[2]}
+		c.Notes = notes[c.SHA]
 		for _, f := range strings.Split(parts[3], "\n") {
 			if f = strings.TrimSpace(f); f != "" {
 				c.Files = append(c.Files, f)
@@ -117,7 +179,11 @@ func plan(args []string) error {
 	if previous != nil {
 		rangeSpec = "v" + previous.String() + "..HEAD"
 	}
-	list, err := commits(rangeSpec)
+	notes, err := changelogNotes()
+	if err != nil {
+		return err
+	}
+	list, err := commits(rangeSpec, notes)
 	if err != nil {
 		return err
 	}
@@ -160,7 +226,7 @@ func plan(args []string) error {
 			prev = &versions[i-1]
 			spec = "v" + prev.String() + ".." + spec
 		}
-		past, err := commits(spec)
+		past, err := commits(spec, notes)
 		if err != nil {
 			return err
 		}

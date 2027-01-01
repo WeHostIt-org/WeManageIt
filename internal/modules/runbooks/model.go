@@ -363,6 +363,9 @@ type Runbook struct {
 	DraftBy string      `json:"draftBy,omitempty"`
 	DraftAt *time.Time  `json:"draftAt,omitempty"`
 	Links   []Link      `json:"links"`
+	// Workspaces are the ids of the workspaces its links are about, such as
+	// infrastructure; only the list says them.
+	Workspaces []string `json:"workspaces,omitempty"`
 	// Version is the row's, for optimistic concurrency.
 	Version   int        `json:"version"`
 	UpdatedAt time.Time  `json:"updatedAt"`
@@ -391,15 +394,15 @@ type Progress struct {
 
 // Link says where a Runbook is offered.
 type Link struct {
-	// Kind is environment (a Server), stack, asset, tag, alert-type or
-	// alerter.
+	// Kind is environment (a Server), stack, asset, tag, alert-type,
+	// alerter or workspace (a workspace's id, such as infrastructure).
 	Kind string `json:"kind"`
 	Ref  string `json:"ref"`
 	// Name is the linked thing's name, when known.
 	Name string `json:"name,omitempty"`
 }
 
-var linkKinds = []string{"environment", "stack", "asset", "tag", "alert-type", "alerter"}
+var linkKinds = []string{"environment", "stack", "asset", "tag", "alert-type", "alerter", "workspace"}
 
 // Version is one published version.
 type Version struct {
@@ -418,6 +421,9 @@ type Input struct {
 	Description string      `json:"description"`
 	Draft       *Definition `json:"draft"`
 	Version     int         `json:"version"`
+	// Area is the id of the workspace a new Runbook is written in, such as
+	// infrastructure: it is linked to it, so it lists there too.
+	Area string `json:"area,omitempty"`
 }
 
 // PublishInput publishes the draft.

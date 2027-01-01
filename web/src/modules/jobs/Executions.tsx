@@ -68,9 +68,16 @@ import { GroupSwitch } from "../../components/Grouped";
 import { useGrouping } from "../../lib/grouping";
 import "./executions.css";
 import { poll } from "../../lib/poll";
+import { routeEvent } from "../../lib/workroute";
 import { formatDate } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { setPageExtra } from "../ai/assistant/store";
+import {
+  NoneInWorkspace,
+  WorkspaceScope,
+  useWorkspace,
+} from "../../components/WorkspaceScope";
+import { areaById, areaTitle, type WorkspaceArea } from "../../lib/workspaces";
 
 export { JobDialog } from "./JobDialog";
 export { memory } from "./model";
@@ -114,9 +121,12 @@ const percent = (n: number) =>
 
 export default function Executions({
   username = "",
+  area,
   onOpenSource,
 }: {
   username?: string;
+  /** The workspace whose own tab this is; its runs come first. */
+  area?: WorkspaceArea;
   onOpenSource?: (source: Source) => void;
 }) {
   const start = fromLocation();
@@ -151,7 +161,11 @@ export default function Executions({
     if (grouped && live) return poll(() => setTick((n) => n + 1), 10_000);
   }, [grouped, live]);
   const wide = useWide();
-  const filters = useMemo(() => parse(line), [line]);
+  const scope = useWorkspace(area, /^#Executions(\?|$)/);
+  const filters = useMemo(
+    () => ({ ...parse(line), workspace: scope.id }),
+    [line, scope.id],
+  );
   const issues = problems(filters);
   const filtered = !empty(filters);
   // The assistant sees the filter line and the open run (WMI-1913).
@@ -163,6 +177,13 @@ export default function Executions({
     return () => setPageExtra("automation/executions", null);
   }, [line, run]);
 
+  // Another workspace's runs start from the newest.
+  useEffect(() => {
+    setOlder([]);
+    setOlderNext(-1);
+    setSelected(new Set());
+    setLoaded(false);
+  }, [scope.id]);
   // The address carries the filter line and the open run.
   useEffect(() => {
     const read = () => {
@@ -174,18 +195,20 @@ export default function Executions({
     };
     window.addEventListener("popstate", read);
     window.addEventListener("hashchange", read);
+    window.addEventListener(routeEvent, read);
     return () => {
       window.removeEventListener("popstate", read);
       window.removeEventListener("hashchange", read);
+      window.removeEventListener(routeEvent, read);
     };
   }, []);
   const place = useCallback(
     (nextLine: string, nextRun: string, push = false) => {
-      const hash = toLocation(nextLine, nextRun);
+      const hash = toLocation(nextLine, nextRun, scope.id);
       if (location.hash !== hash)
         history[push ? "pushState" : "replaceState"](null, "", hash);
     },
-    [],
+    [scope.id],
   );
   function apply(next: string) {
     const tidy = next.trim() ? format(parse(next)) : "";
@@ -457,9 +480,16 @@ export default function Executions({
         <button
           type="button"
           className="text-button ex-metric-link"
-          onClick={() =>
-            applyFilters({ ...none, states: ["failed"], resolved: "no" })
-          }
+          onClick={() => {
+            const line = format({
+              ...none,
+              states: ["failed"],
+              resolved: "no",
+            });
+            apply(line);
+            // The count is the whole queue's.
+            if (scope.id) scope.show(true);
+          }}
         >
           {summary.unresolved} Unresolved in All
         </button>
@@ -611,6 +641,13 @@ export default function Executions({
           </p>
         )}
         <MetricStrip label="Queue summary" items={metrics} />
+        {scope.own && (
+          <WorkspaceScope
+            area={scope.own}
+            all={scope.all}
+            onChange={scope.show}
+          />
+        )}
         <section className="rpanel ex-list" aria-labelledby="ex-runs">
           <header>
             <h2 id="ex-runs">Runs</h2>
@@ -703,6 +740,7 @@ export default function Executions({
                 <RunGroups
                   filters={filters}
                   version={`${tick}.${refresh}`}
+                  scope={scope}
                   run={run}
                   onOpen={open}
                   onClear={() => apply("")}
@@ -721,6 +759,10 @@ export default function Executions({
                   Try Again
                 </button>
               </div>
+            ) : scope.id && !filtered ? (
+              <NoneInWorkspace of="Executions" view={scope}>
+                Nothing has run for this workspace's pages yet.
+              </NoneInWorkspace>
             ) : (
               <Empty
                 title={filtered ? "No Executions Match" : "No Executions Yet"}
@@ -821,6 +863,9 @@ export default function Executions({
                               {j.tag ? " · tag " + j.tag : ""}
                               {j.priority ? " · priority " + j.priority : ""}
                               {j.remote ? " · on a worker" : ""} · #{j.sequence}
+                              {scope.all && j.workspace
+                                ? " · " + areaTitle(areaById(j.workspace))
+                                : ""}
                             </span>
                           </th>
                           <td className="ex-state">

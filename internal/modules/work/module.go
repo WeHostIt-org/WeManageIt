@@ -788,6 +788,9 @@ type Module struct {
 	// Customers makes customer accounts for the service desk (auth). Nil
 	// refuses to create them.
 	Customers CustomerAccounts
+	// OrgsChanged hears that customers' organisations or their members
+	// changed. Nil without the Business workspace.
+	OrgsChanged func(ctx context.Context)
 	// FeedOwner and ICal serve the Work calendar feed with the Change
 	// Calendar's subscription tokens and iCalendar writer. Nil FeedOwner
 	// serves no feed.
@@ -1347,6 +1350,15 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 	}
 	if !appliedV62 {
 		if _, err = tx.Exec(ctx, schemaV62); err != nil {
+			return nil, err
+		}
+	}
+	var appliedV70 bool
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='work' AND version=70)`).Scan(&appliedV70); err != nil {
+		return nil, err
+	}
+	if !appliedV70 {
+		if _, err = tx.Exec(ctx, schemaV70); err != nil {
 			return nil, err
 		}
 	}

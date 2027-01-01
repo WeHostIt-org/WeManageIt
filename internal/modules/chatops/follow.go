@@ -128,7 +128,7 @@ func (m *Module) ended(ctx context.Context, connection, channel, message, user, 
 	if err != nil {
 		return err
 	}
-	if _, listed := c.channel(channel); !c.Enabled || !listed {
+	if _, listed := m.allowedIn(ctx, &session{m: m, c: c, e: Event{ChannelID: channel}}); !c.Enabled || !listed {
 		return nil
 	}
 	cfg, err := m.config(ctx)

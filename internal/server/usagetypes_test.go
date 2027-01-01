@@ -39,7 +39,7 @@ func TestUsageAlertTypesSplit(t *testing.T) {
 	exec(`INSERT INTO runbooks(id,workspace_id,name,owner_id) VALUES($1,$1,'Old',$2)`, id, user)
 	exec(`INSERT INTO runbook_links(runbook_id,kind,ref) VALUES($1,'alert-type','server_usage'),($1,'tag','server_usage')`, id)
 	exec(`INSERT INTO work_projects(id,key,name,template,alert_intake) VALUES($1,'OLD','Old','tasks','{"enabled":true,"types":["server_usage"]}')`, id)
-	exec(`DELETE FROM module_migrations WHERE (module,version) IN (('alerts',12),('notify',8),('runbooks',3),('work',62)) OR module='incidents' AND version=(SELECT max(version) FROM module_migrations WHERE module='incidents')`)
+	exec(`DELETE FROM module_migrations WHERE (module,version) IN (('alerts',12),('notify',8),('runbooks',3),('work',62),('incidents',9))`)
 
 	vault, _ := platform.NewVault(bytes.Repeat([]byte{41}, 32))
 	upgraded, err := New(f.db, vault, "setup", t.TempDir(), false)

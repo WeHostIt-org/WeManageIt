@@ -26,6 +26,7 @@ import { poll } from "../../lib/poll";
 import { currentEdition, serves } from "../../lib/edition";
 import { formatDateTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
+import { areaTitle, type WorkspaceArea } from "../../lib/workspaces";
 import { AlertList } from "./AlertList";
 
 type Ref = {
@@ -201,12 +202,19 @@ const emptyDestination: Destination = {
 // Alerts lists open and recent alerts. The Alerters that deliver them are
 // the Notifications workspace's Channels, and their deliveries its
 // Deliveries page; links to the old Alerts tabs land there.
-export default function Alerts({ user }: { user: User }) {
+/** area: the workspace whose own tab this is (areaCopies). */
+export default function Alerts({
+  user,
+  area,
+}: {
+  user: User;
+  area?: WorkspaceArea;
+}) {
   return (
     <>
       <SectionTitle
         helpDoc="alerts"
-        eyebrow="STAY INFORMED"
+        eyebrow={area ? areaTitle(area) : "STAY INFORMED"}
         title="Alerts"
         description="Problems with Servers, containers and Stacks, as they open and resolve."
       />
@@ -220,7 +228,7 @@ export default function Alerts({ user }: { user: User }) {
           </HelpTip>
         </>
       )}
-      <AlertList user={user} />
+      <AlertList user={user} area={area} />
     </>
   );
 }

@@ -4,7 +4,13 @@ import { api, message } from "../../lib/api";
 import { mayHoldText } from "../../lib/secret-check";
 import { Button } from "../../components/Button";
 import { LoadingPlaceholder } from "../../components/Skeleton";
-import { Empty, ErrorBox, Field, Modal } from "../../components/ui";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Modal,
+  SectionTitle,
+} from "../../components/ui";
 import {
   issueHash,
   can,
@@ -45,6 +51,17 @@ import { InlineCreate } from "./InlineCreate";
 import { besideNow } from "./panel";
 import { problemOf, SaveFilter, WQLEditor, type WQLProblem } from "./QueryBox";
 import { inProject, listToWQL, queryStart, splitOrder } from "./wql";
+import {
+  NoneInWorkspace,
+  WorkspaceScope,
+  useWorkspace,
+} from "../../components/WorkspaceScope";
+import {
+  areaIds,
+  areaTitle,
+  withWorkspace,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
 import "./work.css";
 
 const pageSize = 50;
@@ -60,10 +77,11 @@ const groupLabels: Record<string, string> = {
   sprint: "Sprint",
 };
 
-// A project's list opens on what is not done; every project's on it all.
-function readFilters(key: string, text: string) {
+// A project's list, and a workspace's own tab, open on what is not done;
+// every project's on it all. base is the status they open on.
+function readFilters(key: string, text: string, base = key ? "open" : "") {
   const q = new URLSearchParams(text);
-  const category = q.get("category") ?? (key ? "open" : "");
+  const category = q.get("category") ?? base;
   return {
     project: key || (q.get("project") ?? ""),
     q: q.get("q") ?? "",
@@ -98,16 +116,37 @@ export default function Issues({ project }: { project: Project }) {
 
 /** IssueList lists and searches issues: one project's, or without a project
  * those of every project the person may browse (the All Issues filter). Its
- * filters are in the address, so a list can be linked and pinned. */
-export function IssueList({ project: key = "" }: { project?: string }) {
+ * filters are in the address, so a list can be linked and pinned. area is
+ * the workspace whose own tab it is (#Issues?workspace=infrastructure). */
+export function IssueList({
+  project: key = "",
+  area,
+}: {
+  project?: string;
+  area?: WorkspaceArea;
+}) {
+  const base = key || area ? "open" : "";
+  const scope = useWorkspace(
+    area,
+    area ? /^#Issues(\?|$)/ : /^#Work(%20| )filters\?/,
+  );
+  const listHash = (query: Record<string, string>) =>
+    withWorkspace(
+      area
+        ? "#Issues?" +
+            new URLSearchParams(Object.entries(query).filter(([, v]) => v))
+        : allIssuesHash(query),
+      scope.id,
+    );
   const catalog = useCatalog();
   const people = usePeople(key);
-  const [filters, setFilters] = useState(() => readFilters(key, hashText()));
+  const [filters, setFilters] = useState(() =>
+    readFilters(key, hashText(), base),
+  );
   const [sort, setSort] = useState<Sort>(() => readSort(hashText()));
   /** address is the list as its address holds it, and a saved view too. */
   const address = () => {
     const { q, assignee, type, trash, archived, group, wql } = filters;
-    const base = key ? "open" : "";
     const usual = wql === null && sort.field === "updated" && sort.desc;
     return {
       q,
@@ -135,20 +174,20 @@ export function IssueList({ project: key = "" }: { project?: string }) {
       "",
       key
         ? workHash(key, "list", { ...address(), view: viewId, ...besideNow() })
-        : allIssuesHash({ project: filters.project, ...address() }),
+        : listHash({ project: filters.project, ...address() }),
     );
     written.current = hashText();
-  }, [filters, sort, viewId, key]);
+  }, [filters, sort, viewId, key, scope.id]);
   // Another address of this same list, from Back or a link, is followed. An
   // issue opening beside the list changes the address too, but not the list.
   useEffect(() => {
     const read = (text: string) => ({
-      filters: readFilters(key, text),
+      filters: readFilters(key, text, base),
       sort: readSort(text),
       view: new URLSearchParams(text).get("view") ?? "",
     });
     const follow = () => {
-      const home = key ? workHash(key, "list") : allIssuesHash({});
+      const home = key ? workHash(key, "list") : listHash({});
       if (location.hash.split("?")[0] !== home.split("?")[0]) return;
       const next = read(hashText());
       if (JSON.stringify(next) === JSON.stringify(read(written.current)))
@@ -249,6 +288,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     if (filters.archived) p.set("archived", "true");
     if (filters.type) p.set("type", filters.type);
     if (filters.trash) p.set("trash", "true");
+    if (scope.id) p.set("workspace", scope.id);
     let live = true;
     const t = setTimeout(
       () =>
@@ -265,7 +305,7 @@ export function IssueList({ project: key = "" }: { project?: string }) {
       live = false;
       clearTimeout(t);
     };
-  }, [filters, offset, sort, columns, again]);
+  }, [filters, offset, sort, columns, again, scope.id]);
   const set = (change: Partial<typeof filters>) => {
     setOffset(0);
     setFilters({ ...filters, ...change });
@@ -308,11 +348,32 @@ export function IssueList({ project: key = "" }: { project?: string }) {
     filters.trash ||
     filters.archived ||
     (!key && filters.project) ||
-    filters.category !== (key ? "open" : "");
+    filters.category !== base;
   return (
     <div className="work-page">
-      {key ? <h2 className="sr-only">List</h2> : <TabHead title="All Issues" />}
+      {area ? (
+        <SectionTitle
+          helpDoc="work"
+          eyebrow={areaTitle(area)}
+          title="Issues"
+          description="The issues of Work that belong to this workspace."
+        />
+      ) : key ? (
+        <h2 className="sr-only">List</h2>
+      ) : (
+        <TabHead title="All Issues" />
+      )}
       <ErrorBox error={error || catalog.error} />
+      {scope.own && (
+        <WorkspaceScope
+          area={scope.own}
+          all={scope.all}
+          onChange={(all) => {
+            setOffset(0);
+            scope.show(all);
+          }}
+        />
+      )}
       <div className="work-bar">
         {key && views.length > 0 && (
           <select
@@ -529,45 +590,53 @@ export function IssueList({ project: key = "" }: { project?: string }) {
             }}
             onChanged={reload}
             empty={
-              <Empty
-                title={filtered ? "No Issues Match" : "No Issues Yet"}
-                action={
-                  filtered ? (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        set({
-                          q: "",
-                          assignee: "",
-                          type: "",
-                          trash: false,
-                          archived: false,
-                          category: key ? "open" : "",
-                          project: key,
-                          wql: null,
-                        })
-                      }
-                    >
-                      Clear Filters
-                    </button>
-                  ) : (
-                    creatable.length > 0 && (
-                      <Button
-                        className="primary"
-                        onClick={() => setCreating(true)}
+              scope.id && !filtered ? (
+                <NoneInWorkspace of="Open Issues" view={scope}>
+                  An issue shows here when its project is set to show in this
+                  workspace, when it was created here, or when it links to an
+                  asset or alert of it.
+                </NoneInWorkspace>
+              ) : (
+                <Empty
+                  title={filtered ? "No Issues Match" : "No Issues Yet"}
+                  action={
+                    filtered ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          set({
+                            q: "",
+                            assignee: "",
+                            type: "",
+                            trash: false,
+                            archived: false,
+                            category: base,
+                            project: key,
+                            wql: null,
+                          })
+                        }
                       >
-                        Create Issue
-                      </Button>
+                        Clear Filters
+                      </button>
+                    ) : (
+                      creatable.length > 0 && (
+                        <Button
+                          className="primary"
+                          onClick={() => setCreating(true)}
+                        >
+                          Create Issue
+                        </Button>
+                      )
                     )
-                  )
-                }
-              >
-                {filtered
-                  ? "No issue you may browse matches these filters."
-                  : (catalog.projects ?? []).length === 0
-                    ? "Create a project first, or ask a project lead to share theirs."
-                    : "Issues created in your projects show here."}
-              </Empty>
+                  }
+                >
+                  {filtered
+                    ? "No issue you may browse matches these filters."
+                    : (catalog.projects ?? []).length === 0
+                      ? "Create a project first, or ask a project lead to share theirs."
+                      : "Issues created in your projects show here."}
+                </Empty>
+              )
             }
           />
           {own && !filters.trash && !filters.archived && (
@@ -631,7 +700,12 @@ export function IssueList({ project: key = "" }: { project?: string }) {
           projects={creatable}
           types={catalog.types}
           fields={catalog.fields}
-          project={filters.project}
+          project={
+            filters.project ||
+            (area &&
+              creatable.find((p) => p.workspaces?.includes(areaIds[area]))?.key)
+          }
+          workspace={area && areaIds[area]}
           onClose={() => setCreating(false)}
           onCreated={(i) => {
             setCreating(false);
@@ -651,6 +725,7 @@ export function CreateIssue({
   project,
   parent,
   dueDate = "",
+  workspace,
   onClose,
   onCreated,
 }: {
@@ -661,6 +736,8 @@ export function CreateIssue({
   parent?: { key: string; level: number };
   /** dueDate fills in the due date, for an issue made on a day. */
   dueDate?: string;
+  /** workspace is the id of the one it is made in, which keeps listing it. */
+  workspace?: string;
   onClose: () => void;
   onCreated: (i: Issue) => void;
 }) {
@@ -800,6 +877,7 @@ export function CreateIssue({
         originalEstimate: estimate,
         parentId: form.parentId,
         securityId: form.securityId,
+        workspace,
         fields: Object.fromEntries(
           Object.entries(values).filter(([, v]) => v !== null),
         ),

@@ -1,6 +1,7 @@
 package release
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,6 +106,43 @@ func TestNotes(t *testing.T) {
 	}
 	if first := Plan(nil, nil, None); !strings.Contains(first.Summary(), "first versioned release") {
 		t.Error(first.Summary())
+	}
+}
+
+// A commit's changelog file stands in place of its subject.
+func TestChangelogNotes(t *testing.T) {
+	notes, err := ParseNotes("### Features\r\n\n- Add one\n  more line\n\n#### Cloud\n\n- Add two\n\n### Fixes and improvements\n\n- Fix three\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Note{{Feature, "", "Add one more line"}, {Feature, "Cloud", "Add two"}, {Fix, "", "Fix three"}}
+	if !slices.Equal(notes, want) {
+		t.Fatalf("got %v", notes)
+	}
+	for _, bad := range []string{"", "### Features\n", "- No heading\n", "### Other things\n\n- x\n", "### Features\n\nSome text\n", "#### Cloud\n\n- x\n", "### Features\n\n- \n"} {
+		if got, err := ParseNotes(bad); err == nil {
+			t.Errorf("accepted %q: %v", bad, got)
+		}
+	}
+	previous := Version{1, 2, 0}
+	big := Commit{SHA: "1111111111", Subject: "Improve many things", Files: code, Notes: notes}
+	cloud := Commit{SHA: "2222222222", Subject: "Fix a crash", Files: code}
+	more := Commit{SHA: "3333333333", Subject: "Add more", Files: code, Notes: []Note{{Feature, "Cloud", "Add four"}}}
+	r := Plan(&previous, []Commit{big, cloud, more}, None)
+	if r.Version.String() != "1.3.0" {
+		t.Errorf("features in a file gave %s", r.Version)
+	}
+	if got, want := r.Section("d", ""), "## 1.3.0 — d\n\n### Features\n\n- Add one more line (`11111111`)\n\n#### Cloud\n\n- Add two (`11111111`)\n- Add four (`33333333`)\n\n"+
+		"### Fixes and improvements\n\n- Fix three (`11111111`)\n- Fix a crash (`22222222`)\n\n"; got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+	if !strings.Contains(r.Summary(), "3 new features, 2 fixes") {
+		t.Error(r.Summary())
+	}
+	// Lines alone do not release anything.
+	big.Files = []string{"docs/x.md"}
+	if r = Plan(&previous, []Commit{big}, None); !r.Skip {
+		t.Errorf("released %s without a shipped file", r.Version)
 	}
 }
 

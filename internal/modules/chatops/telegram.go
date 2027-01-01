@@ -68,6 +68,16 @@ var _ = provider(&Provider{
 		}
 		return err
 	},
+	Pin: func(ctx context.Context, m *Module, c Connection, channel, message string) error {
+		id, _ := strconv.ParseInt(message, 10, 64)
+		_, err := m.telegram(ctx, c, "pinChatMessage", map[string]any{"chat_id": channel, "message_id": id, "disable_notification": true})
+		return err
+	},
+	Direct: func(ctx context.Context, m *Module, c Connection, user string) (string, error) {
+		// A person's private chat has their own ID; it takes messages once
+		// they have written to the bot.
+		return user, nil
+	},
 	Register: func(ctx context.Context, m *Module, c Connection, endpoint string) (string, error) {
 		if _, err := m.telegram(ctx, c, "setWebhook", map[string]any{"url": endpoint, "secret_token": c.secrets["webhookSecret"],
 			"allowed_updates": []string{"message", "callback_query"}, "max_connections": 10}); err != nil {
@@ -90,6 +100,9 @@ func telegramAnnounce(ctx context.Context, m *Module, c Connection) error {
 	list := []map[string]string{{"command": "wmi", "description": "Ask WeManageIt. Try: /wmi help"}}
 	for _, x := range cfg.takenBy(c) {
 		list = append(list, map[string]string{"command": strings.ReplaceAll(x.Name, "-", "_"), "description": x.Help})
+	}
+	if cfg.publicIn(c) {
+		list = append(list, map[string]string{"command": "status", "description": "How our services are doing"})
 	}
 	_, err = m.telegram(ctx, c, "setMyCommands", map[string]any{"commands": list})
 	return err

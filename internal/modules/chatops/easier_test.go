@@ -2,6 +2,7 @@ package chatops
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/ed25519"
 	"encoding/hex"
@@ -28,8 +29,8 @@ func (r *rig) interact(c Connection, kind int, data map[string]any) string {
 	r.t.Helper()
 	r.seq++
 	ts := strconv.FormatInt(r.now.Unix(), 10)
-	body, _ := json.Marshal(map[string]any{"id": strconv.Itoa(700000 + r.seq), "application_id": "123456789012", "type": kind, "token": "interaction-token", "channel_id": room,
-		"member": map[string]any{"user": map[string]any{"id": r.person("discord"), "username": "ann"}}, "data": data})
+	body, _ := json.Marshal(map[string]any{"id": strconv.Itoa(700000 + r.seq), "application_id": "123456789012", "type": kind, "token": "interaction-token", "channel_id": cmp.Or(r.at, room),
+		"member": map[string]any{"user": map[string]any{"id": r.person("discord"), "username": "ann"}, "roles": r.roles}, "data": data})
 	q := httptest.NewRequest("POST", "/hooks/chatops/"+c.ID, bytes.NewReader(body))
 	q.Header.Set("X-Signature-Timestamp", ts)
 	q.Header.Set("X-Signature-Ed25519", hex.EncodeToString(ed25519.Sign(r.key, append([]byte(ts), body...))))

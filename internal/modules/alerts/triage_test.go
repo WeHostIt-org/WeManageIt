@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -171,6 +172,27 @@ func TestTriage(t *testing.T) {
 		t.Fatalf("scopes %+v %+v", p.Servers, p.Resources)
 	}
 
+	// A workspace lists only its own alerts: rows, counts and choices. The
+	// count of every workspace stays, under the other filters.
+	everywhere := []AlertWorkspace{{"infrastructure", 2}, {"automation", 1}, {"security-access", 2}, {"observe", 2}}
+	p = read(viewer, "?workspace=infrastructure")
+	if got := groupTitles(p); got != "web stoppedx1|shop degradedx1" || p.Total != 2 || p.Counts != (AlertCounts{Open: 2, Critical: 1, Warning: 1}) || len(p.Resources) != 2 {
+		t.Fatalf("workspace %s %+v %+v", got, p.Counts, p.Resources)
+	}
+	if !slices.Equal(p.Workspaces, everywhere) || !slices.Equal(read(viewer, "").Workspaces, everywhere) {
+		t.Fatalf("workspaces %+v", p.Workspaces)
+	}
+	if p.Groups[0].Alert.Workspace != "infrastructure" || p.Groups[0].Earlier != 2 {
+		t.Fatalf("workspace group %+v", p.Groups[0])
+	}
+	p = read(viewer, "?workspace=security-access&level=critical")
+	if got := groupTitles(p); got != "shop critical findingx1" || !slices.Equal(p.Workspaces, []AlertWorkspace{{"infrastructure", 1}, {"security-access", 1}}) {
+		t.Fatalf("workspace and level %s %+v", got, p.Workspaces)
+	}
+	if p = read(viewer, "?workspace=status"); len(p.Groups) != 0 || p.Counts.Open != 0 || !slices.Equal(p.Workspaces, everywhere) {
+		t.Fatalf("empty workspace %+v", p)
+	}
+
 	// Pages follow on without repeats.
 	seen := map[string]bool{}
 	for offset := 0; offset < 6; offset += 2 {
@@ -189,10 +211,13 @@ func TestTriage(t *testing.T) {
 	// Rows, counts and scopes leave out what a person may not read.
 	limited := m.asking(t, platform.ID(), "operator", func(kind, id string) bool { return kind == "server" && id == s1 })
 	p = read(limited, "")
+	if !slices.Equal(p.Workspaces, []AlertWorkspace{{"infrastructure", 1}, {"automation", 1}, {"observe", 2}}) {
+		t.Fatalf("scoped workspaces %+v", p.Workspaces)
+	}
 	if got := groupTitles(p); got != "web stoppedx1|Errors 100%x1|Latencyx1|Freezex1" || p.Counts.Critical != 1 || p.Counts.Open != 4 || len(p.Servers) != 1 {
 		t.Fatalf("scoped %s %+v", got, p.Counts)
 	}
-	for _, q := range []string{"?state=closed", "?level=loud", "?resource=stack", "?limit=0", "?limit=201", "?offset=-1", "?q=" + strings.Repeat("a", 201)} {
+	for _, q := range []string{"?state=closed", "?level=loud", "?resource=stack", "?workspace=nowhere", "?limit=0", "?limit=201", "?offset=-1", "?q=" + strings.Repeat("a", 201)} {
 		viewer("GET", "/api/alerts/triage"+q, 400, nil)
 	}
 }

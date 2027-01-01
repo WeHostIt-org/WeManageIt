@@ -10,6 +10,8 @@ export type Alert = {
   id: number;
   type: string;
   level: "info" | "warning" | "critical";
+  /** The id of the workspace it belongs to, such as infrastructure. */
+  workspace?: string;
   environmentId: string;
   environment: string;
   resourceKind: string;

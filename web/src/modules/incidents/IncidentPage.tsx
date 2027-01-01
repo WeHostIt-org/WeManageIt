@@ -107,9 +107,12 @@ const sections: [string, string][] = [
 export default function IncidentPage({
   number,
   tab,
+  list = "#Incidents",
 }: {
   number: string;
   tab: string;
+  /** The list it was opened from. */
+  list?: string;
 }) {
   const [i, setI] = useState<Incident | null>(null);
   const [error, setError] = useState("");
@@ -174,9 +177,7 @@ export default function IncidentPage({
   return (
     <div className="workspace-page inc-page">
       <ResourceHeader
-        crumbs={[
-          { label: "Incidents", onClick: () => (location.hash = "#Incidents") },
-        ]}
+        crumbs={[{ label: "Incidents", onClick: () => (location.hash = list) }]}
         title={`INC-${i.number}: ${i.title}`}
         kind={"SEV" + i.severity}
         meta={

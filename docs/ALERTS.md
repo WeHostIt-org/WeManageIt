@@ -193,6 +193,8 @@ The **Alerts** page lists open alerts, critical first and then the newest.
 - **Groups.** Alerts of the same rule about the same resource are one row, with how many there are and when the first and the last opened. "3 earlier" counts resolved ones that match the filters too. Opening the row lists each alert, resolved ones included, to resolve one by one. A rule is the alert type, and for Observe, database, detection and response rules the rule itself. An alert that never repeated is a plain row.
 - **Group Repeats** switches grouping off, for a row an alert. The choice is saved to your account, so it follows you to other browsers, apart from the same switch on [Events](NOTIFICATIONS.md#the-events-page) and [Executions](JOBS.md#grouped-by-job).
 
+- **In other workspaces.** Infrastructure, Backup & Recovery, Security & Access, Observe and Status have an **Alerts** tab of their own under **Related Activity** in the sidebar. It is the same page over the same alerts, opened on those that belong to that workspace: an alert belongs to the workspace of the page its type is about ([the list](SECTIONS.md#notifications)). **All Workspaces** at the top shows every alert, with a **Workspace** column. Both buttons say how many alerts match the other filters.
+
 Core filters, sorts, groups and counts, 50 rows a page, so the numbers are exact however many alerts are open. Alerts about a server or resource you cannot read are neither listed nor counted.
 
 ## What Changed Before an Alert
@@ -208,7 +210,7 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 | Method | Path | Access |
 |---|---|---|
 | GET | `/api/alerts?state=open\|all&limit=` | any role |
-| GET | `/api/alerts/triage?state=&level=&environment=&resource=&q=&grouped=&group=&limit=&offset=`: the Alerts page's list, with counts and groups | any role |
+| GET | `/api/alerts/triage?state=&level=&environment=&resource=&q=&workspace=&grouped=&group=&limit=&offset=`: the Alerts page's list, with counts and groups; `workspace` is a workspace's ID, such as `infrastructure`, and `workspaces` in the answer counts the matching alerts of each | any role |
 | GET | `/api/notifications?tab=all\|unread\|archived&level=&type=&attention=&limit=&before=` (`limit` 0–200, default 30): your inbox, with exact unread counts by level and type | any role |
 | GET | `/api/alert-deliveries?state=unsent\|pending\|failed\|exhausted\|sent` | admin |
 | POST | `/api/alert-deliveries/{id}/retry` | admin |
@@ -224,7 +226,7 @@ Everyone can see alerts. Operators and administrators can resolve them. Only adm
 
 Go tests cover rule matching (types, levels, allowlists and blocklists for environments, stacks and containers) and container state classification. They also cover opening, escalation and resolution, and delivery to every destination against local HTTP and SMTP servers: message format, ntfy and Gotify priorities and authentication, Telegram's Bot API path, Apprise types, webhook HMAC signatures, and SMTP authentication and headers. Retry, backoff and give-up are tested, as is keeping tokens out of error messages.
 
-`TestTriage` covers the Alerts page's list on PostgreSQL: grouping, order, each filter, pages, and a critical count that equals the critical rows under every filter; what a person may not read is neither listed nor counted. `TestInboxCountsAndFilters` covers exact unread counts above 1,000, what needs attention, and marking a filtered list read. `web/src/modules/alerts/triage.test.tsx` and `npm run test:list-states` cover the page, the bell and the grouping switch.
+`TestTriage` covers the Alerts page's list on PostgreSQL: grouping, order, each filter, pages, and a critical count that equals the critical rows under every filter; what a person may not read is neither listed nor counted, and a workspace lists only its own alerts. `TestInboxCountsAndFilters` covers exact unread counts above 1,000, what needs attention, and marking a filtered list read. `web/src/modules/alerts/triage.test.tsx` and `npm run test:list-states` cover the page, the bell and the grouping switch, and `npm run test:in-place` the tabs in other workspaces.
 
 `internal/server` `TestInstanceHealth` covers the instance health checks on PostgreSQL. A worker group with waiting work and no workers is raised after two minutes; an unserved tag is raised at once once its executions have waited five minutes, and a younger one is not; a stopped dispatcher is raised. It also covers the report, per-administrator acknowledgement (403 for viewers), resolution when the conditions clear (404 when acknowledging a resolved alert), interrupted executions reported once, and the audit record.
 

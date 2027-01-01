@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
 	"wemanageit/internal/platform/tenant"
+	"wemanageit/internal/pluginkit"
 )
 
 // Settings are the Docs workspace's settings, one set per tenant.
@@ -276,6 +277,9 @@ type Space struct {
 	UpdatedAt  time.Time  `json:"updatedAt"`
 	DeletedAt  *time.Time `json:"deletedAt,omitempty"`
 	DeletedBy  string     `json:"deletedBy,omitempty"`
+	// Workspaces are the ids of the other workspaces it lists in, such as
+	// infrastructure.
+	Workspaces []string `json:"workspaces"`
 	// Access is the caller's level: view, edit or admin.
 	Access string `json:"access"`
 	// Pages counts the live pages the caller may read.
@@ -292,6 +296,9 @@ type SpaceInput struct {
 	OwnerID     string `json:"ownerId"`
 	HomePageID  string `json:"homePageId"`
 	Version     int    `json:"version"`
+	// Workspaces are the ids of the workspaces it lists in too, such as
+	// infrastructure; a change that leaves them out keeps them.
+	Workspaces *[]string `json:"workspaces,omitempty"`
 }
 
 // Version is the version a change was made against.
@@ -299,11 +306,11 @@ type Version struct {
 	Version int `json:"version"`
 }
 
-const spaceColumns = `id::text,key,name,description,icon,visibility,owner_id,owner_name,COALESCE(home_page_id::text,''),version,created_by,created_at,updated_at,deleted_at,deleted_by`
+const spaceColumns = `id::text,key,name,description,icon,visibility,owner_id,owner_name,COALESCE(home_page_id::text,''),version,created_by,created_at,updated_at,deleted_at,deleted_by,workspaces`
 
 func scanSpace(row pgx.Row) (spaceRow, error) {
 	var s spaceRow
-	err := row.Scan(&s.ID, &s.Key, &s.Name, &s.Description, &s.Icon, &s.Visibility, &s.OwnerID, &s.OwnerName, &s.HomePageID, &s.Version, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt, &s.DeletedBy)
+	err := row.Scan(&s.ID, &s.Key, &s.Name, &s.Description, &s.Icon, &s.Visibility, &s.OwnerID, &s.OwnerName, &s.HomePageID, &s.Version, &s.CreatedBy, &s.CreatedAt, &s.UpdatedAt, &s.DeletedAt, &s.DeletedBy, &s.Workspaces)
 	s.deleted = s.DeletedAt != nil
 	return s, err
 }
@@ -424,6 +431,13 @@ func checkSpace(in *SpaceInput) error {
 	case in.Visibility != "restricted" && in.Visibility != "internal" && in.Visibility != "public":
 		return refuse(400, "visibility is restricted, internal or public")
 	}
+	if in.Workspaces != nil {
+		list, err := pluginkit.CleanAreas(*in.Workspaces)
+		if err != nil {
+			return refuse(400, err.Error())
+		}
+		in.Workspaces = &list
+	}
 	return nil
 }
 
@@ -464,8 +478,8 @@ func (m *Module) createSpace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.ID()
-	_, err = m.DB.Exec(ctx, `INSERT INTO docs_spaces(id,tenant_id,key,name,description,icon,visibility,owner_id,owner_name,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9)`,
-		id, tenantOf(ctx), in.Key, in.Name, in.Description, in.Icon, in.Visibility, u.ID, u.Username)
+	_, err = m.DB.Exec(ctx, `INSERT INTO docs_spaces(id,tenant_id,key,name,description,icon,visibility,owner_id,owner_name,created_by,workspaces) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,COALESCE($10::text[],'{}'))`,
+		id, tenantOf(ctx), in.Key, in.Name, in.Description, in.Icon, in.Visibility, u.ID, u.Username, in.Workspaces)
 	if uniqueViolation(err) {
 		platform.Error(w, 409, "That key is not available; choose another")
 		return
@@ -539,8 +553,8 @@ func (m *Module) updateSpace(w http.ResponseWriter, r *http.Request) {
 		}
 		home = in.HomePageID
 	}
-	tag, err := m.DB.Exec(ctx, `UPDATE docs_spaces SET key=$3,name=$4,description=$5,icon=$6,visibility=$7,owner_id=$8,owner_name=$9,home_page_id=$10,version=version+1,updated_at=now()
- WHERE tenant_id=$1 AND id=$2 AND version=$11 AND deleted_at IS NULL`, tenantOf(ctx), wd.space.ID, in.Key, in.Name, in.Description, in.Icon, in.Visibility, owner, ownerName, home, in.Version)
+	tag, err := m.DB.Exec(ctx, `UPDATE docs_spaces SET key=$3,name=$4,description=$5,icon=$6,visibility=$7,owner_id=$8,owner_name=$9,home_page_id=$10,workspaces=COALESCE($12::text[],workspaces),version=version+1,updated_at=now()
+ WHERE tenant_id=$1 AND id=$2 AND version=$11 AND deleted_at IS NULL`, tenantOf(ctx), wd.space.ID, in.Key, in.Name, in.Description, in.Icon, in.Visibility, owner, ownerName, home, in.Version, in.Workspaces)
 	if uniqueViolation(err) {
 		platform.Error(w, 409, "That key is not available; choose another")
 		return

@@ -21,6 +21,10 @@ The Docs workspace is separate from the built-in **WeManageIt Guide** (the Wiki,
 
 **Space Settings** changes these. **Move to Trash** (owner or administrator) takes the space and its pages out of the list; restore it from **Docs → Trash**.
 
+### In other workspaces
+
+Infrastructure, Backup & Recovery and Security & Access can have a **Docs** tab of their own under [Related Activity](WORKSPACE-SWITCHER.md#related-activity). It lists the spaces whose settings name the workspace under **Also Show In**, and **All Workspaces** lists every space you may read. A space made in a workspace's tab names it from the start. This changes where a space is listed, never who may read it.
+
 ## Pages
 
 A space's pages form a tree, shown beside the page. **New Page** adds a page at the top or under another page. A page has a title and a **slug**, the last part of its address, made from the title and unique among its sibling pages.

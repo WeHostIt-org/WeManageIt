@@ -23,9 +23,17 @@ import {
 } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useRead } from "../../lib/liststate";
+import { routeEvent } from "../../lib/workroute";
+import {
+  areaIds,
+  areaOfHash,
+  areaTitle,
+  type WorkspaceArea,
+} from "../../lib/workspaces";
+import { WorkspaceCell, WorkspaceScope } from "../../components/WorkspaceScope";
 import {
   areaLabel,
-  areas,
+  areasIn,
   changesHref,
   filtersFrom,
   joinPages,
@@ -35,6 +43,7 @@ import {
   spans,
   states,
   timelinePath,
+  workspaceOf,
   type Change,
   type ChangePage,
   type Filters,
@@ -46,21 +55,33 @@ import { SettingScope } from "../../components/SettingsSection";
 export default function RecentChanges({
   role,
   servers,
+  area,
 }: {
   role: Role;
   servers: Pick<Environment, "id" | "name">[];
+  /** The workspace whose own tab this is. */
+  area?: WorkspaceArea;
 }) {
   const [filters, setFilters] = useState(() => filtersFrom(location.hash));
+  // The workspace an address named, if not the one it is read in.
+  const [named, setNamed] = useState(() => areaOfHash(location.hash));
   const [editing, setEditing] = useState(false);
   const key = changesHref(filters);
   useEffect(() => {
     // A link to other filters while the page is open.
     const follow = () => {
-      if (location.hash.startsWith("#Recent%20changes"))
-        setFilters(filtersFrom(location.hash));
+      if (!location.hash.startsWith("#Recent%20changes")) return;
+      setFilters(filtersFrom(location.hash));
+      setNamed(areaOfHash(location.hash));
     };
     addEventListener("hashchange", follow);
-    return () => removeEventListener("hashchange", follow);
+    addEventListener("popstate", follow);
+    addEventListener(routeEvent, follow);
+    return () => {
+      removeEventListener("hashchange", follow);
+      removeEventListener("popstate", follow);
+      removeEventListener(routeEvent, follow);
+    };
   }, []);
   function apply(next: Filters) {
     setFilters(next);
@@ -74,6 +95,16 @@ export default function RecentChanges({
     { delay: 250, isEmpty: (p) => p.changes.length === 0 && !p.next },
   );
   const page = read.data;
+  const own = named ?? area,
+    everywhere = !!own && !filters.workspace;
+  const scope = (all: boolean) =>
+    apply({
+      ...filters,
+      workspace: all ? "" : areaIds[own!],
+      areas: all
+        ? filters.areas
+        : filters.areas.filter((a) => workspaceOf(a) === areaIds[own!]),
+    });
   const earlier = () =>
     read.more(async (signal, previous) => {
       const { data } = await apiRead<ChangePage>(
@@ -86,7 +117,7 @@ export default function RecentChanges({
     <>
       <SectionTitle
         helpDoc="recent-changes"
-        eyebrow="Automation"
+        eyebrow={areaTitle(area ?? "Automation")}
         title="Recent Changes"
         description="What changed across everything you may see: who, when and to what, never the values."
         action={
@@ -97,6 +128,7 @@ export default function RecentChanges({
           )
         }
       />
+      {own && <WorkspaceScope area={own} all={everywhere} onChange={scope} />}
       <ChangeFilters filters={filters} servers={servers} onChange={apply} />
       <ReadStatus read={read} />
       <ListState
@@ -105,26 +137,44 @@ export default function RecentChanges({
         loading="Loading recent changes…"
         empty={
           <Empty
-            title="No Changes Found"
+            title={
+              own && filters.workspace && !narrowed(filters)
+                ? `No Changes in ${areaTitle(own)}`
+                : "No Changes Found"
+            }
             action={
-              narrowed(filters) && (
+              narrowed(filters) ? (
                 <button
                   type="button"
-                  onClick={() => apply({ ...noFilters, hours: filters.hours })}
+                  onClick={() =>
+                    apply({
+                      ...noFilters,
+                      hours: filters.hours,
+                      workspace: filters.workspace,
+                    })
+                  }
                 >
                   Clear Filters
                 </button>
+              ) : (
+                filters.workspace && (
+                  <button type="button" onClick={() => scope(true)}>
+                    Show All Workspaces
+                  </button>
+                )
               )
             }
           >
             {narrowed(filters)
               ? "Nothing in this time matches the filters."
-              : "Nothing you may see changed in this time."}
+              : filters.workspace
+                ? "Nothing you may see changed here in this time. Other workspaces may have changes."
+                : "Nothing you may see changed in this time."}
           </Empty>
         }
       >
         {page && page.changes.length > 0 && (
-          <ChangeTable changes={page.changes} />
+          <ChangeTable changes={page.changes} everywhere={everywhere} />
         )}
         {page && page.changes.length === 0 && (
           <p className="muted">
@@ -220,7 +270,7 @@ export function ChangeFilters({
       </div>
       <fieldset className="change-filter">
         <legend>Areas</legend>
-        {areas.map(([id, label]) => (
+        {areasIn(f.workspace).map(([id, label]) => (
           <label key={id} className="check">
             <input
               type="checkbox"
@@ -242,7 +292,14 @@ export function ChangeFilters({
   );
 }
 
-export function ChangeTable({ changes }: { changes: Change[] }) {
+/** everywhere: a column names each change's workspace. */
+export function ChangeTable({
+  changes,
+  everywhere = false,
+}: {
+  changes: Change[];
+  everywhere?: boolean;
+}) {
   return (
     <TableWrap label="Recent changes">
       <table>
@@ -251,6 +308,7 @@ export function ChangeTable({ changes }: { changes: Change[] }) {
             <th scope="col">When</th>
             <th scope="col">Change</th>
             <th scope="col">Area</th>
+            {everywhere && <th scope="col">Workspace</th>}
             <th scope="col">Touched</th>
             <th scope="col">Who</th>
             <th scope="col">Result</th>
@@ -268,6 +326,7 @@ export function ChangeTable({ changes }: { changes: Change[] }) {
                   <strong>{c.summary}</strong>
                 </td>
                 <td>{areaLabel(c.area)}</td>
+                {everywhere && <WorkspaceCell id={workspaceOf(c.area)} />}
                 <td>
                   {(c.objects ?? []).map((o, i) => {
                     const href = objectHref(o);

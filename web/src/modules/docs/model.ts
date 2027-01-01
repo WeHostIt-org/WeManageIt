@@ -64,6 +64,8 @@ export type Space = {
   deletedBy?: string;
   access: Access;
   pages: number;
+  // The ids of the other workspaces it shows in.
+  workspaces?: string[];
 };
 
 export type TreeNode = {

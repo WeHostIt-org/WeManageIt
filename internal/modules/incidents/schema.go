@@ -253,6 +253,8 @@ CREATE INDEX oncall_notes_schedule ON oncall_notes(schedule_id, created_at DESC)
 	// The usage alerts have a type each for CPU, memory and disk; rules and
 	// runbooks about them together are about all three.
 	alerts.SplitUsageTypes("incident_rules", "conditions", "") + `UPDATE asset_runbooks SET alert_types=array_remove(alert_types,'server_usage')||ARRAY['server_usage_cpu','server_usage_memory','server_usage_disk'] WHERE 'server_usage'=ANY(alert_types);`,
+	// The workspace an incident was declared in, when not Incidents.
+	`ALTER TABLE incidents ADD COLUMN made_in text NOT NULL DEFAULT '';`,
 }
 
 // tenantKeys make names, open incidents and settings unique in each tenant

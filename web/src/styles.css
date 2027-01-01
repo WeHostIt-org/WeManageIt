@@ -1056,6 +1056,10 @@ main {
 .table-wrap + :is(button, .button, .toolbar, .button-row, .pager) {
   margin-top: var(--space-12);
 }
+/* And a table stands clear of the buttons above it. */
+.button-row + :is(table, .table-wrap) {
+  margin-top: var(--space-16);
+}
 /* A section heading after a table or a fact list starts a new section
    (Compliance's Lowest Scores and Benchmarks, a Cloud server's Tags). */
 .table-wrap + :is(h2, h3, h4),

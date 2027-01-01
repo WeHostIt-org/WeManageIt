@@ -282,6 +282,20 @@ func TestBaseline(t *testing.T) {
 	if strings.Join(got, ";") != strings.Join(want, ";") {
 		t.Fatalf("baseline drift %v, want %v", got, want)
 	}
+	// What a scan did not read is not missing.
+	delete(now, "packages")
+	delete(now, "groups")
+	now["users"] = []any{}
+	for _, it := range CompareBaseline(b, readSections(now)) {
+		if section, _, _ := strings.Cut(it.Key, " "); section == "packages" || section == "privileged" {
+			t.Errorf("%s %s, though it was not read", it.Kind, it.Key)
+		} else if section == "users" && it.Kind != "missing" {
+			t.Errorf("read users: %s %s", it.Kind, it.Key)
+		}
+	}
+	if items := CompareBaseline(b, readSections(map[string]any{"docker": map[string]any{}})); len(items) != 0 {
+		t.Errorf("nothing was read, drift %v", items)
+	}
 }
 
 func TestScores(t *testing.T) {

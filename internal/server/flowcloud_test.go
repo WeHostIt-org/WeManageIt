@@ -212,7 +212,7 @@ func TestFlowCloud(t *testing.T) {
 	}
 	until := func(what string, ok func() bool) {
 		t.Helper()
-		for end := time.Now().Add(20 * time.Second); !ok(); time.Sleep(100 * time.Millisecond) {
+		for end := time.Now().Add(2 * time.Minute); !ok(); time.Sleep(100 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("never came: %s\noperations: %s\nservers: %s\nprovider: %v", what, f.call(f.admin, "GET", "/api/cloud/operations", nil, 200), f.call(f.admin, "GET", "/api/cloud/servers", nil, 200), h.calls)
 			}

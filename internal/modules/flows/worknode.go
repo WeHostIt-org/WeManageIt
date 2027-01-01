@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The Work Issue node creates, changes and finds Work issues through
@@ -32,6 +33,7 @@ func (workIssueNode) Spec() NodeSpec {
 			{Name: "priority", Label: "Priority", Type: "options", Options: []string{"", "highest", "high", "medium", "low", "lowest"}},
 			{Name: "assignee", Label: "Assignee", Type: "string", Description: "A person's ID; empty unassigns with assign."},
 			{Name: "labels", Label: "Labels", Type: "list"},
+			{Name: "due", Label: "Due", Type: "string", Description: "For create and update: a day such as 2027-01-31, or days from today such as +14."},
 			{Name: "transition", Label: "Transition", Type: "string", Description: "For transition: its name or ID."},
 			{Name: "comment", Label: "Comment", Type: "markdown", Description: "For comment and transition."},
 			{Name: "target", Label: "Linked issue", Type: "string", Description: "For link: the other issue's key or ID."},
@@ -79,6 +81,18 @@ func byNameOrID(list []map[string]any, want string) string {
 	return ""
 }
 
+// dueDay reads a day, or a number of days from now such as +14. What is
+// neither goes to Work as it is, which says what is wrong with it.
+func dueDay(s string, now time.Time) string {
+	s = strings.TrimSpace(s)
+	if days, ok := strings.CutPrefix(s, "+"); ok {
+		if n, err := strconv.Atoi(days); err == nil && n >= 0 && n <= 3650 {
+			return now.UTC().AddDate(0, 0, n).Format(time.DateOnly)
+		}
+	}
+	return s
+}
+
 func (workIssueNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 	r := c.r
 	u, err := r.wmiActor(ctx)
@@ -116,6 +130,9 @@ func (workIssueNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 		if l := strList(p["labels"]); len(l) > 0 {
 			body["labels"] = l
 		}
+		if s := dueDay(str(p["due"]), time.Now()); s != "" {
+			body["dueDate"] = s
+		}
 		if s := str(p["parent"]); s != "" {
 			var parent map[string]any
 			if err = r.api(ctx, u, http.MethodGet, pathOf("api", "work", "issues", s), nil, &parent); err != nil {
@@ -140,6 +157,9 @@ func (workIssueNode) Run(ctx context.Context, c *NodeCall) ([][]Item, error) {
 			}
 			if l := strList(p["labels"]); len(l) > 0 {
 				body["labels"] = l
+			}
+			if s := dueDay(str(p["due"]), time.Now()); s != "" {
+				body["dueDate"] = s
 			}
 		}
 		err = r.api(ctx, u, http.MethodPut, issuePath(), body, &res)
