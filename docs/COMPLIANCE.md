@@ -99,7 +99,7 @@ Continuous policies are evaluated after scans, every 6 hours, and when you save 
 | host | A server with its approved baseline: packages, accounts, privileged groups, sudo rules, listening ports, enabled units, SSH keys and firewall |
 | policy-object | In-cluster admission policies that WeManageIt had to restore |
 
-Package versions changed by reviewed host update plans or remediation runs advance the baseline automatically. Any other change is either undone or accepted into the baseline.
+Package versions changed by reviewed host update plans or remediation runs advance the baseline automatically. Any other change is either undone or accepted into the baseline. A scan that reads only part of a server, such as one for a single benchmark, is compared in the sections it read; the others keep what the last scan found.
 
 ### Git Stacks
 

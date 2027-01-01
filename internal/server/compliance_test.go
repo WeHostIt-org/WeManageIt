@@ -299,6 +299,19 @@ func TestCompliance(t *testing.T) {
 	if len(drift) != 1 || drift[0].Key != "users eve" || drift[0].Kind != "extra" {
 		t.Fatalf("drift %+v", drift)
 	}
+	// A scan that reads only the SSH settings says nothing about the accounts,
+	// packages and units: they are not missing, and the new account stays.
+	if state, output = wait(call("POST", "/api/compliance/scans", map[string]any{"asset": asset, "benchmarks": []string{"linux-l1"}, "checks": []string{"linux.ssh.max-auth-tries"}}, 202)); state != "succeeded" {
+		t.Fatalf("partial scan %s: %s", state, output)
+	}
+	json.Unmarshal(call("GET", "/api/compliance/drift?asset="+url.QueryEscape(asset), nil, 200), &drift)
+	if len(drift) != 1 || drift[0].Key != "users eve" || drift[0].Kind != "extra" {
+		t.Fatalf("drift after a partial scan %+v", drift)
+	}
+	var kept bool
+	if err := db.QueryRow(ctx, `SELECT facts ?& ARRAY['users','packages','sshd'] FROM compliance_facts WHERE asset=$1`, asset).Scan(&kept); err != nil || !kept {
+		t.Fatalf("a partial scan dropped the other facts (%v)", err)
+	}
 
 	// A privileged Compose deploy waits for an approval of that content,
 	// on that server, then passes; a changed definition waits again.
