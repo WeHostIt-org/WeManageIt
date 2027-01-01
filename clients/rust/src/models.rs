@@ -140186,6 +140186,8 @@ pub struct WorkMoveInput {
     pub before: ::std::option::Option<::std::string::String>,
     #[serde(rename = "column", skip_serializing_if = "::std::option::Option::is_none")]
     pub column: ::std::option::Option<i64>,
+    #[serde(rename = "in", skip_serializing_if = "::std::option::Option::is_none")]
+    pub r#in: ::std::option::Option<::std::string::String>,
     #[serde(rename = "issue")]
     pub issue: ::std::string::String,
     #[serde(rename = "revision", skip_serializing_if = "::std::option::Option::is_none")]
@@ -140631,6 +140633,51 @@ pub struct WorkOrgMembersItem {
     pub name: ::std::option::Option<::std::string::String>,
     #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
     pub user_id: ::std::option::Option<::std::string::String>,
+}
+
+/// `WorkOutline` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkOutline {
+    #[serde(rename = "items", skip_serializing_if = "::std::option::Option::is_none")]
+    pub items: ::std::option::Option<::std::vec::Vec<WorkOutlineItemsItem>>,
+    #[serde(rename = "truncated")]
+    pub truncated: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct WorkOutlineItemsItem {
+    #[serde(rename = "canEdit")]
+    pub can_edit: bool,
+    #[serde(rename = "done")]
+    pub done: i64,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "key")]
+    pub key: ::std::string::String,
+    #[serde(rename = "level")]
+    pub level: i64,
+    #[serde(rename = "open")]
+    pub open: i64,
+    #[serde(rename = "parentId")]
+    pub parent_id: ::std::string::String,
+    #[serde(rename = "projectId")]
+    pub project_id: ::std::string::String,
+    #[serde(rename = "projectKey")]
+    pub project_key: ::std::string::String,
+    #[serde(rename = "revision")]
+    pub revision: i64,
+    #[serde(rename = "statusCategory")]
+    pub status_category: ::std::string::String,
+    #[serde(rename = "statusName")]
+    pub status_name: ::std::string::String,
+    #[serde(rename = "summary")]
+    pub summary: ::std::string::String,
+    #[serde(rename = "typeIcon")]
+    pub type_icon: ::std::string::String,
+    #[serde(rename = "typeName")]
+    pub type_name: ::std::string::String,
 }
 
 /// `WorkParticipant` in the OpenAPI contract.

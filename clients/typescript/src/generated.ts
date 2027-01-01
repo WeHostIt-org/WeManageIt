@@ -2990,7 +2990,7 @@ export type WorkMajorStatusInput = { message?: string; state?: string; };
 export type WorkMajorView = { eligible: boolean; major: { active: boolean; commander: string; commanderId: string; declaredAt: string; declaredBy: string; endedAt: string | null; endedBy: string; pending: string | null; postmortem: { id: string; link: string; title: string; } | null; status: { incidentId: string; pageIds: string[] | null; state: string; title: string; version: number; } | null; timeline: ({ at: string; by: string; kind: string; text: string; })[] | null; } | null; warnings: string[] | null; };
 export type WorkMark = { id: string; kind: string; name: string; projectKey: string; starred: boolean; viewedAt: string | null; };
 export type WorkMergeVersionInput = { into: string; };
-export type WorkMoveInput = { after?: string; before?: string; column?: number; issue: string; revision?: number; };
+export type WorkMoveInput = { after?: string; before?: string; column?: number; in?: string; issue: string; revision?: number; };
 export type WorkMovePlan = { levels: ({ archived: boolean; default: boolean; description: string; id: string; issues: number; members: ({ id: string; kind: string; name: string; })[] | null; name: string; projectId: string; usable: boolean; version: number; })[] | null; lost: string[] | null; projectId: string; required: ({ archived: boolean; default: unknown; description: string; editAccess: string; formula: string; id: string; name: string; options: ({ children: ({ disabled: boolean; id: string; value: string; })[]; disabled: boolean; id: string; value: string; })[] | null; ownerProjectId: string; pluginType: string; position: number; projectIds: string[] | null; required: boolean; type: string; typeIds: string[] | null; validation: { max: number | null; maxLength: number; min: number | null; }; version: number; viewAccess: string; })[] | null; securityNeeded: boolean; statusId: string; statuses: ({ archived: boolean; category: string; id: string; name: string; ownerProjectId: string; position: number; })[] | null; subTasks: number; typeId: string; types: ({ archived: boolean; description: string; icon: string; id: string; level: number; name: string; position: number; })[] | null; };
 export type WorkMuteInput = { muted?: boolean; };
 export type WorkMyWork = { assigned: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; recent: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; watching: ({ assigneeId: string; assigneeName: string; createdAt: string; custom: Record<string, unknown> | null; deletedAt: string | null; dueDate: string | null; extra: Record<string, string> | null; flagged: boolean; id: string; key: string; labels: string[] | null; parentId: string; priority: string; projectId: string; rank: string; resolution: string; revision: number; size: string; sprintId: string; statusCategory: string; statusId: string; statusName: string; storyPoints: number | null; summary: string; typeIcon: string; typeId: string; typeLevel: number; typeName: string; updatedAt: string; })[] | null; };
@@ -2998,6 +2998,7 @@ export type WorkNoticeText = { body: string; title: string; };
 export type WorkNoticeTexts = { kinds?: string[] | null; texts?: Record<string, { body?: string; title?: string; }> | null; };
 export type WorkNotifyRulesInput = { rules: Record<string, string[] | null> | null; };
 export type WorkOrg = { id?: string; members?: ({ name?: string; userId?: string; })[] | null; name: string; };
+export type WorkOutline = { items: ({ canEdit: boolean; done: number; id: string; key: string; level: number; open: number; parentId: string; projectId: string; projectKey: string; revision: number; statusCategory: string; statusName: string; summary: string; typeIcon: string; typeName: string; })[] | null; truncated: boolean; };
 export type WorkParticipant = { addedAt: string; id: string; name: string; };
 export type WorkParticipantInput = { person: string; };
 export type WorkPending = { approvalId: string; createdAt: string; decidedAt: string | null; decidedBy: string; id: string; message: string; requestedBy: string; requestedName: string; state: string; toId: string; transition: string; transitionName: string; };
@@ -19471,6 +19472,12 @@ export interface Operations {
    */
   chooseProjectSWorkflows(project: string, body: WorkProjectWorkflows): Promise<WorkProjectWorkflows>;
   /**
+   * Read a project's initiatives and epics.
+   * Browse permission. The project's issues of the levels above standard issues, the epics of other projects its initiatives hold, and the initiatives of other projects that hold its epics, each with its child issues counted as open and done: only what the caller may browse. An epic that is done and in no initiative is left out. canEdit says whether the caller may give an item another parent (change the issue's parentId). At most 2,000 items (truncated).
+   * `GET /api/work/projects/{project}/outline` · requires any role.
+   */
+  readProjectSInitiativesAndEpics(project: string, query?: Query): Promise<WorkOutline>;
+  /**
    * List boards.
    * The boards of projects the caller may browse. project filters by key or ID; archived=true includes archived boards.
    * `GET /api/work/boards` · requires any role.
@@ -19496,13 +19503,13 @@ export interface Operations {
   changeBoard(id: string, body: WorkBoardInput): Promise<WorkBoard>;
   /**
    * Read a board's cards.
-   * Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+   * Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. in shows a level above the issues in the same columns instead: initiatives (the project's), none (its epics in no initiative), or the key of an initiative or epic for what it holds, also in other projects the caller may browse; statuses the board does not name stand in a column of their category, and the board's filter, limits and sprint do not apply. At most 5,000 cards (truncated).
    * `GET /api/work/boards/{id}/cards` · requires any role.
    */
   readBoardSCards(id: string, query?: Query): Promise<WorkBoardView>;
   /**
    * Move a card.
-   * Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+   * Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it. in is what the board showed, as for its cards, when that was not its own issues.
    * `POST /api/work/boards/{id}/move` · requires any role.
    */
   moveCard(id: string, body: WorkMoveInput): Promise<unknown>;
@@ -28435,6 +28442,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readProjectSChatConnector: ["GET","/api/work/projects/{project}/chat",["project"],false],
   readProjectSDevelopment: ["GET","/api/work/projects/{project}/development",["project"],false],
   readProjectSEmailIn: ["GET","/api/work/projects/{project}/email-in",["project"],false],
+  readProjectSInitiativesAndEpics: ["GET","/api/work/projects/{project}/outline",["project"],false],
   readProjectSNoticeWording: ["GET","/api/work/projects/{project}/notice-texts",["project"],false],
   readProjectSNotificationRules: ["GET","/api/work/projects/{project}/notifications",["project"],false],
   readProjectSPluginPanelSwitch: ["GET","/api/work/projects/{project}/plugin-panels",["project"],false],
