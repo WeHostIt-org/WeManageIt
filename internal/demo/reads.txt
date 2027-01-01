@@ -263,7 +263,7 @@ allow  /api/business/follow-ups
 refuse /api/business/follow-ups.ics
 allow  /api/business/health
 allow  /api/business/imports
-refuse /api/business/imports/{import}
+refuse /api/business/imports/{id}
 allow  /api/business/incidents
 allow  /api/business/invoices
 allow  /api/business/invoices/drafts

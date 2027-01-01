@@ -120,7 +120,7 @@ func (m *Module) undoing(r *http.Request, apply bool) (UndoResult, error) {
 		if err := treeLock(ctx, tx); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, importSelect+` AND id::text=$3 FOR UPDATE`, owner(ctx), m.now().Add(-undoFor), r.PathValue("import"))
+		rows, err := tx.Query(ctx, importSelect+` AND id::text=$3 FOR UPDATE`, owner(ctx), m.now().Add(-undoFor), r.PathValue("id"))
 		if err != nil {
 			return err
 		}

@@ -8005,28 +8005,28 @@
   {
     "Name": "readWhatUndoingImportWouldDo",
     "Method": "GET",
-    "Path": "/api/business/imports/{import}",
+    "Path": "/api/business/imports/{id}",
     "Title": "Read what undoing an import would do",
     "Note": "Needs the right to import its kind. Changes nothing.",
     "Access": "user",
     "Input": "",
     "Output": "BusinessUndoResult",
     "Params": [
-      "import"
+      "id"
     ],
     "Status": 200
   },
   {
     "Name": "undoImport",
     "Method": "POST",
-    "Path": "/api/business/imports/{import}/undo",
+    "Path": "/api/business/imports/{id}/undo",
     "Title": "Undo an import",
     "Note": "Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.",
     "Access": "user",
     "Input": "",
     "Output": "BusinessUndoResult",
     "Params": [
-      "import"
+      "id"
     ],
     "Status": 200
   },
