@@ -4307,7 +4307,7 @@ class Operations:
     def choose_where_plugin_appears(self, id: str, body: Any) -> Any:
         """Choose where a plugin appears.
 
-        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, integrations for Integrations only, or own for a plugin that declares an area of its own (plugin API 25). The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
 
         ``PUT /api/plugins/{id}/area`` · requires administrator.
         Body schema: ``PluginAreaInput`` in the OpenAPI contract.
@@ -4482,6 +4482,16 @@ class Operations:
         Body schema: ``PluginPanelInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/plugins/{id}/identity-tab", {"id": id}), None, body)
+
+    def draw_plugin_s_panel_for_person(self, id: str, body: Any) -> Any:
+        """Draw a plugin's panel for a person.
+
+        Runs the plugin's personPanel read handler (plugin API 28) for the chosen connection with the ID of the person userId; the result holds blocks, none when the plugin has nothing about them.
+
+        ``POST /api/plugins/{id}/person-panel`` · requires administrator.
+        Body schema: ``PluginPersonPanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/person-panel", {"id": id}), None, body)
 
     def draw_plugin_s_container_panel(self, id: str, plugin: str, body: Any) -> Any:
         """Draw a plugin's container panel.
@@ -27498,6 +27508,25 @@ class Operations:
         """
         return self.call("POST", self._path("/api/changes/freezes/{id}/archive", {"id": id}), None, None)
 
+    def read_plugin_connection_s_quiet_times(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plugin connection's quiet times.
+
+        plugin and connection (empty for a plugin with one connection) name it; 404 when it has none (contributes.quietTimes, plugin API 26). The rule, the freeze windows made from it and the planned changes they hold back; version 0 is a rule nobody saved yet.
+
+        ``GET /api/changes/quiet`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/quiet", query, None)
+
+    def set_plugin_connection_s_quiet_times(self, body: Any) -> Any:
+        """Set a plugin connection's quiet times.
+
+        Administrators and the Change management right. servers to leave alone, leadMinutes before the time itself, holdHours it lasts while the service does not answer (1-72), appliesTo (all or automatic) and allowOverride; the version read is required, 409 when it changed. The service is asked at once, then every five minutes.
+
+        ``PUT /api/changes/quiet`` · requires administrator.
+        Body schema: ``QuietRule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/changes/quiet", None, body)
+
     def restore_freeze_window(self, id: str) -> Any:
         """Restore a freeze window.
 
@@ -34276,7 +34305,7 @@ class Operations:
     def export_activity_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export activity history.
 
-        The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+        The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wehostit.audit/1) and product. Audited.
 
         ``GET /api/audit/export`` · requires administrator.
         """

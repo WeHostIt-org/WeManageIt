@@ -4491,7 +4491,7 @@ impl Client {
 
     /// Choose where a plugin appears.
     ///
-    /// Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+    /// Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, integrations for Integrations only, or own for a plugin that declares an area of its own (plugin API 25). The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
     ///
     /// `PUT /api/plugins/{id}/area` · requires administrator.
     ///
@@ -4674,6 +4674,17 @@ impl Client {
     /// Body schema: `PluginPanelInput` in the OpenAPI contract.
     pub async fn draw_plugin_s_identity_access_tab<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
         self.call("POST", &crate::path("/api/plugins/{id}/identity-tab", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Draw a plugin's panel for a person.
+    ///
+    /// Runs the plugin's personPanel read handler (plugin API 28) for the chosen connection with the ID of the person userId; the result holds blocks, none when the plugin has nothing about them.
+    ///
+    /// `POST /api/plugins/{id}/person-panel` · requires administrator.
+    ///
+    /// Body schema: `PluginPersonPanelInput` in the OpenAPI contract.
+    pub async fn draw_plugin_s_panel_for_person<B: Serialize + ?Sized>(&self, id: &str, body: &B) -> Result<Value> {
+        self.call("POST", &crate::path("/api/plugins/{id}/person-panel", &[("id", id)]), &[], Some(serde_json::to_value(body)?)).await
     }
 
     /// Draw a plugin's container panel.
@@ -28733,6 +28744,26 @@ impl Client {
         self.call("POST", &crate::path("/api/changes/freezes/{id}/archive", &[("id", id)]), &[], None).await
     }
 
+    /// Read a plugin connection's quiet times.
+    ///
+    /// plugin and connection (empty for a plugin with one connection) name it; 404 when it has none (contributes.quietTimes, plugin API 26). The rule, the freeze windows made from it and the planned changes they hold back; version 0 is a rule nobody saved yet.
+    ///
+    /// `GET /api/changes/quiet` · requires any role.
+    pub async fn read_plugin_connection_s_quiet_times(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/changes/quiet", query, None).await
+    }
+
+    /// Set a plugin connection's quiet times.
+    ///
+    /// Administrators and the Change management right. servers to leave alone, leadMinutes before the time itself, holdHours it lasts while the service does not answer (1-72), appliesTo (all or automatic) and allowOverride; the version read is required, 409 when it changed. The service is asked at once, then every five minutes.
+    ///
+    /// `PUT /api/changes/quiet` · requires administrator.
+    ///
+    /// Body schema: `QuietRule` in the OpenAPI contract.
+    pub async fn set_plugin_connection_s_quiet_times<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("PUT", "/api/changes/quiet", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// Restore a freeze window.
     ///
     /// Administrators and the Change management right.
@@ -35798,7 +35829,7 @@ impl Client {
 
     /// Export activity history.
     ///
-    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wehostit.audit/1) and product. Audited.
     ///
     /// `GET /api/audit/export` · requires administrator.
     pub async fn export_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
