@@ -90,7 +90,7 @@ WeManageIt and WeStreamIt write audit entries as JSON with the same field names,
 
 | Field | What |
 | --- | --- |
-| `schema` | The format and its version, always `wehostit.audit/1` |
+| `schema` | The format and its version, always `wemanageit.audit/1` |
 | `product` | The product that wrote the entry, here always `WeManageIt` |
 | `id`, `seq` | The entry's number, and its place in that product's chain |
 | `at` | When, in RFC 3339 |

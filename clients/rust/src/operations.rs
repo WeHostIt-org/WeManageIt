@@ -35829,7 +35829,7 @@ impl Client {
 
     /// Export activity history.
     ///
-    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wehostit.audit/1) and product. Audited.
+    /// The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wemanageit.audit/1) and product. Audited.
     ///
     /// `GET /api/audit/export` · requires administrator.
     pub async fn export_activity_history(&self, query: &[(&str, &str)]) -> Result<Value> {
