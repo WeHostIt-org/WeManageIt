@@ -265,7 +265,7 @@ func TestFilters(t *testing.T) {
 	if len(lines) != 2 || json.Unmarshal([]byte(lines[0]), &first) != nil || first.Action != "stack.deploy" || first.Digest == "" || first.Seq == nil {
 		t.Fatalf("%v", lines)
 	}
-	if !strings.HasPrefix(lines[0], `{"schema":"wehostit.audit/1","product":"WeManageIt","id":`) {
+	if !strings.HasPrefix(lines[0], `{"schema":"wemanageit.audit/1","product":"WeManageIt","id":`) {
 		t.Fatal(lines[0])
 	}
 	csv := string(f.call(t, "auditor", "GET", "/api/audit/export?format=csv&action=user.disable", "", 200))
@@ -413,7 +413,7 @@ func TestForwarding(t *testing.T) {
 	_, _ = f.db.Exec(ctx, `UPDATE audit_destinations SET retry_at=NULL`)
 	f.m.Forward(ctx)
 	mu.Lock()
-	if len(bodies) != 1 || headers[0] != "Splunk s3cret" || !strings.Contains(bodies[0], `"sourcetype":"wemanageit:audit"`) || !strings.Contains(bodies[0], `"event":{"schema":"wehostit.audit/1","product":"WeManageIt","source":"audit",`) || !strings.Contains(bodies[0], "auth.login") || strings.Contains(bodies[0], "stack.deploy") || strings.Contains(bodies[0], "old.entry") {
+	if len(bodies) != 1 || headers[0] != "Splunk s3cret" || !strings.Contains(bodies[0], `"sourcetype":"wemanageit:audit"`) || !strings.Contains(bodies[0], `"event":{"schema":"wemanageit.audit/1","product":"WeManageIt","source":"audit",`) || !strings.Contains(bodies[0], "auth.login") || strings.Contains(bodies[0], "stack.deploy") || strings.Contains(bodies[0], "old.entry") {
 		t.Fatalf("%v %v", bodies, headers)
 	}
 	mu.Unlock()
@@ -497,7 +497,7 @@ func TestSyslogFormats(t *testing.T) {
 	}
 	seq := int64(4)
 	for _, format := range []string{"rfc5424", "json"} {
-		if line := syslogLine(format, fromEvent(Event{Seq: &seq, At: rec.At, Action: "access.denied"})); !strings.Contains(line, ` {"schema":"wehostit.audit/1","product":"WeManageIt","source":"audit",`) {
+		if line := syslogLine(format, fromEvent(Event{Seq: &seq, At: rec.At, Action: "access.denied"})); !strings.Contains(line, ` {"schema":"wemanageit.audit/1","product":"WeManageIt","source":"audit",`) {
 			t.Fatal(line)
 		}
 	}

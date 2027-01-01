@@ -57,9 +57,6 @@ func TestNoRealHosts(t *testing.T) {
 		"desktop/packaging/macos/Info.plist":               service + ".desktop",
 		"desktop/packaging/windows/wemanageit-desktop.wxs": "Software\\We" + "HostIt\\WeManageIt Desktop",
 	}
-	// The name of the audit format that WeManageIt and WeStreamIt share
-	// (docs/AUDIT.md): log systems search both products by this exact value.
-	format := []byte("we" + "hostit.audit/1")
 	public := regexp.MustCompile(`(github\.com|raw\.githubusercontent\.com)/We` + `HostIt-org/WeManageIt\b|registry\.we` + `hostit\.org(/we` + `hostit_staff/wemanageit\b|` + "`)")
 	guide := regexp.MustCompile(`^README\.md$|^docs/[A-Z0-9-]+\.md$`)
 	// Every address and name above holds this word. Looking for it first keeps
@@ -91,7 +88,6 @@ func TestNoRealHosts(t *testing.T) {
 			if known := keep[f]; known != "" {
 				line = bytes.ReplaceAll(line, []byte(known), nil)
 			}
-			line = bytes.ReplaceAll(line, format, nil)
 			if name.Match(line) {
 				t.Errorf("%s:%d names the maker's hosting project: say the WeManageIt project, or make it a setting", f, i+1)
 			}

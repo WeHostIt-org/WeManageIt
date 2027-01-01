@@ -95,7 +95,7 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 // JSON (docs/AUDIT.md#one-format-across-products), and Product says which
 // one wrote an entry. Within a version of the schema fields are only added.
 const (
-	Schema  = "wehostit.audit/1"
+	Schema  = "wemanageit.audit/1"
 	Product = "WeManageIt"
 )
 

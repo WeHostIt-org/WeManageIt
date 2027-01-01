@@ -1,5 +1,7 @@
 package pluginkit
 
+import "slices"
+
 // Plugin API 28 adds contributes.personPanel: blocks on one person's page
 // under Identity & Access, such as their roles in the connected service.
 // Source, a read handler, gets { userId } and answers blocks; without any,
@@ -38,6 +40,21 @@ func (m *Manifest) alsoRuns(source string) string {
 	if rest.ContributionHandlers()[source] {
 		return "another contribution"
 	}
+	if c.QuietTimes != nil && c.QuietTimes.Source == source {
+		return "quietTimes"
+	}
+	if c.Notify != nil {
+		for _, x := range c.Notify.Sources {
+			if x.Poll != nil && x.Poll.Handler == source || x.Webhook != nil && x.Webhook.Handler == source {
+				return "Notifications source " + x.ID
+			}
+		}
+	}
+	for _, n := range m.Nodes {
+		if n.runs(source) {
+			return "Flow node " + n.ID
+		}
+	}
 	for _, t := range rest.Tools() {
 		if t.Handler == source {
 			return "tool " + t.ID
@@ -58,4 +75,27 @@ func (m *Manifest) grants28() []string {
 		return nil
 	}
 	return []string{"person-panel"}
+}
+
+// runs says whether the node names the handler: for an operation, a
+// parameter's choices or its trigger.
+func (n Node) runs(handler string) bool {
+	params := slices.Clone(n.Parameters)
+	for _, o := range n.Operations {
+		if o.Handler == handler {
+			return true
+		}
+		params = append(params, o.Parameters...)
+	}
+	for _, p := range params {
+		if p.OptionsFrom != nil && p.OptionsFrom.Handler == handler {
+			return true
+		}
+	}
+	t := n.Trigger
+	if t == nil {
+		return false
+	}
+	return t.Poll != nil && t.Poll.Handler == handler ||
+		t.Webhook != nil && slices.Contains([]string{t.Webhook.Handler, t.Webhook.Subscribe, t.Webhook.Unsubscribe}, handler)
 }

@@ -23,12 +23,17 @@ func TestPersonPanelManifest(t *testing.T) {
 		t.Fatalf("%q %v %v", problems, m.Grants(), m.ContributionHandlers())
 	}
 	for name, c := range map[string][3]string{
-		"an older API":                {`"api":28`, `"api":27`, "contributes.personPanel needs api 28"},
-		"a write":                     {`"mode":"read"`, `"mode":"write"`, "contributes.personPanel"},
-		"no handler":                  {`"source":"person"`, `"source":"other"`, "contributes.personPanel"},
-		"no label":                    {`"label":"Example Roles"`, `"label":" "`, "contributes.personPanel: label is required"},
-		"a container panel's handler": {`"personPanel"`, `"containerPanel":{"label":"Access","source":"person"},"personPanel"`, `a panel also runs "person"`},
-		"an issue panel's handler":    {`"personPanel"`, `"workIssuePanel":{"label":"Issue","source":"person"},"personPanel"`, `also runs "person"`},
+		"an older API":                  {`"api":28`, `"api":27`, "contributes.personPanel needs api 28"},
+		"a write":                       {`"mode":"read"`, `"mode":"write"`, "contributes.personPanel"},
+		"no handler":                    {`"source":"person"`, `"source":"other"`, "contributes.personPanel"},
+		"no label":                      {`"label":"Example Roles"`, `"label":" "`, "contributes.personPanel: label is required"},
+		"a container panel's handler":   {`"personPanel"`, `"containerPanel":{"label":"Access","source":"person"},"personPanel"`, `a panel also runs "person"`},
+		"quiet times' handler":          {`"personPanel"`, `"quietTimes":{"source":"person"},"personPanel"`, "quietTimes also runs"},
+		"a Notifications source's poll": {`"personPanel"`, `"notify":{"sources":[{"id":"s","label":"S","mode":"poll","poll":{"handler":"person"}}]},"personPanel"`, "Notifications source s also runs"},
+		"a Flow node's operation":       {`"contributes"`, `"nodes":[{"id":"n","title":"N","operations":[{"id":"o","title":"O","action":"read","handler":"person"}]}],"contributes"`, "Flow node n also runs"},
+		"a Flow node's choices":         {`"contributes"`, `"nodes":[{"id":"n","title":"N","parameters":[{"name":"p","label":"P","type":"string","optionsFrom":{"handler":"person"}}]}],"contributes"`, "Flow node n also runs"},
+		"a Flow node's poll":            {`"contributes"`, `"nodes":[{"id":"n","title":"N","trigger":{"poll":{"handler":"person"}}}],"contributes"`, "Flow node n also runs"},
+		"an issue panel's handler":      {`"personPanel"`, `"workIssuePanel":{"label":"Issue","source":"person"},"personPanel"`, `also runs "person"`},
 	} {
 		if _, problems := check(c[0], c[1]); !strings.Contains(problems, c[2]) {
 			t.Errorf("%s: %q", name, problems)
