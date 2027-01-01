@@ -3173,3 +3173,175 @@ a.work-cal-entry:hover {
   align-items: center;
   gap: var(--space-8);
 }
+
+/* ---- initiatives and epics beside a board ------------------------------- */
+.work-levels {
+  display: flex;
+  gap: var(--space-20, 1.25rem);
+  align-items: flex-start;
+  min-width: 0;
+}
+.work-levels > .work-page {
+  flex: 1;
+}
+.work-outline {
+  flex: 0 0 17rem;
+  box-sizing: border-box;
+  min-width: 0;
+  /* It scrolls by itself, so the board stays in view. */
+  position: sticky;
+  top: var(--space-12);
+  max-height: calc(100vh - 6rem);
+  overflow-y: auto;
+  padding-right: var(--space-12);
+  border-right: 1px solid var(--edge);
+}
+.work-outline ul {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-outline ul ul {
+  margin-top: 2px;
+  padding-left: 1.75rem;
+}
+.work-outline-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  border-radius: 10px;
+}
+.work-outline-row:has([aria-current]) {
+  background: var(--selected);
+}
+@media (hover: hover) {
+  .work-outline-row:hover:not(:has([aria-current])) {
+    background: var(--panel-raised);
+  }
+}
+.work-outline-row.is-over {
+  outline: 2px dashed var(--cyan);
+  outline-offset: -2px;
+}
+.work-outline-row > a {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  min-height: 38px;
+  padding: var(--space-4) var(--space-8);
+  color: var(--foreground);
+  font-weight: 500;
+  line-height: 1.3;
+  text-decoration: none;
+}
+.work-outline-row > a[aria-current] {
+  color: var(--cyan);
+  font-weight: 600;
+}
+.work-outline-row svg {
+  flex: none;
+}
+.work-outline-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.work-outline-row small {
+  color: var(--secondary);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.work-outline-fold {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  min-height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--secondary);
+}
+.work-outline-fold + a {
+  padding-left: 0;
+}
+h3.work-scope {
+  margin: 0;
+  font-size: 1.125rem;
+}
+.work-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6) var(--space-16);
+  min-width: 0;
+}
+.work-scope > nav {
+  display: flex;
+  flex-direction: row;
+  flex: 1 0 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--secondary);
+  font-size: 0.875rem;
+}
+.work-scope > h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+  font-size: 1.125rem;
+  overflow-wrap: anywhere;
+}
+.work-scope-open,
+.work-card-into {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  min-height: 36px;
+  font-weight: 500;
+}
+.work-card-into {
+  justify-content: space-between;
+  margin: 0 calc(-1 * var(--space-4)) calc(-1 * var(--space-4));
+  padding-inline: var(--space-10);
+  border-radius: 10px;
+  background: var(--work-column, var(--panel-raised));
+  color: var(--cyan);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+@media (hover: hover) {
+  .work-card-into:hover {
+    background: var(--selected);
+  }
+}
+.work-board-card .work-lane-epic .work-done-bar {
+  flex: 1;
+  width: auto;
+  min-width: 3rem;
+}
+@container work-frame (max-width: 60rem) {
+  .work-levels {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .work-outline {
+    position: static;
+    flex: none;
+    max-height: 50vh;
+    padding: 0 0 var(--space-12);
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+  .work-outline-row > a,
+  .work-outline-fold {
+    min-height: 44px;
+  }
+}

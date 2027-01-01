@@ -1603,6 +1603,7 @@ allow  /api/work/projects/{project}/hooks
 allow  /api/work/projects/{project}/kb-feedback
 allow  /api/work/projects/{project}/notice-texts
 allow  /api/work/projects/{project}/notifications
+allow  /api/work/projects/{project}/outline
 refuse /api/work/projects/{project}/plugin-panels
 allow  /api/work/projects/{project}/queues
 allow  /api/work/projects/{project}/request-types

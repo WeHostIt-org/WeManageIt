@@ -598,6 +598,12 @@ type wqlScope struct {
 	assets func(ctx context.Context, q string) []string
 }
 
+// kin is the condition for the parents and children of what a query finds:
+// they may be of another project, which the person must be able to browse.
+func (s wqlScope) kin(alias string) string {
+	return alias + ".project_id=ANY($2::uuid[]) AND " + s.sees(alias)
+}
+
 type compiled struct {
 	where string
 	args  []any
@@ -884,9 +890,9 @@ func (c *compiler) clause(n *wqlNode) (string, error) {
 			return "", wqlErr(v.pos, "A sprint is named, or openSprints(), futureSprints() or closedSprints()", "openSprints()", "futureSprints()", "closedSprints()")
 		}, "i.sprint_id IS NULL")
 	case "parent":
-		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s) AND "+c.s.sees("x")+")"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%s) AND "+c.s.kin("x")+")"), "i.parent_id IS NULL")
 	case "epic":
-		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+") OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.sees("x")+")))"), "i.parent_id IS NULL")
+		return c.set(n, byName("", "(i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.kin("x")+") OR i.parent_id IN (SELECT y.id FROM work_issues y WHERE y.tenant_id=$1 AND y.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND x.key=upper(%[1]s) AND "+c.s.kin("x")+")))"), "i.parent_id IS NULL")
 	case "asset":
 		return c.set(n, func(v wqlValue) (string, error) {
 			ids := []string{v.text}
@@ -1097,7 +1103,7 @@ func (c *compiler) custom(n *wqlNode) (string, error) {
 			}
 			x := customField{id: f.ID, typ: f.Type, restricted: restricted, owner: f.OwnerID}
 			if f.Type == "calculated" {
-				x.value = calcSQL(f, list, c.s.sees)
+				x.value = calcSQL(f, list, c.s.kin)
 			}
 			name := strings.ToLower(f.Name)
 			if f.OwnerID == "" {

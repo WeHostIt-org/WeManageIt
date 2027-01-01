@@ -36474,6 +36474,20 @@
     "Status": 200
   },
   {
+    "Name": "readProjectSInitiativesAndEpics",
+    "Method": "GET",
+    "Path": "/api/work/projects/{project}/outline",
+    "Title": "Read a project's initiatives and epics",
+    "Note": "Browse permission. The project's issues of the levels above standard issues, the epics of other projects its initiatives hold, and the initiatives of other projects that hold its epics, each with its child issues counted as open and done: only what the caller may browse. An epic that is done and in no initiative is left out. canEdit says whether the caller may give an item another parent (change the issue's parentId). At most 2,000 items (truncated).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkOutline",
+    "Params": [
+      "project"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "listBoards",
     "Method": "GET",
     "Path": "/api/work/boards",
@@ -36530,7 +36544,7 @@
     "Method": "GET",
     "Path": "/api/work/boards/{id}/cards",
     "Title": "Read a board's cards",
-    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).",
+    "Note": "Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. in shows a level above the issues in the same columns instead: initiatives (the project's), none (its epics in no initiative), or the key of an initiative or epic for what it holds, also in other projects the caller may browse; statuses the board does not name stand in a column of their category, and the board's filter, limits and sprint do not apply. At most 5,000 cards (truncated).",
     "Access": "user",
     "Input": "",
     "Output": "WorkBoardView",
@@ -36544,7 +36558,7 @@
     "Method": "POST",
     "Path": "/api/work/boards/{id}/move",
     "Title": "Move a card",
-    "Note": "Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.",
+    "Note": "Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it. in is what the board showed, as for its cards, when that was not its own issues.",
     "Access": "user",
     "Input": "WorkMoveInput",
     "Output": "",

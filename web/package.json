@@ -103,6 +103,7 @@
     "test:flow-insights": "node tests/flow-insights.mjs",
     "test:workflows": "node tests/workflows.mjs",
     "test:work-layout": "node tests/work-layout.mjs",
+    "test:work-outline": "node tests/work-outline.mjs",
     "test:work-panel": "node tests/work-panel.mjs",
     "test:work-planning": "node tests/work-planning.mjs",
     "test:work-dashboards": "node tests/work-dashboards.mjs",
