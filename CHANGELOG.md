@@ -2,6 +2,88 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.52.0 — 2027-01-01
+
+### Features
+
+- Show the notes of the version you run in Release Notes, not only those of earlier ones ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+#### Business
+
+- A company's page with a timeline of calls, meetings, emails, notes, requests and incidents ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Requests, servers and incidents of your customers inside Business, limited to what you may see ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A health score for each customer, with weights you can change ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Deals on a board by stage, and a forecast by month ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A public lead form, and leads shared out by turns or by rules ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Follow-ups with reminders and a private calendar address ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Playbooks that create tasks when someone becomes a customer or needs attention ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Own fields on companies, contacts, deals and people ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Saved lists of companies, and changes to many companies at once ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Tax numbers, tax exemptions and payment terms for each company, with a check at the EU's VIES service ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Reports on sales, customers, support and people, also as CSV and by email on a schedule ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Undo an import or a bulk change for 14 days ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Export everything in Business as CSV files or JSON ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Invoices worked out each month from contracts, extra hours, projects and expenses, ready to check and change ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Invoices go to QuickBooks Online or Xero as drafts, with payments read back every hour, or into a CSV file for any other system ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Who owes what by how late it is, with reminders by hand or by themselves on working days ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A private page where customers see their open and paid invoices without an account ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Margin by customer and by project, with server costs, hours, purchases and expenses ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Cost centres that teams and people count for by share, and rates for an hour of work ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Budgets with what was spent, where the period will end, and a warning before the money is gone ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Purchases and expenses can name a project and a cost centre, and say when they go over a budget ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- My Page: what someone has to read, sign and do, their leave, hours, documents, equipment and jobs ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Leave with rules for each location, approval by the manager or a stand-in, and a calendar of who is away ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Checklists for people who join or leave, which can switch their account on or end it on the day ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A private page where new starters sign documents and hand in their details before they have an account ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Time sheets filled from work logs, with approval and a file for payroll ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Equipment handed out to people, from the inventory or on its own ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Policies that people read and accept, and news for everyone or for one team ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Documents with reminders and simple electronic signatures, and letters from templates ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Encrypted private details: whoever opens someone's gives a reason that the person can read, and a second person checks a new bank account ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Requests for a copy or deletion of personal data, rules for how long records stay, and holds ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Service catalogue with prices, what each service costs you, and how many are in contracts ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Quotes with a live preview and margin, approval of large discounts, and numbers without gaps ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Customers accept, decline or ask about a quote on a private page, without an account, and accepting makes the contract ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Contracts with renewals, covered servers, included hours, and promised uptime and replies beside what was measured ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Purchases with approval rules, order PDFs and deliveries that go into stock ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Suppliers' bills compared with their orders, with a warning for more than was ordered and for a second copy ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Price requests that several suppliers answer on a private page, side by side ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Spare parts for each place, with low stock, counting, and which server or customer a part went to ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Expense claims with receipts, limits for each category, and a file for payroll ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+#### ChatOps
+
+- Status boards: one message in a channel that the bot keeps up to date, with the servers, monitors, alerts and incidents you choose ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Reports posted in chat on a schedule ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A room for each incident, as a thread or a channel of its own, with a summary at its end ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- A public status command that anyone in a channel can use, once you turn it on ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Private messages to you about what you choose ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Make an issue from a chat message ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Ask the AI Assistant in chat ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Discord and Slack without a public address: WeManageIt connects to them ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Microsoft Teams and Google Chat ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Tenants can connect their own chat and follow their servers there ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+#### Workspaces
+
+- Links, search results and notifications open in the workspace you are in, with a way to move to the item's own one ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Alerts and Recent Changes have a tab in each workspace, showing only what belongs to it ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Executions, Incidents, Issues, Docs and Runbooks can have a tab in the other workspaces that need them, under Related Activity, showing only what belongs to that workspace. All Workspaces shows the rest. Turn them on with Choose Tabs in the sidebar. ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- Work projects and Docs spaces choose the workspaces they also show in, and a Runbook can be linked to a workspace. ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+- An incident, issue, space or Runbook made in a workspace's tab stays listed there. ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+### Fixes and improvements
+
+- A compliance scan that reads only part of a Server no longer reports its accounts, packages and units as missing from the baseline ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+#### Work
+
+- Help on a project opens its guide and stays there ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
+#### Settings
+
+- The Server table under Versions no longer touches the buttons above it ([`75ba8240`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/75ba8240181af2abe8a1b0f9dc8f0665ddb9ac3f))
+
 ## 1.51.0 — 2026-12-31
 
 ### Features
