@@ -348538,7 +348538,7 @@
     },
     "/api/audit/export": {
       "get": {
-        "description": "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wehostit.audit/1) and product. Audited.",
+        "description": "The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wemanageit.audit/1) and product. Audited.",
         "operationId": "get_api_audit_export",
         "parameters": [
           {
