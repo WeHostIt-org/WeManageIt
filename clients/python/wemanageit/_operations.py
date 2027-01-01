@@ -5537,23 +5537,23 @@ class Operations:
         """
         return self.call("GET", "/api/business/imports", query, None)
 
-    def read_what_undoing_import_would_do(self, import: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+    def read_what_undoing_import_would_do(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read what undoing an import would do.
 
         Needs the right to import its kind. Changes nothing.
 
-        ``GET /api/business/imports/{import}`` · requires any role.
+        ``GET /api/business/imports/{id}`` · requires any role.
         """
-        return self.call("GET", self._path("/api/business/imports/{import}", {"import": import}), query, None)
+        return self.call("GET", self._path("/api/business/imports/{id}", {"id": id}), query, None)
 
-    def undo_import(self, import: str) -> Any:
+    def undo_import(self, id: str) -> Any:
         """Undo an import.
 
         Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.
 
-        ``POST /api/business/imports/{import}/undo`` · requires any role.
+        ``POST /api/business/imports/{id}/undo`` · requires any role.
         """
-        return self.call("POST", self._path("/api/business/imports/{import}/undo", {"import": import}), None, None)
+        return self.call("POST", self._path("/api/business/imports/{id}/undo", {"id": id}), None, None)
 
     def list_people_who_work_here(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List people who work here.

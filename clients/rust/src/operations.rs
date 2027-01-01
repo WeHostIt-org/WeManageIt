@@ -5778,18 +5778,18 @@ impl Client {
     ///
     /// Needs the right to import its kind. Changes nothing.
     ///
-    /// `GET /api/business/imports/{import}` · requires any role.
-    pub async fn read_what_undoing_import_would_do(&self, import: &str, query: &[(&str, &str)]) -> Result<Value> {
-        self.call("GET", &crate::path("/api/business/imports/{import}", &[("import", import)]), query, None).await
+    /// `GET /api/business/imports/{id}` · requires any role.
+    pub async fn read_what_undoing_import_would_do(&self, id: &str, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", &crate::path("/api/business/imports/{id}", &[("id", id)]), query, None).await
     }
 
     /// Undo an import.
     ///
     /// Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.
     ///
-    /// `POST /api/business/imports/{import}/undo` · requires any role.
-    pub async fn undo_import(&self, import: &str) -> Result<Value> {
-        self.call("POST", &crate::path("/api/business/imports/{import}/undo", &[("import", import)]), &[], None).await
+    /// `POST /api/business/imports/{id}/undo` · requires any role.
+    pub async fn undo_import(&self, id: &str) -> Result<Value> {
+        self.call("POST", &crate::path("/api/business/imports/{id}/undo", &[("id", id)]), &[], None).await
     }
 
     /// List people who work here.

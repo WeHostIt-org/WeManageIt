@@ -6651,15 +6651,15 @@ export interface Operations {
   /**
    * Read what undoing an import would do.
    * Needs the right to import its kind. Changes nothing.
-   * `GET /api/business/imports/{import}` · requires any role.
+   * `GET /api/business/imports/{id}` · requires any role.
    */
-  readWhatUndoingImportWouldDo(import: string, query?: Query): Promise<BusinessUndoResult>;
+  readWhatUndoingImportWouldDo(id: string, query?: Query): Promise<BusinessUndoResult>;
   /**
    * Undo an import.
    * Needs the right to import its kind, within 14 days. Removes what it added and puts back what it changed; kept lists records someone has worked on since, which stay. Audited as business.company.import_undo, business.contact.import_undo or business.person.import_undo.
-   * `POST /api/business/imports/{import}/undo` · requires any role.
+   * `POST /api/business/imports/{id}/undo` · requires any role.
    */
-  undoImport(import: string): Promise<BusinessUndoResult>;
+  undoImport(id: string): Promise<BusinessUndoResult>;
   /**
    * List people who work here.
    * Needs business.people.read. Everyone in the directory by name, with their manager, account and state: starting, working, leaving or left.
@@ -28679,7 +28679,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   readWhatReminderWouldSay: ["GET","/api/business/invoices/{invoice}/reminder",["invoice"],false],
   readWhatSNew: ["GET","/api/me/onboarding/whats-new",[],false],
   readWhatTenantMayReach: ["GET","/api/tenants/{id}/limits",["id"],false],
-  readWhatUndoingImportWouldDo: ["GET","/api/business/imports/{import}",["import"],false],
+  readWhatUndoingImportWouldDo: ["GET","/api/business/imports/{id}",["id"],false],
   readWhatWasLoggedAboutCompany: ["GET","/api/business/companies/{id}/activities",["id"],false],
   readWhatWinningAdsShare: ["GET","/api/advertising/patterns",[],false],
   readWhenReportsComeByEmail: ["GET","/api/business/reports/mail",[],false],
@@ -29527,7 +29527,7 @@ export const routes: Record<keyof Operations, [string, string, string[], boolean
   undoActiveResponseBan: ["POST","/api/firewall/response/{id}/undo",["id"],true],
   undoDocsImport: ["POST","/api/docs/imports/{id}/undo",["id"],false],
   undoExclusion: ["DELETE","/api/vulnerabilities/plans/{id}/exclusions/{index}",["id","index"],false],
-  undoImport: ["POST","/api/business/imports/{import}/undo",["import"],false],
+  undoImport: ["POST","/api/business/imports/{id}/undo",["id"],false],
   uninstallApp: ["POST","/api/app-catalog/installations/{id}/uninstall",["id"],true],
   uninstallCoreAddOn: ["DELETE","/api/addons/{id}/installations/{installation}",["id","installation"],false],
   uninstallHelmRelease: ["DELETE","/api/environments/{id}/kubernetes/namespaces/{ns}/helm/releases/{name}",["id","ns","name"],false],
