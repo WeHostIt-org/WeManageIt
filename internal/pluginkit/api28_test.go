@@ -23,10 +23,12 @@ func TestPersonPanelManifest(t *testing.T) {
 		t.Fatalf("%q %v %v", problems, m.Grants(), m.ContributionHandlers())
 	}
 	for name, c := range map[string][3]string{
-		"an older API": {`"api":28`, `"api":27`, "contributes.personPanel needs api 28"},
-		"a write":      {`"mode":"read"`, `"mode":"write"`, "contributes.personPanel"},
-		"no handler":   {`"source":"person"`, `"source":"other"`, "contributes.personPanel"},
-		"no label":     {`"label":"Example Roles"`, `"label":" "`, "contributes.personPanel: label is required"},
+		"an older API":                {`"api":28`, `"api":27`, "contributes.personPanel needs api 28"},
+		"a write":                     {`"mode":"read"`, `"mode":"write"`, "contributes.personPanel"},
+		"no handler":                  {`"source":"person"`, `"source":"other"`, "contributes.personPanel"},
+		"no label":                    {`"label":"Example Roles"`, `"label":" "`, "contributes.personPanel: label is required"},
+		"a container panel's handler": {`"personPanel"`, `"containerPanel":{"label":"Access","source":"person"},"personPanel"`, `a panel also runs "person"`},
+		"an issue panel's handler":    {`"personPanel"`, `"workIssuePanel":{"label":"Issue","source":"person"},"personPanel"`, `also runs "person"`},
 	} {
 		if _, problems := check(c[0], c[1]); !strings.Contains(problems, c[2]) {
 			t.Errorf("%s: %q", name, problems)

@@ -191,7 +191,8 @@ export function ViewBlocks({
   // options loads optionsFrom choices for the blocks' fields, where no
   // surrounding OptionsContext does (contributed panels).
   options?: Options;
-  // hideEmpty draws nothing until there are blocks to show (or an error).
+  // hideEmpty draws a loading line, then nothing unless there are blocks to
+  // show (or an error).
   hideEmpty?: boolean;
 }) {
   const loader = useMemo(() => options, deps);
@@ -219,7 +220,12 @@ export function ViewBlocks({
   useEffect(() => {
     void reload();
   }, deps);
-  if (hideEmpty && !shown && !error) return null;
+  if (hideEmpty && !shown && !error)
+    return blocks === null ? (
+      <p className="muted" role="status">
+        Loading {title ?? "details"}…
+      </p>
+    ) : null;
   const body = error ? (
     <Failure error={error} onRetry={() => void reload()} />
   ) : blocks === null ? (

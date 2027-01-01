@@ -91,7 +91,7 @@ func (m *Module) export(w http.ResponseWriter, r *http.Request) {
 	platform.Audit(m.DB, r, "audit.export", "audit", fmt.Sprintf("success: %d entries as %s", count, format))
 }
 
-// Schema names the format WeHostIt's products share for audit entries as
+// Schema names the format WeManageIt and WeStreamIt share for audit entries as
 // JSON (docs/AUDIT.md#one-format-across-products), and Product says which
 // one wrote an entry. Within a version of the schema fields are only added.
 const (

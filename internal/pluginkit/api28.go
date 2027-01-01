@@ -18,6 +18,37 @@ func (m *Manifest) api28Problems(bad func(string, ...any)) {
 	if m.API < 28 && m.Contributes != nil && m.Contributes.PersonPanel != nil {
 		bad("contributes.personPanel needs api 28")
 	}
+	if p := m.PersonPanel(); p != nil && p.Source != "" {
+		if where := m.alsoRuns(p.Source); where != "" {
+			bad("contributes.personPanel: %s also runs %q, so others than administrators could ask it about any person; declare a second handler (both may name the same export)", where, p.Source)
+		}
+	}
+}
+
+// alsoRuns names another place of the manifest that runs the person panel's
+// handler, "" for none. Such a place can be open to viewers and pass on their
+// own arguments, as a container panel does, past the person panel's checks.
+func (m *Manifest) alsoRuns(source string) string {
+	rest, c := *m, *m.Contributes
+	c.PersonPanel = nil
+	rest.Contributes = &c
+	if where := rest.coreRuns()[source]; where != "" {
+		return where
+	}
+	if rest.ContributionHandlers()[source] {
+		return "another contribution"
+	}
+	for _, t := range rest.Tools() {
+		if t.Handler == source {
+			return "tool " + t.ID
+		}
+	}
+	for _, t := range c.Search {
+		if t.Handler == source {
+			return "search type " + t.Type
+		}
+	}
+	return ""
 }
 
 // grants28 names what API 28 asks consent for: learning which person an

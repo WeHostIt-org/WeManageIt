@@ -1775,7 +1775,7 @@ export async function person({ userId }: { userId: string }, ctx: Ctx) {
 - **Without blocks nothing shows** for that person. A handler that fails shows its error, so missing access is never mistaken for none.
 - `label` is up to 40 characters. A plugin with several connections is asked once for each, and the connection's name is added to the label.
 - Only the instance's own connections are asked, not a workspace's.
-- Only administrators see it, and only WeManageIt runs `source`: the call route refuses it, and it cannot have a `tenantRole`. For a section of the plugin's own page, declare a second handler; both may name the same export.
+- Only administrators see it, and only WeManageIt runs `source`: the call route refuses it, and it cannot have a `tenantRole`. No other contribution may name that handler, such as a container panel, which viewers can open. For another place, or a section of the plugin's own page, declare a second handler; both may name the same export.
 - The handler gets the ID only. To find the person by a name or an identity provider's subject, use `ctx.identity.users()` with host `identity.read`.
 - Actions in the blocks are ordinary handler calls, with the checks those have.
 - Installing asks for consent with `person-panel`.
