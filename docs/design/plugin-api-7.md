@@ -1,6 +1,6 @@
 # Plugin API 7: Nodes
 
-> **Status:** Built (Automation v2 MR 12), not yet released. Kyle approved the design; departures are listed under "As built" at the end. User docs: [Plugins](../PLUGINS.md#flow-builder-nodes-api-7).
+> **Status:** Built (v1.27.1). Kyle approved the design; departures are listed under "As built" at the end. User docs: [Plugins](../PLUGINS.md#flow-builder-nodes-api-7).
 
 API 1–6 let plugins draw pages, reach their service and take part in Core. API 7 lets them add **nodes** to the Flow
 Builder: integration nodes with operations, trigger nodes, and credential types, described mostly as data so that most

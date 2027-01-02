@@ -1,6 +1,6 @@
 # Status: uptime monitoring and public status pages
 
-> **Status:** Built (v1.18.0 to v1.18.5, merged in !116, !124, !126 and !134), except Web Push notifications to browsers (WMI-1260). User docs: [Status](../STATUS.md), [Status pages](../STATUS-PAGES.md).
+> **Status:** Built (v1.18.0 to v1.18.5, merged in !116, !124, !126 and !134), and Web Push later ([push notifications](../NOTIFICATIONS.md#push-notifications)). User docs: [Status](../STATUS.md), [Status pages](../STATUS-PAGES.md).
 
 Status: design, for review before the build. Built in phases (see [Phases](#13-phases)), each phase its own merge request.
 

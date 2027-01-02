@@ -126,6 +126,8 @@ Some items are [not planned](#not-planned).
 - [x] WMI-0223 — Alert-type filtering (and a minimum level).
 - [x] WMI-0224 — Custom Alerter implementations (signed JSON webhooks with custom headers).
 - [x] WMI-0225 — Integrations: Discord, Telegram, ntfy, Gotify, Apprise and email, plus Slack and Mattermost.
+- [x] WMI-4581 — CPU, memory and disk usage are separate alert types. Tests: `internal/server` TestUsageAlertTypesSplit.
+- [x] WMI-4582 — Uptime messages in plain words for people outside the team, chosen per Channel. Tests: `internal/modules/alerts` TestPlainMessages, TestDetailedDefault.
 
 #### Containers
 
@@ -766,6 +768,8 @@ Some items are [not planned](#not-planned).
 - [x] WMI-1365 — Provider quota monitoring and alerts. Tests: `internal/modules/cloud` TestQuotasAndUnused; `web/tests/cloud-screens.mjs`.
 - [x] WMI-1366 — Invoice import (CSV or API) to reconcile cost estimates. Tests: `internal/modules/cloud` TestInvoices, TestBillAmount, TestGuessInvoiceColumns; `web/tests/cloud-screens.mjs`.
 - [x] WMI-1369 — `wmi cloud` CLI, MCP read tools and propose-only assistant helpers. Tests: `internal/cli` TestCloudReadsOnly; `internal/modules/mcp` TestCloudToolsOnlyRead, TestCloudPropose.
+- [x] WMI-4583 — Built-in steps that update a new Proxmox guest and install packages on it. Tests: `internal/modules/proxmox` TestBuiltinSteps, TestInstallPackages, TestSetupUpdateRestarts; `internal/server` TestProxmoxBuiltinSteps.
+- [x] WMI-4584 — Proxmox guests without an agent can be onboarded. Tests: `internal/server` TestProxmoxOnboardWithoutAgent.
 
 #### Traefik
 
@@ -825,6 +829,27 @@ Some items are [not planned](#not-planned).
 - [x] WMI-3578 — Asset lifecycle: owner, purchase, warranty, status, cost centre, notes and documents, with expiring warranty reports.
 - [x] WMI-3579 — Agent capability negotiation, a command schema independent of the shell, and a written plan for other operating systems.
 - [x] WMI-3580 — Devices pages under Infrastructure and Sections, with API, CLI and MCP.
+
+#### Windows computers
+
+[Windows computers](WINDOWS.md)
+
+Tested with stand-ins for Windows' own tools. Nothing here has been tried on a real Windows computer yet.
+
+- [x] WMI-4560 — Windows 10, 11 and Windows Server 2019, 2022 and 2025 connect with a PowerShell command or an MSI, which check the signed release and set up the agent as a service. Tests: `internal/modules/agents` TestWindowsInstallerIsServed, TestWindowsInstallCommand, TestWindowsSignatureCheck; `internal/winagent` TestFlags, TestCode.
+- [x] WMI-4561 — Windows hardware, drives, programs, services, protection and support dates on a device's page. Tests: `internal/agent` TestWindowsInventory, TestWindowsFacts; `internal/modules/devices` TestSupportOf.
+- [x] WMI-4562 — Security policies that ask Windows for an up-to-date antivirus, a firewall on every network and a version that still gets updates. Tests: `internal/modules/devices` TestWindowsSecurityPolicy.
+- [x] WMI-4563 — Windows updates checked, reviewed, installed and verified after a restart with the same plans and windows as Linux packages, and a group's choice of who decides when. Tests: `internal/server` TestWindowsUpdates; `internal/agent` TestWindowsUpdate, TestWindowsUpdatePolicyKeepsOffOthers; `internal/modules/devices` TestUpdatesByGroup.
+- [x] WMI-4564 — Windows services, scheduled tasks, processes and event logs read and changed live. Tests: `internal/agent` TestWindowsLive; `internal/modules/devices` TestLive.
+- [x] WMI-4565 — PowerShell and Command Prompt terminals, PowerShell scripts, a file manager that keeps protected folders closed, and the computer's own Remote Desktop, with no open port. Tests: `internal/hostinfo` TestWindowsProtected; `internal/server` TestRemoteAccessGraphical; on Windows only, `internal/terminal` TestConsole and `internal/agent` TestHostScriptJob.
+- [x] WMI-4566 — Backups of Windows computers from a shadow copy, with restic fetched by the agent. Tests: `internal/agent` TestWindowsRestic, TestWindowsPaths, TestWindowsNoShadowCopy.
+- [x] WMI-4567 — Windows Firewall read on the Firewall pages, and rule sets applied to it with preview, confirmation and automatic rollback. Tests: `internal/agent` TestWindowsFirewall, TestWindowsFirewallOff; `internal/fwrules` TestWindowsRulesKeepTheOrder, TestWindowsIsolation, TestWindowsRefuses.
+- [x] WMI-4568 — Vulnerabilities of Windows, Edge and common programs, with the update that fixes each. Tests: `internal/server` TestWindowsVulnerabilities.
+- [x] WMI-4569 — A Windows security baseline in Compliance and Assessments. Tests: `internal/modules/compliance` TestWindowsChecks.
+- [x] WMI-4570 — Windows sign-ins and account changes sent to Observe in one language, for the starter detection rules. Tests: `internal/agent` TestWindowsSignIns, TestEventLog.
+- [x] WMI-4571 — Local accounts, server roles, program updates, IIS, Hyper-V, Active Directory and SQL Server on a Windows device's page. Tests: `internal/agent` TestWindowsExtra.
+- [x] WMI-4572 — Docker on Windows through the agent. Tests: on Windows only, `internal/agent` TestDockerPipe.
+- [x] WMI-4573 — Proxmox guests made from a Windows template, with their name, address, disk, console password and agent. Tests: `internal/server` TestProxmoxWindowsGuest.
 
 #### Production readiness
 
@@ -1591,6 +1616,11 @@ Some items are [not planned](#not-planned).
 - [x] WMI-2911 — Plugins may read backup coverage of servers (which hosts, volumes and containers are protected, with last copy and restore test) with consent at install, for administrators and background work, never for a workspace's connection.
 - [x] WMI-2912 — A form-login credential type: Core signs in with a login form, keeps only the named session cookies sealed, sends them to the connection's host and signs in again when they expire or are refused.
 - [x] WMI-2913 — Plugin tables can show rows from every connection with a Connection column, actions and details running on each row's connection, and live search runs on each connection with links that open the right one.
+- [x] WMI-4585 — Plugin API 25: a plugin of a whole product can have a workspace of its own, and show pages of its service in a closed frame. Tests: `internal/pluginkit` TestOwnAreaAndFrames; `internal/modules/plugins` TestPluginArea.
+- [x] WMI-4586 — Plugin API 26: a plugin can say when Servers are to be left alone. Tests: `internal/pluginkit` TestQuietTimesManifest; `internal/modules/changes` TestParseQuiet, TestQuietWindow.
+- [x] WMI-4587 — Plugin API 27: a service can read how chosen Servers are doing. Tests: `internal/pluginkit` TestServersRead; `internal/modules/plugins` TestServerStateHost.
+- [x] WMI-4588 — Plugin API 28: a plugin can show a panel on a person's page in Identity & Access. Tests: `internal/pluginkit` TestPersonPanelManifest; `internal/modules/plugins` TestPersonPanel.
+- [x] WMI-4589 — Plugin catalogs are read again every six hours. Tests: `internal/modules/plugins` TestCatalogsRefreshOnSchedule.
 
 #### Pterodactyl plugin
 
@@ -1982,6 +2012,8 @@ Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
 - [x] WMI-1129 — Let users edit a profile display name independently of their immutable login identity; retain existing password-change and identity-provider boundaries.
 - [x] WMI-1201 — Instance role mappings from exact provider group identifiers (OIDC claim, directory attribute), with explicit administrator grants, role-source ownership, last-administrator protection, simulation and on-demand apply. A subset of WMI-1148–1151.
 - [x] WMI-1202 — Identity & access user detail explaining a role's source, identities and groups, workspaces, credentials and denied operations; manual role changes; and session listing and revocation. A subset of WMI-1152, WMI-1153 and WMI-1159.
+- [x] WMI-4579 — Administrators can change a person's username. Tests: `internal/modules/auth` TestAdministratorRenamesAccounts, TestUsernameClaimPolicy.
+- [x] WMI-4580 — [Connected Apps](CONNECTED-APPS.md): outside programs that people connect with one click and that act with that person's rights. Tests: `internal/modules/auth` TestConnectedAppLogin, TestConnectedAppCodes, TestConnectedAppRefresh, TestConnectedAppAdministration; `internal/server` TestConnectedAppWork; `web/tests/connected-apps.mjs`.
 
 #### Identity and access management
 
@@ -2080,6 +2112,7 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-0575 — Export logs externally: JSON lines and CSV exports of filtered history (oldest first, up to 100,000, formula-safe CSV), and forwarding of the audit trail and Core and worker logs to external destinations with at-least-once delivery, cursors, backoff, lag and a test entry.
 - [x] WMI-0576 — Syslog and SIEM integration: RFC 5424 syslog over UDP, TCP or TLS (RFC 6587 octet counting, custom CA) as JSON or CEF, and HTTP(S) collectors as JSON lines or Splunk HTTP Event Collector with a write-only header; per-destination categories and sources, and retention that waits for every destination.
 - [x] WMI-1022 — Audit filtering by person, event (exact or prefix), resource, result, category, free text in the details and time range, with filter suggestions, paging and the same filters on exports.
+- [x] WMI-4590 — Forwarded and exported audit entries name their format, `wemanageit.audit/1`, and their product. Tests: `internal/modules/audit` TestForwarding, TestSyslogFormats.
 
 #### Permissions and roles
 
@@ -3342,6 +3375,11 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-4313 — Dashboards with columns arranged by dragging, and a wallboard
 - [x] WMI-4314 — Backlog moves several issues at once, splits an issue, and shows each person's work in a sprint
 - [x] WMI-4315 — Boards grouped by anyone's choice, with swimlanes that fold, issues created in a column, and full screen
+- [x] WMI-4574 — Epics as groups on boards, with an epic's issues and sub-tasks on its cards. Tests: `internal/modules/work` TestBoardEpics; `web/src/modules/work/board.test.ts`.
+- [x] WMI-4575 — An issue opens beside the board, is changed in place, and the panel can be resized. Tests: `web/src/modules/work/panel.test.ts`; `web/tests/work-panel.mjs`.
+- [x] WMI-4576 — Boards for initiatives and epics beside a project's board, with an outline to move epics in. Tests: `internal/modules/work` TestOutline, TestPlaceStatuses; `web/tests/work-outline.mjs`.
+- [x] WMI-4577 — A column of finished work can be collapsed. Tests: `web/src/modules/work/board.test.ts`.
+- [x] WMI-4578 — Find Duplicates lists issues that look like the same one and cleans them up, and an import says first which issues are already here. Tests: `internal/modules/work` TestWordsAlike, TestDuplicates; `web/tests/work-duplicates.mjs`.
 
 #### Performance
 
@@ -3549,6 +3587,8 @@ Sources: [Pangolin users and roles](https://docs.pangolin.net/manage/access-cont
 - [x] WMI-3123 — Working pages that people edit or read at length (script, flow, stack and document editors, logs, terminals, consoles, query and explore views, boards and wide tables) grow with the window and the screen resolution, in width and height.
 - [x] WMI-3124 — Overview, summary, settings and form pages keep a bounded reading width on large screens.
 - [x] WMI-3125 — Each page declares its width class in one shared layout setting, and a test lists every route with its class.
+- [x] WMI-4591 — Leaving a page with unsaved changes asks first, and an item in the sidebar opens its main screen from any page below it. Tests: `web/src/lib/leave-guard.test.ts`; `web/tests/sidebar-main-screen.mjs`.
+- [x] WMI-4592 — Release Notes include the notes of the version that is running. Tests: `web/src/lib/release-notes.test.ts`.
 
 ### Artificial intelligence
 
@@ -3667,10 +3707,6 @@ What is not built yet, by area. Items of WeManageIt Desktop are on hold.
 
 ### Infrastructure
 
-#### Databases
-
-#### Cloud provisioning and autoscaling
-
 #### Update proposals
 
 - [ ] WMI-3523 — A native Update Proposals page in the desktop app.
@@ -3679,25 +3715,7 @@ What is not built yet, by area. Items of WeManageIt Desktop are on hold.
 
 - [ ] WMI-3782 — The App catalog in the desktop app.
 
-### Automation
-
-#### AI agents
-
-#### Data tables and pipelines
-
 ### Git, GitOps and integrations
-
-#### Pterodactyl plugin
-
-Lives in the plugins repository. [Plugins](PLUGINS.md#official-plugins)
-
-#### Platform billing plugin (Paymenter)
-
-Lives in the plugins repository, with a small Paymenter extension on the billing site.
-
-#### Vaultwarden plugin
-
-Lives in the plugins repository. Check first whether it already exists.
 
 #### WeManageIt as a deployment target
 
@@ -3717,7 +3735,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Firewall Management: FW8**
 
-- [ ] WMI-1560 — `wmi firewall` CLI, the desktop app and MCP read tools, with no rule-writing MCP tool unless the AI permission engine allows it.
+- [ ] WMI-1560 — `wmi firewall` CLI, the desktop app and MCP read tools, with no rule-writing MCP tool unless the AI permission engine allows it. The CLI and the MCP tools are done; the desktop app is still to come.
 
 #### Secrets management
 
@@ -3729,7 +3747,7 @@ Lives in the plugins repository. Check first whether it already exists.
 
 **Security analytics: SA6**
 
-- [ ] WMI-1586 — `wmi security` CLI, MCP read tools for detections and cases, and the desktop app.
+- [ ] WMI-1586 — `wmi security` CLI, MCP read tools for detections and cases, and the desktop app. The CLI and the MCP tools are done; the desktop app is still to come.
 
 #### Remote Access
 
@@ -3761,10 +3779,6 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-3797 — The Start page, wall links and its landing choice in the desktop app.
 
-### Observe
-
-#### Live data, ingestion and querying
-
 ### Platform
 
 #### Quick Access
@@ -3781,14 +3795,10 @@ Lives in the plugins repository. Check first whether it already exists.
 
 - [ ] WMI-4041 — The welcome page, checklist, tours and What's New in the desktop app's native pages.
 
-#### Tenancy
-
 #### Desktop client
 
 - [ ] WMI-3449 — ChatOps in the desktop client: linking a chat account, and confirming requests that wait.
 - [ ] WMI-3450 — Host health in the desktop client: problems and readings on the server page, and its collectors.
-
-#### Docs workspace
 
 #### Work management
 

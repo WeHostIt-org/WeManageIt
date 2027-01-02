@@ -1,8 +1,7 @@
 # File Sharing: shares, Share Users, protocol servers and transfers
 
-> **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built on branch
-> `claude/file-sharing-f1`, not yet released; [§7.6](#76-as-built-in-f1) records what was built and where it departs
-> from this design. Phases F2 onwards are built on branch `claude/file-sharing-f2-11`, not yet released; each phase's
+> **Status:** Approved by Kyle on 2026-11-17. Phase F1 (the streaming file channel) is built and was released in v1.27.0; [§7.6](#76-as-built-in-f1) records what was built and where it departs
+> from this design. Phases F2 onwards are built and were released in v1.27.0; each phase's
 > "as built" section records what was built and where it departs ([§7.7](#77-as-built-in-f2) for F2, [§9.7](#97-as-built-in-f3) for F3, [§6.5](#65-as-built-in-f4) for F4, [§11.5](#115-as-built-in-f5) for F5, [§12.4](#124-as-built-in-f6) for F6, [§12.5](#125-as-built-in-f7) for F7, [§6.6](#66-as-built-in-f8-ftps) for F8). The
 > brainstorm decisions (marked **Agreed**) and every recommendation of the first draft, including the answers to its
 > questions, are approved; they are recorded in [§19](#19-decisions-of-2026-11-17). One point is still open (§19).

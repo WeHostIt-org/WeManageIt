@@ -19,6 +19,7 @@ import {
   settingsPaths,
   tableCounts,
   tableInventory,
+  tables,
 } from "../scripts/docs-health.mjs";
 
 const repo = path.join(
@@ -71,6 +72,15 @@ test("links, pictures and linked pictures are read, code is not", () => {
   assert.ok(
     links("[![shot](shot.png)](B.md)").some((l) => l.target === "B.md"),
   );
+});
+
+test("rows that do not fit their table are found", () => {
+  const found = (markdown) => tables(scan(markdown).text).map((t) => t.line);
+  const head = "| A | B |\n| --- | --- |\n";
+  assert.deepEqual(found(head + "| 1 | 2 |\n| `a\\|b` | 2 |\n"), []);
+  assert.deepEqual(found(head + "| 1 | 2 | 3 |\n| 1 |\n"), [3, 4]);
+  assert.deepEqual(found(head + "\nText\n| 1 | 2 |\n"), [5]);
+  assert.deepEqual(found("```\n| 1 |\n```\n"), []);
 });
 
 test("API routes are matched against the contract", () => {
