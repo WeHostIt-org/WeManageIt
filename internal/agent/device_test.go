@@ -22,6 +22,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/filechannel"
 	"wemanageit/internal/terminal"
+	"wemanageit/internal/winps"
 )
 
 func workstationClient(shares ...string) *Client {
@@ -595,12 +596,26 @@ func TestWorkstationRestart(t *testing.T) {
 		{agentprotocol.ProfileWorkstation, "shutdown -r +5 "},
 	} {
 		var ran string
-		c := &Client{config: Config{Profile: x.profile, HostRoot: "/", OSUpdates: true}, osCommand: func(ctx context.Context, name string, args ...string) *exec.Cmd {
+		c := &Client{goos: "linux", config: Config{Profile: x.profile, HostRoot: "/", OSUpdates: true}, osCommand: func(ctx context.Context, name string, args ...string) *exec.Cmd {
 			ran = name + " " + strings.Join(args, " ")
 			return exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 		}}
 		if err := c.osReboot(context.Background(), io.Discard); err != nil || !strings.HasPrefix(ran, x.want) {
 			t.Errorf("%s: ran %q, %v", x.profile, ran, err)
+		}
+	}
+}
+
+// TestNoRealRestart: without a stand-in, a test restarts nothing, whatever
+// system it runs on and whichever one it forgets to name.
+func TestNoRealRestart(t *testing.T) {
+	for _, goos := range []string{"", "linux", "darwin", "windows"} {
+		if goos == "windows" && runtime.GOOS != "windows" {
+			continue
+		}
+		c := &Client{goos: goos, config: Config{HostRoot: "/", OSUpdates: true}}
+		if err := c.osReboot(context.Background(), io.Discard); !errors.Is(err, winps.ErrTest) {
+			t.Errorf("%q: %v", goos, err)
 		}
 	}
 }

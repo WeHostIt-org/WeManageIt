@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,6 +14,9 @@ import (
 // against stand-ins for what only Windows has.
 func useShell(t *testing.T) {
 	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the scripts would change this computer")
+	}
 	p := os.Getenv("WMI_PWSH")
 	if p == "" {
 		var err error

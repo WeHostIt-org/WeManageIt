@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,9 @@ const nvdTestPage = `{"resultsPerPage":3,"startIndex":0,"totalResults":3,"vulner
 // TestWindowsVulnerabilities scans a Windows computer without Docker:
 // Windows and Edge against Microsoft's documents, a program against NVD.
 func TestWindowsVulnerabilities(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the scripts would change this computer")
+	}
 	shell := os.Getenv("WMI_PWSH")
 	if shell == "" {
 		var err error

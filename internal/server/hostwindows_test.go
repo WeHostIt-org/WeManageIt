@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -55,6 +56,9 @@ function New-Object($TypeName, $ComObject) {
 // TestWindowsUpdates takes a Windows server's update through the same plan,
 // restart and verification as a Linux server's packages.
 func TestWindowsUpdates(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the scripts would change this computer")
+	}
 	shell := os.Getenv("WMI_PWSH")
 	if shell == "" {
 		var err error
