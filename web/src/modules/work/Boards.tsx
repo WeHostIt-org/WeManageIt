@@ -2,6 +2,8 @@ import {
   ArrowRight,
   ChevronDown,
   ChevronRight,
+  ChevronsLeftRight,
+  ChevronsRightLeft,
   ListChecks,
   Maximize2,
   Minimize2,
@@ -53,6 +55,7 @@ import {
   blockedColumns,
   dragLevel,
   epicLanes,
+  isDoneColumn,
   laneFields,
   laneOf,
   neighbours,
@@ -70,7 +73,7 @@ import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
 import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
 import { StatusBadge } from "./ui";
-import { useVisit, useWorkHash, useWorkProjects } from "./store";
+import { useKeptList, useVisit, useWorkHash, useWorkProjects } from "./store";
 import "./work.css";
 
 type Swimlane = BoardConfig["swimlane"];
@@ -755,7 +758,9 @@ export default function WorkBoards({ project }: { project: Project }) {
               </Empty>
             ) : (
               <BoardGrid
+                key={view.board.id}
                 view={view}
+                statuses={statuses}
                 cards={shown}
                 swimlane={swimlane}
                 scope={scope}
@@ -932,6 +937,7 @@ type Lane = { name: string; cards: Card[]; epic?: Epic };
 /** BoardGrid draws the columns, in swimlanes when the board has them. */
 function BoardGrid({
   view,
+  statuses,
   cards,
   swimlane,
   scope,
@@ -948,6 +954,7 @@ function BoardGrid({
   onSay,
 }: {
   view: BoardView;
+  statuses: Status[];
   cards: Card[];
   swimlane: Swimlane;
   /** scope is the level above its issues the board shows, if it does. */
@@ -996,6 +1003,24 @@ function BoardGrid({
   useEffect(() => setTurned([]), [swimlane]);
   const isFolded = (l: Lane) =>
     turned.includes(l.name) !== (!!l.epic && l.cards.length === 0);
+  // The columns of finished work collapsed to a strip, by their first status:
+  // a column has no ID. Cards can still be dropped on one.
+  const [collapsed, setCollapsed] = useKeptList(
+    "wmi.work.collapsed." + board.id,
+  );
+  const canCollapse = view.columns.map((col) =>
+    isDoneColumn(col, statuses, view.cards),
+  );
+  const isCollapsed = (i: number) =>
+    canCollapse[i] && collapsed.includes(view.columns[i].statusIds[0]);
+  const turnColumn = (i: number) => {
+    const id = view.columns[i].statusIds[0];
+    setCollapsed(
+      collapsed.includes(id)
+        ? collapsed.filter((x) => x !== id)
+        : [...collapsed, id],
+    );
+  };
   // Keyboard dragging: the picked card and where it would go.
   const [picked, setPicked] = useState<{
     card: Card;
@@ -1168,10 +1193,20 @@ function BoardGrid({
               hidden={!!lane && folded}
               // One lane is the board; several share the page's scroll.
               ref={lanes.length === 1 ? workPaneLeast : undefined}
-              style={{ "--cols": view.columns.length } as React.CSSProperties}
+              style={
+                {
+                  "--cols": view.columns.length,
+                  gridTemplateColumns: view.columns
+                    .map((_, i) =>
+                      isCollapsed(i) ? "3rem" : "var(--work-column-width)",
+                    )
+                    .join(" "),
+                } as React.CSSProperties
+              }
             >
               {view.columns.map((col, i) => {
                 const here = laneCards.filter((c) => columnOf(c) === i);
+                const strip = isCollapsed(i);
                 return (
                   <div
                     key={i}
@@ -1185,8 +1220,11 @@ function BoardGrid({
                         : "") +
                       (held && blocked.includes(i)
                         ? " work-column-blocked"
-                        : "")
+                        : "") +
+                      (strip ? " is-collapsed" : "")
                     }
+                    // The whole strip opens it, as its button does.
+                    onClick={strip ? () => turnColumn(i) : undefined}
                     onDragOver={(e) => {
                       if (!dragging) return;
                       e.preventDefault();
@@ -1215,116 +1253,152 @@ function BoardGrid({
                       </span>
                       {col.over && <Badge tone="warn">Over Limit</Badge>}
                       {col.under && <Badge tone="warn">Under Minimum</Badge>}
-                    </header>
-                    <ul className="work-column-cards">
-                      {here.map((c, n) => (
-                        <li
-                          key={c.id}
-                          className={
-                            "work-board-card" +
-                            (colourOf(c, board.config)
-                              ? " work-tint-" +
-                                colourOf(c, board.config)?.colour
-                              : "") +
-                            (picked?.card.id === c.id ? " picked" : "") +
-                            (beside === c.key ? " is-open" : "") +
-                            (selected?.includes(c.key) ? " is-selected" : "") +
-                            (picked &&
-                            picked.card.id !== c.id &&
-                            picked.column === i &&
-                            picked.index === n
-                              ? " drop-before"
-                              : "")
-                          }
-                          tabIndex={0}
-                          draggable={board.config.columns.length > 1}
-                          aria-roledescription="Draggable card"
-                          aria-label={`${c.key} ${c.summary}`}
-                          onDragStart={(e) => {
-                            // Firefox drags nothing without data.
-                            e.dataTransfer.setData("text/plain", c.key);
-                            // The outline takes what is one level below.
-                            const level = types.find(
-                              (t) => t.id === c.typeId,
-                            )?.level;
-                            if (level !== undefined)
-                              e.dataTransfer.setData(dragLevel(level), c.key);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDragging(c);
-                          }}
-                          onDragEnd={() => {
-                            setDragging(null);
-                            setOver("");
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
+                      {canCollapse[i] && (
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-expanded={!strip}
+                          aria-label={`${strip ? "Expand" : "Collapse"} ${col.name}`}
+                          title={`${strip ? "Expand" : "Collapse"} ${col.name}`}
+                          onClick={(e) => {
                             e.stopPropagation();
-                            if (dragging && dragging.id !== c.id)
-                              drop(i, here, n, dragging);
-                            setDragging(null);
-                            setOver("");
+                            turnColumn(i);
                           }}
-                          // The key is the link; a click anywhere opens it,
-                          // or ticks it while cards are being selected.
-                          onClick={(e) =>
-                            !(e.target as Element).closest(
-                              "a,button,input,label,summary,[role=menu]",
-                            ) &&
-                            (selected ? toggle(c) : openCard(e.currentTarget))
-                          }
-                          onKeyDown={(e) => keyDown(e, c, laneCards)}
-                          onBlur={() =>
-                            picked?.card.id === c.id && setPicked(null)
-                          }
                         >
-                          <CardBody
-                            card={c}
-                            badges={badges[c.key]}
-                            config={board.config}
-                            inEpic={!!epic || !!scope}
-                            level={scope?.level ?? 0}
-                            more={parentActions(c)}
-                            columns={view.columns}
-                            column={i}
-                            selected={selected && selected.includes(c.key)}
-                            onSelect={() => toggle(c)}
-                            onMove={(to) => onMove(c, to)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                    <InlineCreate
-                      project={project}
-                      types={types}
-                      typeIds={scope ? [] : board.config.typeIds}
-                      level={scope?.level}
-                      where={lane ? `${col.name}, ${lane}` : col.name}
-                      fields={{
-                        ...(epic
-                          ? { parentId: epic.key }
-                          : laneFields(laneCards[0], swimlane, project.can)),
-                        ...(scope?.parent ? { parentId: scope.parent } : {}),
-                      }}
-                      place={async (is) => {
-                        if (view.sprint && board.canPlan)
-                          await boardApi.sprintIssues(view.sprint.id, {
-                            add: [is.key],
-                          });
-                        if (col.statusIds.includes(is.statusId)) return;
-                        // Joining the sprint changed the issue.
-                        const now = await api<Issue>(
-                          "/work/issues/" + encodeURIComponent(is.key),
-                        );
-                        await boardApi.move(board.id, {
-                          issue: is.key,
-                          column: i,
-                          revision: now.revision,
-                          in: scope?.at,
-                        });
-                      }}
-                      onCreated={onCreated}
-                      onError={(e) => onError(message(e))}
-                    />
+                          {strip ? (
+                            <ChevronsLeftRight size={16} aria-hidden="true" />
+                          ) : (
+                            <ChevronsRightLeft size={16} aria-hidden="true" />
+                          )}
+                        </button>
+                      )}
+                    </header>
+                    {!strip && (
+                      <>
+                        <ul className="work-column-cards">
+                          {here.map((c, n) => (
+                            <li
+                              key={c.id}
+                              className={
+                                "work-board-card" +
+                                (colourOf(c, board.config)
+                                  ? " work-tint-" +
+                                    colourOf(c, board.config)?.colour
+                                  : "") +
+                                (picked?.card.id === c.id ? " picked" : "") +
+                                (beside === c.key ? " is-open" : "") +
+                                (selected?.includes(c.key)
+                                  ? " is-selected"
+                                  : "") +
+                                (picked &&
+                                picked.card.id !== c.id &&
+                                picked.column === i &&
+                                picked.index === n
+                                  ? " drop-before"
+                                  : "")
+                              }
+                              tabIndex={0}
+                              draggable={board.config.columns.length > 1}
+                              aria-roledescription="Draggable card"
+                              aria-label={`${c.key} ${c.summary}`}
+                              onDragStart={(e) => {
+                                // Firefox drags nothing without data.
+                                e.dataTransfer.setData("text/plain", c.key);
+                                // The outline takes what is one level below.
+                                const level = types.find(
+                                  (t) => t.id === c.typeId,
+                                )?.level;
+                                if (level !== undefined)
+                                  e.dataTransfer.setData(
+                                    dragLevel(level),
+                                    c.key,
+                                  );
+                                e.dataTransfer.effectAllowed = "move";
+                                setDragging(c);
+                              }}
+                              onDragEnd={() => {
+                                setDragging(null);
+                                setOver("");
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (dragging && dragging.id !== c.id)
+                                  drop(i, here, n, dragging);
+                                setDragging(null);
+                                setOver("");
+                              }}
+                              // The key is the link; a click anywhere opens it,
+                              // or ticks it while cards are being selected.
+                              onClick={(e) =>
+                                !(e.target as Element).closest(
+                                  "a,button,input,label,summary,[role=menu]",
+                                ) &&
+                                (selected
+                                  ? toggle(c)
+                                  : openCard(e.currentTarget))
+                              }
+                              onKeyDown={(e) => keyDown(e, c, laneCards)}
+                              onBlur={() =>
+                                picked?.card.id === c.id && setPicked(null)
+                              }
+                            >
+                              <CardBody
+                                card={c}
+                                badges={badges[c.key]}
+                                config={board.config}
+                                inEpic={!!epic || !!scope}
+                                level={scope?.level ?? 0}
+                                more={parentActions(c)}
+                                columns={view.columns}
+                                column={i}
+                                selected={selected && selected.includes(c.key)}
+                                onSelect={() => toggle(c)}
+                                onMove={(to) => onMove(c, to)}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                        <InlineCreate
+                          project={project}
+                          types={types}
+                          typeIds={scope ? [] : board.config.typeIds}
+                          level={scope?.level}
+                          where={lane ? `${col.name}, ${lane}` : col.name}
+                          fields={{
+                            ...(epic
+                              ? { parentId: epic.key }
+                              : laneFields(
+                                  laneCards[0],
+                                  swimlane,
+                                  project.can,
+                                )),
+                            ...(scope?.parent
+                              ? { parentId: scope.parent }
+                              : {}),
+                          }}
+                          place={async (is) => {
+                            if (view.sprint && board.canPlan)
+                              await boardApi.sprintIssues(view.sprint.id, {
+                                add: [is.key],
+                              });
+                            if (col.statusIds.includes(is.statusId)) return;
+                            // Joining the sprint changed the issue.
+                            const now = await api<Issue>(
+                              "/work/issues/" + encodeURIComponent(is.key),
+                            );
+                            await boardApi.move(board.id, {
+                              issue: is.key,
+                              column: i,
+                              revision: now.revision,
+                              in: scope?.at,
+                            });
+                          }}
+                          onCreated={onCreated}
+                          onError={(e) => onError(message(e))}
+                        />
+                      </>
+                    )}
                   </div>
                 );
               })}

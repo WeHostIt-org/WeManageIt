@@ -159,7 +159,7 @@ func rdpCertificate(ctx context.Context, conn net.Conn) (string, error) {
 // through the agent's jump, pins it to the connection and audits that.
 // Later sessions check against it like pin.
 func (m *Module) pinFirst(ctx context.Context, c *Connection, agentID string) error {
-	conn, err := m.Jump(ctx, agentID, c.Host, c.Port)
+	conn, err := m.reachDesktop(ctx, agentID, *c)
 	if err != nil {
 		return errors.New("Could not reach the desktop to read its certificate")
 	}

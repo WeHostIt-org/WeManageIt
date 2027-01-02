@@ -49,3 +49,8 @@ func hostScriptCredential(cmd *exec.Cmd, u *user.User) error {
 	cmd.SysProcAttr.Credential = cred
 	return nil
 }
+
+// hostScriptSystemEnv is the environment Windows programs need; nil here.
+func hostScriptSystemEnv() []string { return nil }
+
+func runHostScriptProcess(cmd *exec.Cmd) error { return cmd.Run() }

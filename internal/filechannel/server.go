@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -34,6 +35,23 @@ var errReadOnly = &hostinfo.Error{Status: 403, Message: "This file channel is re
 func NewSession(hostRoot string, spec terminal.FilesSpec) (terminal.Session, error) {
 	if hostRoot == "" {
 		return nil, errors.New("Host access is not enabled on this server. Restart the agent with -host-root.")
+	}
+	idle := time.Duration(spec.IdleSeconds) * time.Second
+	if idle <= 0 {
+		idle = 2 * time.Minute
+	}
+	if idle > 10*time.Minute {
+		idle = 10 * time.Minute
+	}
+	if runtime.GOOS == "windows" {
+		if spec.Root == "" || spec.Root == "/" {
+			return serve(newDrives(spec.ReadOnly, windowsDrives, func(letter string) string { return letter + `:\` }), idle), nil
+		}
+		letter, rest := cutDrive(spec.Root)
+		if letter == "" || rest == "/" {
+			return nil, errors.New("Share a folder of a drive, such as /D/Data")
+		}
+		hostRoot, spec.Root = letter+`:\`, rest
 	}
 	base := "/"
 	if spec.Root != "" && spec.Root != "/" {
@@ -66,14 +84,27 @@ func NewSession(hostRoot string, spec terminal.FilesSpec) (terminal.Session, err
 			return nil, fmt.Errorf("The shared folder %s is not a folder", base)
 		}
 	}
-	idle := time.Duration(spec.IdleSeconds) * time.Second
-	if idle <= 0 {
-		idle = 2 * time.Minute
+	return serve(&handlers{hostRoot: hostRoot, root: root, base: base, share: share, readOnly: spec.ReadOnly}, idle), nil
+}
+
+// served is what a file channel offers: a folder, or a computer's drives.
+type served interface {
+	sftp.FileReader
+	sftp.FileWriter
+	sftp.FileCmder
+	sftp.FileLister
+	extended(name string, body []byte) Reply
+	close()
+}
+
+func (h *handlers) close() {
+	if h.share != h.root {
+		_ = h.share.Close()
 	}
-	if idle > 10*time.Minute {
-		idle = 10 * time.Minute
-	}
-	h := &handlers{hostRoot: hostRoot, root: root, base: base, share: share, readOnly: spec.ReadOnly}
+	_ = h.root.Close()
+}
+
+func serve(h served, idle time.Duration) terminal.Session {
 	rsIn, toRS := io.Pipe()
 	out, outW := io.Pipe()
 	s := &session{h: h, toRS: toRS, rsIn: rsIn, out: out, outW: outW, idle: idle, done: make(chan struct{}), ext: make(chan struct{}, 4)}
@@ -87,7 +118,7 @@ func NewSession(hostRoot string, spec terminal.FilesSpec) (terminal.Session, err
 		s.Close()
 	}()
 	go s.watch()
-	return s, nil
+	return s
 }
 
 type serverConn struct {
@@ -100,7 +131,7 @@ func (c serverConn) Close() error { return c.close() }
 
 // session is the agent's end of one file channel.
 type session struct {
-	h        *handlers
+	h        served
 	rs       *sftp.RequestServer
 	in       framer
 	toRS     *io.PipeWriter
@@ -164,10 +195,7 @@ func (s *session) Close() error {
 		_ = s.toRS.Close()
 		_ = s.rs.Close()
 		_ = s.outW.Close()
-		if s.h.share != s.h.root {
-			_ = s.h.share.Close()
-		}
-		_ = s.h.root.Close()
+		s.h.close()
 	})
 	return nil
 }

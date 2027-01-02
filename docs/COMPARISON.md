@@ -26,7 +26,7 @@ What one tool adds is between the rows: a failed check opens an incident on the 
 - You need a **large ecosystem** of ready-made plugins, panels or integrations. WeManageIt has a small catalog of its own, and no panel plugins or community hub.
 - You want a **password manager**, a **game server panel**, or notifications **inside your own product**.
 - You need a **certified** product. WeManageIt has no compliance certification of its own.
-- You manage **Windows servers** as your main platform. Agents there do [backups only](AGENT-SETUP.md#platforms).
+- You manage **many Windows computers** with Group Policy, Intune or Configuration Manager. WeManageIt [covers Windows 10, 11 and Server 2019 and newer](WINDOWS.md) beside your other servers, but replaces none of those.
 
 ## Cost and licence
 

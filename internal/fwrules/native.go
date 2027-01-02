@@ -18,7 +18,8 @@ import (
 //     script whenever it rebuilds its rules;
 //   - ufw: marked lines in /etc/ufw/before.rules and before6.rules, the
 //     files UFW keeps for rules like these;
-//   - firewalld: two policies of its own, wmi-managed-in and -out.
+//   - firewalld: two policies of its own, wmi-managed-in and -out;
+//   - windows: rules of a group of their own (windows.go).
 const (
 	UFW       = "ufw"
 	Firewalld = "firewalld"
@@ -28,14 +29,14 @@ const (
 )
 
 // NativeEngines are the engines besides WeManageIt's own table.
-var NativeEngines = []string{UFW, Firewalld, IPTables, CSF, APF}
+var NativeEngines = []string{UFW, Firewalld, IPTables, CSF, APF, Windows}
 
 // EngineName is an engine as people know it.
 func EngineName(id string) string {
 	if name := DeviceName(id); name != "" {
 		return name
 	}
-	return map[string]string{"": "WeManageIt's own nftables table", UFW: "UFW", Firewalld: "firewalld", IPTables: "iptables", CSF: "CSF", APF: "APF"}[id]
+	return map[string]string{"": "WeManageIt's own nftables table", UFW: "UFW", Firewalld: "firewalld", IPTables: "iptables", CSF: "CSF", APF: "APF", Windows: "Windows Firewall"}[id]
 }
 
 // KnownEngine reports whether a rule set may be written for an engine.
@@ -55,6 +56,14 @@ func engineTakes(engine string, r Rule) error {
 		return errors.New("only appliances take addresses on this side; a Server's rules are about the Server itself")
 	case r.Direction == Container && (r.Proto == ICMP || r.Proto == ICMPv6):
 		return errors.New("Docker publishes tcp and udp ports only")
+	case engine == Windows && r.Direction == Container:
+		return errors.New("Windows Firewall has no rules for containers")
+	case engine == Windows && r.Action == Reject:
+		return errors.New("Windows Firewall blocks without an answer; use drop")
+	case engine == Windows && r.Interface != "":
+		return errors.New("Windows Firewall rules here are for every network; leave the interface out")
+	case engine == Windows && r.Log:
+		return errors.New("Windows logs what it blocks for a whole network profile, not for one rule; turn it on in Windows")
 	case r.Direction == Container && (engine == UFW || engine == Firewalld):
 		return fmt.Errorf("%s does not filter the ports Docker publishes; use WeManageIt's own table or iptables for them", EngineName(engine))
 	case r.Interface != "" && engine == Firewalld:
@@ -103,6 +112,8 @@ func renderNative(rs Ruleset) string {
 		return b.String()
 	}
 	switch rs.Engine {
+	case Windows:
+		part("Windows Firewall, group "+WindowsGroup, windowsText(rs))
 	case UFW:
 		part(UFWBefore, UFWBlock(rs, false))
 		part(UFWBefore6, UFWBlock(rs, true))

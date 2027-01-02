@@ -13,6 +13,7 @@ import {
   deviceHash,
   deviceStates,
   matches,
+  systems,
   updatesText,
   type Device,
   type Settings,
@@ -117,6 +118,7 @@ const views: Record<string, (d: Device) => boolean> = {
     !!d.security ||
     d.restartNeeded ||
     d.state === "waiting" ||
+    d.support?.state === "ended" ||
     !!d.problem,
   away: (d) => d.state === "away",
 };
@@ -124,8 +126,11 @@ const views: Record<string, (d: Device) => boolean> = {
 function DeviceList() {
   const read = useList<Device[]>("/devices");
   const [q, setQ] = useState(""),
-    [view, setView] = useState("all");
-  const list = (read.data ?? []).filter((d) => matches(d, q) && views[view](d));
+    [view, setView] = useState("all"),
+    [system, setSystem] = useState("all");
+  const list = (read.data ?? []).filter(
+    (d) => matches(d, q) && views[view](d) && systems[system](d),
+  );
   return (
     <section className="panel" aria-label="All devices">
       <div className="toolbar" role="search">
@@ -147,6 +152,15 @@ function DeviceList() {
           <option value="server">Servers</option>
           <option value="attention">Needs Attention</option>
           <option value="away">Away</option>
+        </select>
+        <select
+          aria-label="Show systems"
+          value={system}
+          onChange={(e) => setSystem(e.target.value)}
+        >
+          <option value="all">All Systems</option>
+          <option value="windows">Windows</option>
+          <option value="linux">Linux</option>
         </select>
       </div>
       <ListState
@@ -202,6 +216,9 @@ function DeviceList() {
                           {[d.vendor, d.model].filter(Boolean).join(" ")}
                         </small>
                       )}
+                      {d.support?.state === "ended" && (
+                        <Badge tone="bad">Support Ended</Badge>
+                      )}
                     </td>
                     <td>
                       {updatesText(d)}
@@ -232,13 +249,14 @@ function DeviceList() {
                 onClick={() => {
                   setQ("");
                   setView("all");
+                  setSystem("all");
                 }}
               >
                 Clear Filters
               </button>
             }
           >
-            No device matches the search.
+            No device matches the search and filters.
           </Empty>
         )}
       </ListState>

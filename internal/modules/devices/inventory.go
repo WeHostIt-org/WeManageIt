@@ -57,6 +57,9 @@ type Device struct {
 	Version    int    `json:"version"`
 	CanManage  bool   `json:"canManage"`
 	Groups     []Name `json:"groups"`
+	// Support is until when Microsoft updates it; nil for what is not
+	// Windows.
+	Support *Support `json:"support"`
 }
 
 // Name is something by its name.
@@ -85,15 +88,20 @@ const deviceColumns = `a.id::text,e.name,a.profile,COALESCE(d.ownership,'company
  CASE WHEN COALESCE(c.result->>'error','')='' THEN (c.result->>'security')::integer END,c.checked_at,
  d.inventory_at,COALESCE(d.problem,''),COALESCE(d.wanted_at>COALESCE(d.inventory_at,'-infinity'),false),
  (SELECT count(*) FROM device_policy_results p WHERE p.environment_id=a.id AND p.state='violation'),(SELECT count(*) FROM device_policy_results p WHERE p.environment_id=a.id AND p.state='unknown'),
- COALESCE(d.version,0)`
+ COALESCE(d.version,0),d.inventory->'windows'`
 
 const deviceTables = ` FROM agents a JOIN environments e ON e.id=a.id AND e.kind<>'kubernetes' LEFT JOIN devices d ON d.environment_id=a.id
  LEFT JOIN users u ON u.id=d.user_id LEFT JOIN host_update_checks c ON c.environment_id=a.id `
 
-func scanDevice(row pgx.Row) (Device, error) {
+func (m *Module) scanDevice(row pgx.Row) (Device, error) {
 	d := Device{Groups: []Name{}}
+	var windows *agentprotocol.DeviceWindows
 	err := row.Scan(&d.ID, &d.Name, &d.Profile, &d.Ownership, &d.User, &d.UserID, &d.Location, &d.Tags, &d.State, &d.LastSeen, &d.OSFamily, &d.System, &d.Form, &d.Vendor, &d.Model, &d.Serial,
-		&d.DiskEncryption, &d.SecureBoot, &d.RestartNeeded, &d.Updates, &d.Security, &d.CheckedAt, &d.InventoryAt, &d.Problem, &d.Wanted, &d.Violations, &d.Unknowns, &d.Version)
+		&d.DiskEncryption, &d.SecureBoot, &d.RestartNeeded, &d.Updates, &d.Security, &d.CheckedAt, &d.InventoryAt, &d.Problem, &d.Wanted, &d.Violations, &d.Unknowns, &d.Version, &windows)
+	if windows != nil {
+		s := supportOf(windows, m.now())
+		d.Support = &s
+	}
 	return d, err
 }
 
@@ -108,7 +116,7 @@ func (m *Module) serveList(w http.ResponseWriter, r *http.Request) {
 	out := []Device{}
 	at := map[string]int{}
 	for rows.Next() {
-		d, err := scanDevice(rows)
+		d, err := m.scanDevice(rows)
 		if err != nil {
 			rows.Close()
 			answer(w, err)
@@ -146,7 +154,7 @@ func (m *Module) find(r *http.Request, level string) (Device, error) {
 	if !uuidPattern.MatchString(id) || !reach(r, "read")(id) {
 		return Device{}, errMissing
 	}
-	d, err := scanDevice(m.DB.QueryRow(r.Context(), `SELECT `+deviceColumns+deviceTables+` WHERE a.id=$1::uuid`, id))
+	d, err := m.scanDevice(m.DB.QueryRow(r.Context(), `SELECT `+deviceColumns+deviceTables+` WHERE a.id=$1::uuid`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return d, errMissing
 	}
@@ -182,6 +190,9 @@ func (m *Module) detail(r *http.Request) (Detail, error) {
 	// Who is signed in, and when, is for the people who manage the device.
 	if out.Inventory != nil && !d.CanManage {
 		out.Inventory.Sessions = []agentprotocol.DeviceSession{}
+		if out.Inventory.Windows != nil {
+			out.Inventory.Windows.Administrators = nil
+		}
 	}
 	groups, err := m.groups(ctx, reach(r, "read"))
 	if err != nil {
@@ -314,9 +325,13 @@ func (m *Module) forgetPrivate(ctx context.Context, id string) error {
 }
 
 // keepPrivate drops what Core never stores about a personal device, even if
-// its agent sends it: who is signed in, its addresses and its services.
+// its agent sends it: who is signed in or administers it, its addresses and
+// its services.
 func keepPrivate(inv *agentprotocol.DeviceInventoryReport) {
 	inv.Sessions, inv.Interfaces, inv.Services = []agentprotocol.DeviceSession{}, []agentprotocol.DeviceInterface{}, []agentprotocol.DeviceService{}
+	if inv.Windows != nil {
+		inv.Windows.Administrators = nil
+	}
 	for _, s := range []string{agentprotocol.ShareSessions, agentprotocol.ShareNetwork, agentprotocol.ShareServices} {
 		if !slices.Contains(inv.Withheld, s) {
 			inv.Withheld = append(inv.Withheld, s)
@@ -486,10 +501,12 @@ func tidy(inv *agentprotocol.DeviceInventoryReport, now time.Time) {
 	inv.Packages, more[2] = cut(inv.Packages, agentprotocol.MaxDevicePackages)
 	for i := range inv.Packages {
 		inv.Packages[i].Name, inv.Packages[i].Version = clean(inv.Packages[i].Name, max), clean(inv.Packages[i].Version, max)
+		inv.Packages[i].Publisher = clean(inv.Packages[i].Publisher, max)
 	}
 	inv.Services, more[3] = cut(inv.Services, agentprotocol.MaxDeviceServices)
 	for i := range inv.Services {
-		inv.Services[i].Name = clean(inv.Services[i].Name, max)
+		x := &inv.Services[i]
+		x.Name, x.Title, x.Account = clean(x.Name, max), clean(x.Title, max), clean(x.Account, max)
 	}
 	inv.Sessions, more[4] = cut(inv.Sessions, agentprotocol.MaxDeviceSessions)
 	for i := range inv.Sessions {
@@ -499,6 +516,9 @@ func tidy(inv *agentprotocol.DeviceInventoryReport, now time.Time) {
 	inv.Withheld, _ = cut(inv.Withheld, 50)
 	for i := range inv.Withheld {
 		inv.Withheld[i] = clean(inv.Withheld[i], 40)
+	}
+	if inv.Windows != nil {
+		tidyWindows(inv.Windows)
 	}
 	inv.Attributes, more[5] = tidyMap(inv.Attributes)
 	inv.Errors, _ = tidyMap(inv.Errors)
@@ -593,6 +613,7 @@ func (m *Module) Run(ctx context.Context, tick time.Duration) {
 		step("reading inventories", m.catchUp)
 		step("following patch runs", m.advance)
 		step("following assistance", m.expireAssists)
+		step("setting who decides when Windows updates", m.decideUpdates)
 		if time.Since(checked) >= 5*time.Minute {
 			checked = time.Now()
 			step("checking policies", func(ctx context.Context) error { return m.evaluate(ctx, nil) })
@@ -637,7 +658,9 @@ func (m *Module) serveCodes(w http.ResponseWriter, r *http.Request) {
 
 // CodeInput asks for an install code.
 type CodeInput struct {
-	Name      string `json:"name"`
+	Name string `json:"name"`
+	// System is linux (when empty) or windows.
+	System    string `json:"system,omitempty"`
 	Profile   string `json:"profile"`
 	Ownership string `json:"ownership"`
 	// UserID is who works on it: always the caller for a self-service code.
@@ -694,6 +717,8 @@ func (m *Module) createCode(w http.ResponseWriter, r *http.Request) {
 		err = bad("Name the device")
 	case in.Profile != agentprotocol.ProfileServer && in.Profile != agentprotocol.ProfileWorkstation:
 		err = bad("The profile is server or workstation")
+	case in.System != "" && in.System != "linux" && in.System != "windows":
+		err = bad("The system is linux or windows")
 	case in.Ownership != "company" && in.Ownership != "personal":
 		err = bad("A device belongs to the company or is personal")
 	case in.UserID != "" && !uuidPattern.MatchString(in.UserID):
@@ -718,7 +743,7 @@ func (m *Module) createCode(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	cmd, err := m.Install(ctx, u, InstallAsk{Name: in.Name, Profile: in.Profile, Hours: s.CodeHours, Tags: in.Tags, Core: in.Core, Updates: in.Updates, Scripts: in.Scripts, Terminal: in.Terminal, Assist: in.Assist, Shares: in.Shares})
+	cmd, err := m.Install(ctx, u, InstallAsk{Name: in.Name, Windows: in.System == "windows", Profile: in.Profile, Hours: s.CodeHours, Tags: in.Tags, Core: in.Core, Updates: in.Updates, Scripts: in.Scripts, Terminal: in.Terminal, Assist: in.Assist, Shares: in.Shares})
 	if err != nil {
 		answer(w, bad("%s", err))
 		return

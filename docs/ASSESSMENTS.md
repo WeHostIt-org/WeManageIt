@@ -33,6 +33,7 @@ Assessments does not copy either module:
 | Sudo | Who may use sudo without a password, `sudo` for everyone, and the permissions of `/etc/sudoers` and `/etc/sudoers.d` |
 | Files | Owners and permissions of `/etc/passwd`, `/etc/shadow`, `/etc/group`, `/etc/gshadow`, `crontab`, the cron directories and the boot loader configuration |
 | Time | Network time turned on and a time service running |
+| Windows | The checks of the [Windows baseline](WINDOWS.md#security-baseline). It is the only pack for a Windows computer, and is left out on others |
 | Audit | The audit daemon, and audit rules for identity files, sudoers, time changes, kernel modules and logins; whether the rules are locked; what happens when the audit disk fills and when a log is full |
 
 A check that does not apply (Docker is not installed, the Server has no audit rules) is marked **Not Applicable** and

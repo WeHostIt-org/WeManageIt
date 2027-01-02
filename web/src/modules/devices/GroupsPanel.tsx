@@ -108,6 +108,7 @@ function WindowsDialog({
   onSaved: () => void;
 }) {
   const [windows, setWindows] = useState(group.windows ?? []),
+    [by, setBy] = useState(group.updatesBy),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   async function submit(e: FormEvent) {
@@ -117,6 +118,7 @@ function WindowsDialog({
     try {
       await api("/devices/groups/" + group.id, "PUT", {
         windows,
+        updatesBy: by,
         version: group.version,
       });
       onSaved();
@@ -134,6 +136,34 @@ function WindowsDialog({
           they are updated at any time.
         </p>
         <WindowsEditor windows={windows} onChange={setWindows} />
+        <fieldset>
+          <legend>Who Decides When Windows Updates</legend>
+          <label className="check">
+            <input
+              type="radio"
+              name="updates-by"
+              checked={by === "windows"}
+              onChange={() => setBy("windows")}
+            />
+            Windows, by its own schedule. Patch runs can still install updates
+            earlier.
+          </label>
+          <label className="check">
+            <input
+              type="radio"
+              name="updates-by"
+              checked={by === "core"}
+              onChange={() => setBy("core")}
+            />
+            WeManageIt. Windows stops installing by itself, so nothing installs
+            until somebody starts a patch run.
+          </label>
+          <p className="muted">
+            A computer goes back to its own schedule when you change this, or
+            when it leaves the group. One that WSUS, Intune or Group Policy
+            manages keeps to that.
+          </p>
+        </fieldset>
         <div className="button-row">
           <button className="primary" type="submit" disabled={busy}>
             Save Hours

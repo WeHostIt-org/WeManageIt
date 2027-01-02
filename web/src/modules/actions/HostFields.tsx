@@ -84,7 +84,7 @@ export function HostFields({
         <Field
           helpDoc="actions"
           label="Run As"
-          hint="The user on each host; the agent switches to it. Default root."
+          hint="The user on each host; the agent switches to it. Default root. On Windows, root is SYSTEM, and localservice and networkservice work too."
         >
           <input
             value={value.runAs ?? ""}

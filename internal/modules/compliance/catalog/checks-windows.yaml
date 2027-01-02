@@ -1,0 +1,353 @@
+# Windows hardening checks (docs/WINDOWS.md#baselines), over the facts of the
+# agent's script internal/winps/scripts/facts.ps1. A setting that Windows does
+# not answer makes its check not apply. Titles, rationale and advice are
+# WeManageIt's own.
+checks:
+  - id: windows.accounts.guest
+    asset: server
+    severity: high
+    title: 'The Guest account is off'
+    rationale: 'Anybody can use a Guest account, without a password and without a trace of who it was.'
+    facts: [windows]
+    applies: 'has(facts.windows.guestEnabled)'
+    expr: 'facts.windows.guestEnabled == 0'
+    evidence: '{"guestEnabled": facts.windows.guestEnabled}'
+    fix:
+      text: 'Turn the local account Guest off (Local Users and Groups, or the policy "Accounts: Guest account status").'
+    controls: ["cis-controls-v8 4.7", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.accounts.password-length
+    asset: server
+    severity: medium
+    title: 'Passwords have at least 12 characters'
+    rationale: 'Short passwords are guessed quickly once their hashes leak.'
+    facts: [windows]
+    applies: 'has(facts.windows.passwordLength)'
+    expr: 'facts.windows.passwordLength >= 12'
+    evidence: '{"passwordLength": facts.windows.passwordLength}'
+    fix:
+      text: 'Set "Minimum password length" to 12 or more in the password policy. On a domain, its policy decides.'
+    controls: ["cis-controls-v8 5.2", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.accounts.password-reversible
+    asset: server
+    severity: critical
+    title: 'Passwords are not stored in a readable form'
+    rationale: 'Reversible encryption is as good as plain text to whoever gets a copy.'
+    facts: [windows]
+    applies: 'has(facts.windows.passwordReversible)'
+    expr: 'facts.windows.passwordReversible == 0'
+    evidence: '{"passwordReversible": facts.windows.passwordReversible}'
+    fix:
+      text: 'Turn "Store passwords using reversible encryption" off.'
+    controls: ["cis-controls-v8 5.2 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.accounts.lockout
+    asset: server
+    severity: medium
+    title: 'Accounts lock after failed sign-ins'
+    rationale: 'Without a limit, passwords can be tried one after another.'
+    facts: [windows]
+    applies: 'has(facts.windows.lockoutThreshold)'
+    expr: 'facts.windows.lockoutThreshold > 0 && facts.windows.lockoutThreshold <= 10'
+    evidence: '{"lockoutThreshold": facts.windows.lockoutThreshold}'
+    fix:
+      text: 'Set "Account lockout threshold" to 10 attempts or fewer.'
+    controls: ["cis-controls-v8 4.1 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.accounts.blank-passwords
+    asset: server
+    severity: high
+    title: 'Accounts without a password cannot sign in over the network'
+    facts: [windows]
+    expr: 'facts.windows.blankPasswordsLocalOnly'
+    evidence: '{"blankPasswordsLocalOnly": facts.windows.blankPasswordsLocalOnly}'
+    fix:
+      text: 'Turn on "Accounts: Limit local account use of blank passwords to console logon only".'
+    controls: ["cis-controls-v8 5.2 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.accounts.auto-logon
+    asset: server
+    severity: high
+    title: 'Nobody is signed in automatically'
+    rationale: 'Automatic sign-in often keeps the password readable in the registry, and opens the computer to whoever reaches it.'
+    facts: [windows]
+    expr: '!facts.windows.autoLogon'
+    evidence: '{"autoLogon": facts.windows.autoLogon}'
+    fix:
+      text: 'Turn automatic sign-in off (AutoAdminLogon in Winlogon) and remove a saved DefaultPassword.'
+    controls: ["cis-controls-v8 4.1 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.uac.on
+    asset: server
+    severity: high
+    title: 'User Account Control is on'
+    rationale: 'Without it, every program an administrator starts has full rights.'
+    facts: [windows]
+    expr: 'facts.windows.uac'
+    evidence: '{"uac": facts.windows.uac}'
+    fix:
+      text: 'Set "User Account Control: Run all administrators in Admin Approval Mode" to Enabled and restart.'
+    controls: ["cis-controls-v8 5.4 partial", "iso27001-2022 A.8.2 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.lsa.protection
+    asset: server
+    severity: medium
+    title: 'The process that holds sign-in secrets is protected'
+    rationale: 'LSA protection keeps tools such as Mimikatz from reading passwords and hashes from memory.'
+    facts: [windows]
+    expr: 'facts.windows.lsaProtection >= 1'
+    evidence: '{"lsaProtection": facts.windows.lsaProtection}'
+    fix:
+      text: 'Set RunAsPPL to 1 under HKLM\SYSTEM\CurrentControlSet\Control\Lsa and restart. Check first that smart card or sign-in add-ons still load.'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.8 partial"]
+  - id: windows.lsa.wdigest
+    asset: server
+    severity: high
+    title: 'Passwords are not kept in memory as plain text'
+    facts: [windows]
+    expr: '!facts.windows.wdigest'
+    evidence: '{"wdigest": facts.windows.wdigest}'
+    fix:
+      text: 'Remove UseLogonCredential under the WDigest security provider, or set it to 0.'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.lsa.ntlm
+    asset: server
+    severity: medium
+    title: 'Only NTLM version 2 is used'
+    rationale: 'The older versions can be cracked in hours.'
+    facts: [windows]
+    applies: 'has(facts.windows.lmCompatibility)'
+    expr: 'facts.windows.lmCompatibility >= 3'
+    evidence: '{"lmCompatibility": facts.windows.lmCompatibility}'
+    fix:
+      text: 'Set "Network security: LAN Manager authentication level" to send NTLMv2 only, and refuse LM and NTLM.'
+    controls: ["cis-controls-v8 4.1 partial", "iso27001-2022 A.8.24 partial"]
+  - id: windows.lsa.anonymous
+    asset: server
+    severity: medium
+    title: 'Accounts are not listed to strangers'
+    facts: [windows]
+    expr: 'facts.windows.anonymousSam'
+    evidence: '{"anonymousSam": facts.windows.anonymousSam}'
+    fix:
+      text: 'Turn on "Network access: Do not allow anonymous enumeration of SAM accounts".'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.smb.version-1
+    asset: server
+    severity: high
+    title: 'SMB 1 is off'
+    rationale: 'Ransomware such as WannaCry spread through this file sharing protocol of the 1980s.'
+    facts: [windows]
+    applies: 'has(facts.windows.smb1)'
+    expr: '!facts.windows.smb1'
+    evidence: '{"smb1": facts.windows.smb1}'
+    fix:
+      text: 'Run Set-SmbServerConfiguration -EnableSMB1Protocol $false, and remove the feature SMB 1.0/CIFS File Sharing Support.'
+    controls: ["cis-controls-v8 4.8", "iso27001-2022 A.8.24 partial", "soc2-2017 CC6.8 partial"]
+  - id: windows.smb.server-signing
+    asset: server
+    severity: medium
+    title: 'File sharing requires signed traffic'
+    rationale: 'Without signatures, somebody on the network can pass on a sign-in to this computer as their own.'
+    facts: [windows]
+    expr: 'facts.windows.smbServerSigning'
+    evidence: '{"smbServerSigning": facts.windows.smbServerSigning}'
+    fix:
+      text: 'Run Set-SmbServerConfiguration -RequireSecuritySignature $true. Old scanners and NAS devices may not connect afterwards.'
+    controls: ["cis-controls-v8 3.10 partial", "iso27001-2022 A.8.24 partial", "soc2-2017 CC6.7 partial"]
+  - id: windows.smb.guest
+    asset: server
+    severity: medium
+    title: 'Shares are not opened as a guest'
+    facts: [windows]
+    expr: '!facts.windows.insecureGuest'
+    evidence: '{"insecureGuest": facts.windows.insecureGuest}'
+    fix:
+      text: 'Turn "Enable insecure guest logons" off (Computer Configuration > Network > Lanman Workstation).'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.network.llmnr
+    asset: server
+    severity: low
+    title: 'Names are not asked of everybody on the network'
+    rationale: 'With LLMNR, any computer nearby can answer for a server and collect sign-ins.'
+    facts: [windows]
+    expr: '!facts.windows.llmnr'
+    evidence: '{"llmnr": facts.windows.llmnr}'
+    fix:
+      text: 'Set "Turn off multicast name resolution" to Enabled (Computer Configuration > Network > DNS Client).'
+    controls: ["cis-controls-v8 4.8 partial"]
+  - id: windows.network.old-tls
+    asset: server
+    severity: low
+    title: 'TLS 1.0 and 1.1 are turned off'
+    rationale: 'Programs that use the encryption of Windows accept these outdated versions until they are turned off.'
+    facts: [os, windows]
+    applies: 'has(facts.os.server) && facts.os.server'
+    expr: 'size(facts.windows.oldTls) == 0'
+    evidence: '{"oldTls": facts.windows.oldTls}'
+    fix:
+      text: 'Set Enabled to 0 for TLS 1.0 and TLS 1.1 under SCHANNEL\Protocols, Server. Check old clients first.'
+    controls: ["cis-controls-v8 3.10 partial", "iso27001-2022 A.8.24 partial", "soc2-2017 CC6.7 partial"]
+  - id: windows.rdp.nla
+    asset: server
+    severity: high
+    title: 'Remote Desktop asks who it is before it opens'
+    rationale: 'Network Level Authentication keeps strangers away from the sign-in screen and the flaws behind it.'
+    facts: [windows]
+    applies: 'facts.windows.remoteDesktop'
+    expr: 'facts.windows.remoteDesktopNla'
+    evidence: '{"remoteDesktopNla": facts.windows.remoteDesktopNla}'
+    fix:
+      text: 'Tick "Require devices to use Network Level Authentication" in the Remote Desktop settings.'
+    controls: ["cis-controls-v8 4.1 partial", "iso27001-2022 A.8.5 partial", "soc2-2017 CC6.6 partial"]
+  - id: windows.install.elevated
+    asset: server
+    severity: high
+    title: 'Installers do not get full rights for everybody'
+    rationale: 'With this policy, every user can become an administrator through a prepared installer.'
+    facts: [windows]
+    expr: '!facts.windows.alwaysInstallElevated'
+    evidence: '{"alwaysInstallElevated": facts.windows.alwaysInstallElevated}'
+    fix:
+      text: 'Turn the policy "Always install with elevated privileges" off, for the computer and for users.'
+    controls: ["cis-controls-v8 5.4 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.autorun
+    asset: server
+    severity: low
+    title: 'Nothing starts from a stick or disc by itself'
+    facts: [windows]
+    expr: 'has(facts.windows.autorun) && facts.windows.autorun == 255'
+    evidence: '{"autorun": has(facts.windows.autorun) ? facts.windows.autorun : null}'
+    fix:
+      text: 'Set "Turn off Autoplay" to Enabled for all drives.'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.8 partial"]
+  - id: windows.lock
+    asset: server
+    severity: low
+    title: 'The screen locks after 15 minutes at most'
+    facts: [windows]
+    expr: 'has(facts.windows.lockAfterSeconds) && facts.windows.lockAfterSeconds > 0 && facts.windows.lockAfterSeconds <= 900'
+    evidence: '{"lockAfterSeconds": has(facts.windows.lockAfterSeconds) ? facts.windows.lockAfterSeconds : null}'
+    fix:
+      text: 'Set "Interactive logon: Machine inactivity limit" to 900 seconds or fewer.'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.1 partial"]
+  - id: windows.defender.real-time
+    asset: server
+    severity: high
+    title: 'Microsoft Defender checks files as they open'
+    facts: [windows]
+    applies: 'has(facts.windows.defender)'
+    expr: 'facts.windows.defender.realTime'
+    evidence: '{"defender": facts.windows.defender}'
+    fix:
+      text: 'Turn Real-time protection on in Windows Security.'
+    controls: ["cis-controls-v8 4.1 partial", "soc2-2017 CC6.8"]
+  - id: windows.defender.definitions
+    asset: server
+    severity: medium
+    title: 'Microsoft Defender knows the threats of this week'
+    facts: [windows]
+    applies: 'has(facts.windows.defender)'
+    expr: 'facts.windows.defender.definitionsAgeDays <= 7'
+    evidence: '{"defender": facts.windows.defender}'
+    fix:
+      text: 'Run Update-MpSignature, and check why Windows Update does not bring definitions.'
+    controls: ["soc2-2017 CC6.8 partial"]
+  - id: windows.log.script-blocks
+    asset: server
+    severity: low
+    title: 'PowerShell records the scripts it runs'
+    rationale: 'Without it, nothing tells afterwards what an attacker ran.'
+    facts: [windows]
+    expr: 'facts.windows.scriptBlockLogging'
+    evidence: '{"scriptBlockLogging": facts.windows.scriptBlockLogging}'
+    fix:
+      text: 'Set "Turn on PowerShell Script Block Logging" to Enabled.'
+    controls: ["cis-controls-v8 8.2 partial", "soc2-2017 CC7.2 partial"]
+  - id: windows.log.size
+    asset: server
+    severity: low
+    title: 'The Security log keeps at least 192 MB'
+    rationale: 'A small log is overwritten within hours on a busy computer.'
+    facts: [windows]
+    applies: 'has(facts.windows.securityLogBytes)'
+    expr: 'facts.windows.securityLogBytes >= 196608 * 1024'
+    evidence: '{"securityLogBytes": facts.windows.securityLogBytes}'
+    fix:
+      text: 'Run wevtutil sl Security /ms:201326592.'
+    controls: ["cis-controls-v8 8.2 partial", "soc2-2017 CC7.2 partial"]
+  - id: windows.audit.sign-ins
+    asset: server
+    severity: medium
+    title: 'Sign-ins are recorded, failed ones too'
+    facts: [windows]
+    applies: 'has(facts.windows.audit)'
+    expr: 'has(facts.windows.audit.logon) && facts.windows.audit.logon == 3'
+    evidence: '{"audit": facts.windows.audit}'
+    fix:
+      text: 'Run auditpol /set /subcategory:"{0CCE9215-69AE-11D9-BED3-505054503030}" /success:enable /failure:enable.'
+    controls: ["cis-controls-v8 8.2 partial", "soc2-2017 CC7.2 partial"]
+  - id: windows.audit.accounts
+    asset: server
+    severity: medium
+    title: 'Changes to accounts and groups are recorded'
+    facts: [windows]
+    applies: 'has(facts.windows.audit)'
+    expr: 'has(facts.windows.audit.userManagement) && facts.windows.audit.userManagement in [1, 3] && has(facts.windows.audit.groupManagement) && facts.windows.audit.groupManagement in [1, 3]'
+    evidence: '{"audit": facts.windows.audit}'
+    fix:
+      text: 'Turn on auditing of User Account Management and Security Group Management in the advanced audit policy.'
+    controls: ["cis-controls-v8 8.2 partial", "soc2-2017 CC7.2 partial"]
+  - id: windows.firewall.on
+    asset: server
+    severity: high
+    title: 'Windows Firewall is on for every kind of network'
+    facts: [firewall]
+    expr: 'size(facts.firewall.off) == 0'
+    evidence: '{"off": facts.firewall.off}'
+    fix:
+      text: 'Run Set-NetFirewallProfile -All -Enabled True.'
+    controls: ["cis-controls-v8 4.4", "soc2-2017 CC6.6 partial"]
+  - id: windows.firewall.incoming
+    asset: server
+    severity: high
+    title: 'Windows Firewall blocks what no rule allows'
+    facts: [firewall]
+    expr: 'facts.firewall.chains.all(c, c.policy != "accept")'
+    evidence: '{"profiles": facts.firewall.chains}'
+    fix:
+      text: 'Run Set-NetFirewallProfile -All -DefaultInboundAction Block.'
+    controls: ["cis-controls-v8 4.4", "soc2-2017 CC6.6 partial"]
+  - id: windows.time.sync
+    asset: server
+    severity: low
+    title: 'The clock is set from a time server'
+    facts: [time]
+    applies: 'has(facts.time.ntp)'
+    expr: 'facts.time.ntp'
+    evidence: '{"ntp": facts.time.ntp}'
+    fix:
+      text: 'Turn on "Set time automatically", or the service Windows Time.'
+    controls: ["cis-controls-v8 8.4"]
+  - id: windows.services.print-spooler
+    asset: server
+    severity: medium
+    title: 'A server that does not print does not run the print spooler'
+    facts: [os, units]
+    applies: 'has(facts.os.server) && facts.os.server'
+    expr: '!("Spooler" in facts.units.active)'
+    evidence: '{"spooler": "Spooler" in facts.units.active}'
+    fix:
+      text: 'Stop and disable the service Print Spooler, unless the server shares printers. It had serious flaws such as PrintNightmare.'
+    controls: ["cis-controls-v8 4.8"]
+benchmarks:
+  - id: windows-l1
+    name: Windows hardening L1
+    asset: server
+    checks: [windows.accounts.guest, windows.accounts.password-length, windows.accounts.password-reversible, windows.accounts.lockout, windows.accounts.blank-passwords, windows.accounts.auto-logon, windows.uac.on, windows.lsa.protection, windows.lsa.wdigest, windows.lsa.ntlm, windows.lsa.anonymous,
+      windows.smb.version-1, windows.smb.server-signing, windows.smb.guest, windows.network.llmnr, windows.network.old-tls, windows.rdp.nla,
+      windows.install.elevated, windows.autorun, windows.lock, windows.defender.real-time, windows.defender.definitions, windows.log.script-blocks,
+      windows.log.size, windows.audit.sign-ins, windows.audit.accounts, windows.firewall.on, windows.firewall.incoming, windows.time.sync,
+      windows.services.print-spooler]
+  - id: sca-windows
+    name: "Assessment: Windows"
+    asset: server
+    checks: [windows.accounts.guest, windows.accounts.password-length, windows.accounts.password-reversible, windows.accounts.lockout, windows.accounts.blank-passwords, windows.accounts.auto-logon, windows.uac.on, windows.lsa.protection, windows.lsa.wdigest, windows.lsa.ntlm, windows.lsa.anonymous,
+      windows.smb.version-1, windows.smb.server-signing, windows.smb.guest, windows.network.llmnr, windows.network.old-tls, windows.rdp.nla,
+      windows.install.elevated, windows.autorun, windows.lock, windows.defender.real-time, windows.defender.definitions, windows.log.script-blocks,
+      windows.log.size, windows.audit.sign-ins, windows.audit.accounts, windows.firewall.on, windows.firewall.incoming, windows.time.sync,
+      windows.services.print-spooler]

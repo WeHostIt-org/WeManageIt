@@ -119,6 +119,10 @@ func target(c Connection, v verdict) terminals.RemoteTarget {
 		Clipboard: v.Controls.Clipboard, ClipboardKB: v.Controls.ClipboardKB, FileTransfer: v.Controls.FileTransfer, TransferMB: v.Controls.TransferMB,
 		Audio: v.Controls.Audio, Drive: v.Controls.Drive, Resize: !v.Controls.FixedSize, VNCWithoutCredential: v.Controls.VNCWithoutCredential,
 		SharedTyping: v.Controls.SharedTyping, Commands: v.Controls.Commands, BlockedExtensions: v.Controls.BlockedExtensions, ScanDownloads: v.Controls.ScanFiles}
+	if t.Host == "" && terminals.Graphical(c.Protocol) {
+		// Not the agent's shell: the server's own desktop.
+		t.Host = desktopHost(c)
+	}
 	if v.Grant != nil {
 		t.Grant = v.Grant.ID
 		if v.Grant.ExpiresAt != nil {

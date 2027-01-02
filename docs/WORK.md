@@ -410,6 +410,8 @@ Choose **Select** above the board to move several cards together or take them ou
 
 **Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away.
 
+**Collapsing finished work.** The heading of a column whose statuses all count as done has a **Collapse** button. It shrinks the column to a strip with its name and number of cards, which leaves more room for the other columns. Choose the strip to open it again. Cards can still be moved to a collapsed column, also by dropping them on the strip. Your browser remembers the choice for each board; it changes nothing for anyone else.
+
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
 ## Backlog and Sprints

@@ -8,6 +8,7 @@ import {
   type Epic,
   type OutlineItem,
   type QuickFilter,
+  type Status,
 } from "./model";
 
 /** neighbours are the cards a dropped card ranks beside: the nearest of its
@@ -170,6 +171,24 @@ export function blockedColumns(
       ? []
       : [i],
   );
+}
+
+/** isDoneColumn says whether a column holds finished work only. A status of
+ * another project is not among the statuses; its cards say what it is. */
+export function isDoneColumn(
+  column: Pick<BoardColumn, "statusIds">,
+  statuses: Pick<Status, "id" | "category">[],
+  cards: Pick<Card, "statusId" | "statusCategory">[],
+) {
+  const categories = [
+    ...statuses
+      .filter((s) => column.statusIds.includes(s.id))
+      .map((s) => s.category),
+    ...cards
+      .filter((c) => column.statusIds.includes(c.statusId))
+      .map((c) => c.statusCategory),
+  ];
+  return categories.length > 0 && categories.every((c) => c === "done");
 }
 
 /** OutlineNode is an initiative or epic with what it holds. */

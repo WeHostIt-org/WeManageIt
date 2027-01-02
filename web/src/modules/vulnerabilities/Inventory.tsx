@@ -525,6 +525,18 @@ export function AdvisoryData({
               Download the advisory database when it is due (off for offline
               installations)
             </label>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!settings.skipPrograms}
+                onChange={(e) =>
+                  setSettings({ ...settings, skipPrograms: !e.target.checked })
+                }
+              />
+              Look up common programs on Windows computers in the National
+              Vulnerability Database (sends their names and versions, nothing
+              else)
+            </label>
             <Field
               label="Database mirror"
               hint="Optional registry repository, such as registry.example.org/mirror/trivy-db:2."

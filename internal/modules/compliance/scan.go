@@ -53,7 +53,7 @@ type Scan struct {
 
 // defaultBenchmarks run on an asset kind when no assignment selects it.
 var defaultBenchmarks = map[string][]string{
-	"server":      {"linux-l1", "docker-host"},
+	"server":      {"linux-l1", "docker-host", "windows-l1"},
 	"container":   {"docker-containers"},
 	"k8s-cluster": {"kubernetes-api"},
 	"endpoint":    {"tls-endpoints"},
@@ -121,7 +121,33 @@ func (m *Module) benchmarksFor(ctx context.Context, a AssetInfo, only []string) 
 			}
 		}
 	}
+	if a.Kind == "server" {
+		out = m.forSystem(ctx, a.Environment, out)
+	}
 	return out, from, nil
+}
+
+// forSystem leaves out the checks that are about another system than the
+// server's: those of Linux and its Docker daemon on Windows, and those of
+// Windows elsewhere. A benchmark without any left does not run.
+func (m *Module) forSystem(ctx context.Context, environment string, benches []Benchmark) []Benchmark {
+	var windows bool
+	_ = m.DB.QueryRow(ctx, `SELECT a.install=$2 FROM environments e JOIN agents a ON a.id::text=substr(e.endpoint,9) WHERE e.id::text=$1 AND e.endpoint LIKE 'agent://%'`, environment, agentprotocol.InstallWindows).Scan(&windows)
+	out := []Benchmark{}
+	for _, b := range benches {
+		had := len(b.Checks)
+		b.Checks = slices.DeleteFunc(slices.Clone(b.Checks), func(id string) bool {
+			if windows {
+				return strings.HasPrefix(id, "linux.") || strings.HasPrefix(id, "docker.")
+			}
+			return strings.HasPrefix(id, "windows.")
+		})
+		if windows && (b.Source == "lynis" || b.Source == "openscap") || had > 0 && len(b.Checks) == 0 {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // families lists the fact families a set of benchmarks needs.

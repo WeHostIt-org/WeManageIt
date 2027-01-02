@@ -56,6 +56,8 @@ export type Settings = {
   fullScan?: "off" | "daily" | "weekly";
   fullScanTime?: string;
   fullScanDay?: number;
+  // Keeps programs on Windows computers from being looked up at NVD.
+  skipPrograms?: boolean;
   version: number;
 };
 export type Overview = {

@@ -42,6 +42,7 @@ import NewScript, {
   type RuntimeInfo,
 } from "./NewScript";
 import { useList } from "../../lib/liststate";
+import { useLeaveGuard } from "../../components/useLeaveGuard";
 import { ReadStatus } from "../../components/ListState";
 import type { Environment } from "../../lib/api";
 import SchemaForm, {
@@ -474,6 +475,7 @@ export default function Actions({
     }
   }
   const dirty = !!draft && snapshot(draft) !== baseline;
+  useLeaveGuard(dirty, "This Script");
   const body = (d: Editing) => ({
     name: d.name,
     description: d.description,

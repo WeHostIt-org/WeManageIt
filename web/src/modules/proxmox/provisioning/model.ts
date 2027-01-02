@@ -155,6 +155,8 @@ export type CreateInput = {
   start: boolean;
   /** A random console password, kept as the break-glass password. */
   consoleLogin: boolean;
+  /** Installs the WeManageIt agent in a guest from a Windows template. */
+  installAgent?: boolean;
   dryRun?: boolean;
   confirm?: string;
   expose?: ExposeInput;

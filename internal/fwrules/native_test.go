@@ -80,7 +80,7 @@ func TestNativeRefuses(t *testing.T) {
 		}
 	}
 	for _, e := range NativeEngines {
-		if e != Firewalld {
+		if e != Firewalld && e != Windows {
 			if _, err := Normalize(Ruleset{Engine: e, Rules: []Rule{iface}}); err != nil {
 				t.Errorf("%s: %v", e, err)
 			}

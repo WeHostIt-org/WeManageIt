@@ -129,6 +129,9 @@ func (m *Module) checkHost(ctx context.Context, env environments.Environment, ar
 	if err != nil {
 		return err
 	}
+	if m.onWindows(ctx, env.Endpoint) {
+		return m.checkWindowsHost(ctx, env.ID, env.Name, hostArtifact, findings, p)
+	}
 	queries := []agentprotocol.CandidateQuery{}
 	seen := map[string]bool{}
 	for _, f := range findings {

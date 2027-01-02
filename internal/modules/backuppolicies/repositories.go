@@ -34,7 +34,7 @@ func validURL(u string) bool {
 	if u == "" || len(u) > 2048 || strings.ContainsAny(u, "\x00\r\n") || strings.HasPrefix(u, "-") {
 		return false
 	}
-	if strings.HasPrefix(u, "/") || filepath.IsAbs(u) {
+	if strings.HasPrefix(u, "/") || filepath.IsAbs(u) || absolute(u) {
 		return true
 	}
 	return slices.ContainsFunc(schemes, func(s string) bool { return strings.HasPrefix(u, s) && len(u) > len(s) })

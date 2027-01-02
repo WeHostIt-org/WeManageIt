@@ -390,6 +390,7 @@ func (m *Module) Register(private, public *http.ServeMux) {
 	private.HandleFunc("POST /api/agents/install/review", m.reviewInstall)
 	private.HandleFunc("POST /api/agents/{id}/options-command", m.optionsCommand)
 	public.HandleFunc("GET /agent/v1/install.sh", m.serveInstallScript)
+	public.HandleFunc("GET /agent/v1/install.ps1", m.serveWindowsScript)
 	public.HandleFunc("GET /agent/v1/recovery-hook.sh", m.serveRecoveryHook)
 	public.HandleFunc("GET /agent/v1/download/{platform}", m.serveAgentBinary)
 	public.HandleFunc("POST /agent/v1/enroll", m.enroll)

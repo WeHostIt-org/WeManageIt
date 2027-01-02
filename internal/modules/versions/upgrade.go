@@ -192,7 +192,7 @@ func agentEligibility(kind, container, image, install string) Eligibility {
 	switch {
 	case kind == "kubernetes":
 		return Eligibility{Reason: "Upgrade a Kubernetes agent with its Helm chart or manifest"}
-	case install == "systemd":
+	case install == agentprotocol.InstallSystemd || install == agentprotocol.InstallWindows:
 		return Eligibility{Eligible: true, Method: "native"}
 	case container == "none":
 		return Eligibility{Reason: "This agent does not run in a container, and it is either from before in-app upgrades of system services or not the wemanageit-agent service; upgrade it on the server with install.sh --upgrade"}
@@ -576,7 +576,7 @@ var (
 // system service replace their binary instead (upgradeNative).
 func (m *Module) upgradeAgent(ctx context.Context, u Upgrade, want ManifestImage) error {
 	var install, platform, version string
-	if err := m.DB.QueryRow(ctx, `SELECT install,platform,version FROM agents WHERE id=$1`, u.Target).Scan(&install, &platform, &version); err == nil && install == "systemd" {
+	if err := m.DB.QueryRow(ctx, `SELECT install,platform,version FROM agents WHERE id=$1`, u.Target).Scan(&install, &platform, &version); err == nil && (install == agentprotocol.InstallSystemd || install == agentprotocol.InstallWindows) {
 		return m.upgradeNative(ctx, u, platform, version)
 	}
 	out := upgradeLog{m, u.ID}
@@ -771,7 +771,7 @@ func keys(m map[string]bool) []string {
 var nativeTimeout = 5 * time.Minute
 
 // binaryName is a platform Core serves agent binaries for.
-var binaryName = regexp.MustCompile(`^linux-(amd64|arm64|arm)$`)
+var binaryName = regexp.MustCompile(`^(linux-(amd64|arm64|arm)|windows-(amd64|arm64))$`)
 
 // binaryPlatform is the name Core serves an agent binary under for a
 // platform an agent reports (linux/amd64 → linux-amd64).
@@ -790,7 +790,11 @@ func (m *Module) nativeBinary(ctx context.Context, platform string) (file, manif
 	name := binaryPlatform(platform)
 	want, ok := man.Binaries[name]
 	if !ok {
-		return "", "", "", fmt.Errorf("Release %s has no signed agent binary for %s; upgrade this agent on the server with install.sh --upgrade", m.Current, name)
+		how := "upgrade this agent on the server with install.sh --upgrade"
+		if strings.HasPrefix(name, "windows-") {
+			how = "run the install command on the computer again after Core is upgraded"
+		}
+		return "", "", "", fmt.Errorf("Release %s has no signed agent binary for %s; %s", m.Current, name, how)
 	}
 	dir := m.AgentDir
 	if dir == "" {
@@ -800,6 +804,9 @@ func (m *Module) nativeBinary(ctx context.Context, platform string) (file, manif
 		return "", "", "", errors.New("This Core has no agent binaries (AGENT_DIR)")
 	}
 	file = filepath.Join(dir, "wemanageit-agent-"+name)
+	if strings.HasPrefix(name, "windows-") {
+		file += ".exe"
+	}
 	f, err := os.Open(file)
 	if err != nil {
 		return "", "", "", fmt.Errorf("This Core has no agent binary for %s", name)
@@ -843,6 +850,10 @@ func (m *Module) upgradeNative(ctx context.Context, u Upgrade, platform, agentVe
 	}
 	m.stage(u.ID, "reconnect")
 	fmt.Fprintln(out, "Waiting for the agent to restart and reconnect.")
+	log := "journalctl -u wemanageit-agent-upgrade-*"
+	if strings.HasPrefix(name, "windows-") {
+		log = `C:\ProgramData\WeManageIt Agent\upgrade\helper.log`
+	}
 	deadline := time.Now().Add(nativeTimeout + time.Minute)
 	for time.Now().Before(deadline) {
 		select {
@@ -856,9 +867,9 @@ func (m *Module) upgradeNative(ctx context.Context, u Upgrade, platform, agentVe
 		}
 		switch note {
 		case u.ID + ":rolled-back":
-			return &rolledBack{"The new agent did not reach Core in time; the previous version runs again (see journalctl -u wemanageit-agent-upgrade-* on the server)"}
+			return &rolledBack{"The new agent did not reach Core in time; the previous version runs again (see " + log + " on the server)"}
 		case u.ID + ":failed":
-			return errors.New("The upgrade helper failed on the server; see journalctl -u wemanageit-agent-upgrade-* there")
+			return errors.New("The upgrade helper failed on the server; see " + log + " there")
 		}
 		if current == newVersion {
 			fmt.Fprintf(out, "The agent reconnected with %s.\n", current)

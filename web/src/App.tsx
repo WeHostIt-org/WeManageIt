@@ -258,10 +258,12 @@ import {
   quickAccess,
   setQuickAccess,
   type QuickAccessEntry,
+  openHref,
 } from "./lib/quickaccess";
 import FavouritesBlock from "./components/FavouritesBlock";
 import { useLive } from "./lib/live";
-import { stackOf, stacksHash } from "./modules/stacks/address";
+import { forgetScroll } from "./lib/remember";
+import { stacksHash } from "./modules/stacks/address";
 import { forgetBrowser, refreshDevice } from "./lib/push";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
@@ -360,7 +362,7 @@ import {
   visible,
   type SectionView,
 } from "./lib/sections";
-import { cameFrom, opensIn, placeOf, setHere } from "./lib/place";
+import { cameFrom, holdsOpen, opensIn, placeOf, setHere } from "./lib/place";
 import { GuestBar } from "./components/GuestBar";
 import { isProjectPage, routeEvent } from "./lib/workroute";
 import { WorkCreateButton, WorkNav } from "./modules/work/WorkNav";
@@ -1035,6 +1037,22 @@ export default function App() {
   const retryNow = useRef<() => void>(() => {});
   // Scroll positions of list pages, restored when a resource page closes.
   const scrolls = useRef<Partial<Record<Page, number>>>({});
+  // The sidebar opens a page at its main screen, also the page on screen:
+  // visit draws that one anew, and afresh says the next address is such a
+  // choice.
+  const [visit, setVisit] = useState(0),
+    afresh = useRef(false);
+  function restart(p: Page) {
+    delete scrolls.current[p];
+    forgetScroll();
+    setVisit((v) => v + 1);
+  }
+  useEffect(() => {
+    if (!visit) return;
+    // The page that went kept its scroll position on the way out.
+    forgetScroll();
+    window.scrollTo(0, 0);
+  }, [visit]);
   const pageRef = useRef(page);
   pageRef.current = page;
   // What hash navigation needs to place a plugin's page in an area (App's
@@ -1111,7 +1129,9 @@ export default function App() {
       // Back, Forward or a link away from a Settings category with unsaved
       // changes asks first; staying puts the address back.
       const next = location.hash,
-        back = shownHash.current;
+        back = shownHash.current,
+        fresh = afresh.current;
+      afresh.current = false;
       // Elsewhere, a page holding unsaved input (lib/leave-guard) asks before
       // another page opens; moves within the page are its own to ask about.
       const leavesPage =
@@ -1125,15 +1145,15 @@ export default function App() {
         return leave(
           () => {
             shownHash.current = next;
-            apply();
+            apply(fresh);
           },
           () => history.pushState(null, "", back),
         );
       shownHash.current = next;
-      apply();
+      apply(fresh);
       setHere(next);
     };
-    const apply = () => {
+    const apply = (fresh: boolean) => {
       setSettingsLink(location.hash);
       const w = wikiFromLocation();
       setWiki(w);
@@ -1153,6 +1173,7 @@ export default function App() {
         return;
       }
       const next = pageFromLocation();
+      if (fresh && next === pageRef.current) restart(next);
       setMissing(missingRoute());
       setDetail((open) => {
         if (open && next === pageRef.current) {
@@ -1749,6 +1770,23 @@ export default function App() {
   ) {
     guarded(() => openPluginNow(id, tab, inArea, connection));
   }
+  // The sidebar opens a plugin's page, or a tab of its area, from its start.
+  function pluginFromNav(
+    id: string,
+    tab: string,
+    inArea: WorkspaceArea,
+    connection?: string,
+  ) {
+    guarded(() => {
+      if (
+        page === "Plugin" &&
+        pluginRoute?.id === id &&
+        (!tab || tab === ownTab?.id)
+      )
+        restart("Plugin");
+      openPluginNow(id, tab, inArea, connection);
+    });
+  }
   // placeHere is the area the address on screen shows in: the one its
   // history entry keeps, else where the person is (lib/place.ts). It writes
   // the answer to the entry, with the way back, so Back finds it.
@@ -1797,17 +1835,33 @@ export default function App() {
   function goTo(p: Page, to?: WorkspaceArea) {
     openPage(p, to ?? homeOf(p));
   }
-  function openPage(p: Page, moveTo?: WorkspaceArea) {
+  function openPage(p: Page, moveTo?: WorkspaceArea, fresh = false) {
     if (p === "Settings") return openSettings();
     // A standalone app's home stands in for the Overview it does not have.
     const to =
       p === "Overview" && !pageServed(edition, p) ? homeRef.current : p;
     if (to === "Settings") return openSettings();
-    guarded(() => goNow(to, moveTo && (to === p ? moveTo : homeOf(to))));
+    guarded(() => goNow(to, moveTo && (to === p ? moveTo : homeOf(to)), fresh));
   }
   // Create Issue in Work's sidebar: the project it starts in, or closed.
   const [workCreate, setWorkCreate] = useState<string | null>(null);
-  function goNow(p: Exclude<Page, "Settings">, moveTo?: WorkspaceArea) {
+  function goNow(
+    p: Exclude<Page, "Settings">,
+    moveTo?: WorkspaceArea,
+    fresh = false,
+  ) {
+    if (fresh) {
+      // Nothing another page handed this one, nor what was open on it.
+      setContainerQuery("");
+      setFindingFocus(undefined);
+      setBackupServer(undefined);
+      setBackupTab(undefined);
+      setHomeFolder(undefined);
+      setOpenAction("");
+      setOpenSession("");
+      setContentFile("");
+      if (p === page) restart(p);
+    }
     setWiki(null);
     setDetail(null);
     setMissing(null);
@@ -1820,6 +1874,7 @@ export default function App() {
       moves = !!moveTo && moveTo !== area;
     if (
       moves ||
+      (fresh && (location.hash !== hash || holdsOpen(history.state))) ||
       location.hash.split("?")[0] !== hash.split("?")[0] ||
       (copiedIn(area, p) && areaOfHash(location.hash) !== areaOfHash(hash))
     )
@@ -2983,16 +3038,22 @@ export default function App() {
       area === "Integrations"
         ? []
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
-  // The sidebar opens a page afresh, without what another page handed it.
+  // The sidebar opens a page at its main screen, also when it is the one
+  // on screen with something open in it.
   function openFromNav(p: Page, inArea?: WorkspaceArea) {
-    // With a Stack open beside it, that is the list alone.
-    if (p === "Compose stacks" && stackOf(location.hash))
-      history.pushState(null, "", pageHash(p));
-    setContainerQuery("");
-    setFindingFocus(undefined);
-    setBackupServer(undefined);
-    setBackupTab(undefined);
-    goTo(p, inArea);
+    openPage(p, inArea ?? homeOf(p), true);
+  }
+  // openAt is openFromNav for an address: a star, or a Work project.
+  function openAt(href: string) {
+    if (href.startsWith("#") && location.hash !== href) afresh.current = true;
+    else if (location.hash === href)
+      return guarded(() => {
+        if (holdsOpen(history.state)) history.pushState(null, "", href);
+        restart(page);
+        setWiki(null);
+        setMobile(false);
+      });
+    openHref(href);
   }
   // An area's own tabs of pages that live in another (areaCopies): those
   // the person may open and has not hidden there.
@@ -3035,7 +3096,7 @@ export default function App() {
             words: [p.manifest.name, "plugin"],
             icon: Puzzle,
             current: page === "Plugin" && pluginRoute?.id === p.id,
-            open: () => openPlugin(p.id, "", a),
+            open: () => pluginFromNav(p.id, "", a),
           })),
       ],
     })),
@@ -3050,7 +3111,7 @@ export default function App() {
         words: [p.manifest.name, "plugin"],
         icon: tabIcon(t.icon),
         current: p === inOwn && t.id === ownTab?.id,
-        open: () => openPlugin(p.id, t.id, area),
+        open: () => pluginFromNav(p.id, t.id, area),
       })),
     })),
   ];
@@ -3083,6 +3144,7 @@ export default function App() {
     wiki,
     pluginRoute,
     searchRoute,
+    visit,
   ]);
   const width = routeWidth({
     page,
@@ -3180,6 +3242,7 @@ export default function App() {
           <X />
         </button>
         <FavouritesBlock
+          onOpen={openAt}
           area={navArea}
           collapsed={collapsed}
           iconOf={(p) => servedNav.find(([x]) => x === p)?.[1]}
@@ -3243,7 +3306,7 @@ export default function App() {
                   aria-current={current ? "page" : undefined}
                   className={current ? "active" : ""}
                   onClick={() =>
-                    openPlugin(inOwn.id, t.id, area, pluginRoute?.connection)
+                    pluginFromNav(inOwn.id, t.id, area, pluginRoute?.connection)
                   }
                 >
                   <Icon size={19} aria-hidden />
@@ -3259,7 +3322,8 @@ export default function App() {
             collapsed={collapsed}
             createHere={classicHeader}
             approvals={search.pages.includes("Approvals")}
-            go={go}
+            go={(p) => openPage(p, undefined, true)}
+            openAt={openAt}
             onCreate={(project) => {
               setMobile(false);
               setWorkCreate(project);
@@ -3307,7 +3371,7 @@ export default function App() {
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
                     title={collapsed ? p.manifest.page!.title : undefined}
-                    onClick={() => openPlugin(p.id, "", "Integrations")}
+                    onClick={() => pluginFromNav(p.id, "", "Integrations")}
                   >
                     <Puzzle size={19} aria-hidden />
                     <span className="nav-text">{p.manifest.page!.title}</span>
@@ -3370,7 +3434,7 @@ export default function App() {
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
                     title={collapsed ? p.manifest.page!.title : undefined}
-                    onClick={() => openPlugin(p.id, "", area)}
+                    onClick={() => pluginFromNav(p.id, "", area)}
                   >
                     <Puzzle size={19} aria-hidden />
                     <span className="nav-text">{p.manifest.page!.title}</span>
@@ -3612,6 +3676,7 @@ export default function App() {
               {/* Pages load on first use (see named above); a page the
                   edition leaves out says so in its place. */}
               <PageSuspense
+                key={visit}
                 instead={
                   pageTrimmed ? (
                     notIncluded(page === "Plugin" ? "Plugins" : pageTitle(page))

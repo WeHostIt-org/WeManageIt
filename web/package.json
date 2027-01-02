@@ -24,6 +24,7 @@
     "test:review-steps": "node tests/review-steps.mjs",
     "test:browse-first": "node tests/browse-first.mjs",
     "test:stack-services": "node tests/stack-services.mjs",
+    "test:sidebar-main-screen": "node tests/sidebar-main-screen.mjs",
     "test:in-place": "node tests/in-place.mjs",
     "test:item-stars": "node tests/item-stars.mjs",
     "test:chatops-panel": "node tests/chatops-panel.mjs",

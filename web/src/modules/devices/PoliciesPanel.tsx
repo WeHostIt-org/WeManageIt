@@ -333,6 +333,9 @@ function PolicyDialog({
                   secureBoot: spec.secureBoot,
                   securityUpdates: spec.securityUpdates,
                   restarted: spec.restarted,
+                  antivirus: spec.antivirus,
+                  firewall: spec.firewall,
+                  supported: spec.supported,
                   reportDays: spec.reportDays,
                 }
               : kind === "script"
@@ -356,6 +359,9 @@ function PolicyDialog({
       | "secureBoot"
       | "securityUpdates"
       | "restarted"
+      | "antivirus"
+      | "firewall"
+      | "supported"
       | "catchUp",
     label: string,
   ) => (
@@ -441,6 +447,14 @@ function PolicyDialog({
             {check("secureBoot", "Secure Boot is on")}
             {check("securityUpdates", "No security update waits")}
             {check("restarted", "No restart is needed")}
+          </fieldset>
+        )}
+        {kind === "security" && (
+          <fieldset>
+            <legend>Windows Only</legend>
+            {check("antivirus", "An antivirus is on and up to date")}
+            {check("firewall", "The firewall is on for every network")}
+            {check("supported", "Microsoft still gives security updates")}
           </fieldset>
         )}
         {(kind === "software" || kind === "security") && (
