@@ -173,6 +173,7 @@ If the new version does not become ready: stop it, restore `pre-upgrade.sql.gz` 
 
 ### Upgrade notes
 
+- **1.53.0: audit entries name their format.** Audit entries forwarded as JSON, and the JSON lines export, have two new fields, `schema` and `product` ([One format across products](AUDIT.md#one-format-across-products)). Nothing is renamed or removed, so a SIEM rule that reads the old fields keeps working.
 - **1.46.0: Network Quality.** On its first start Core adds seven tables whose names begin with `netmesh_`. Nothing is measured until an agent is started with `-network-probes` and a group is made; agents need this release to do it. See [Network Quality](NETWORK-QUALITY.md).
 - **1.46.0: Delivery Metrics.** On its first start Core adds five tables whose names begin with `delivery_metric` and copies up to two years of finished deployments from the change ledger into them, a thousand a minute. For Git Stacks it then fetches each deployed commit once to learn its time, at most five a minute. See [Delivery Metrics](DELIVERY-METRICS.md).
 - **1.46.0: Work webhooks have a new address.** GitLab and other systems could not deliver to `/api/work/hooks/<id>`, because Core asks for a header there that they do not send. Incoming webhooks now have the address `/hooks/work/<id>`: copy it from the project's **Integrations** tab into the sender. Secrets stay the same, and the old address keeps working for senders that send `X-WMI-Request: 1`. See [Work](WORK.md#webhooks).
