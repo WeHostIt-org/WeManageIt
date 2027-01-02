@@ -14478,6 +14478,8 @@ pub struct AppConnection {
     pub name: ::std::string::String,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
     pub scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "signIn")]
+    pub sign_in: bool,
 }
 
 /// `AppDefault` in the OpenAPI contract.
@@ -36456,6 +36458,8 @@ pub struct ConnectedApp {
     pub scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
     #[serde(rename = "secretChangedAt")]
     pub secret_changed_at: ::std::string::String,
+    #[serde(rename = "signIn")]
+    pub sign_in: bool,
 }
 
 /// `ConnectedAppInput` in the OpenAPI contract.
@@ -36472,6 +36476,8 @@ pub struct ConnectedAppInput {
     pub redirect_uri: ::std::string::String,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
     pub scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "signIn", skip_serializing_if = "::std::option::Option::is_none")]
+    pub sign_in: ::std::option::Option<bool>,
 }
 
 /// `ConnectedAppRedirect` in the OpenAPI contract.
@@ -36492,6 +36498,12 @@ pub struct ConnectedAppRequest {
     pub code_challenge: ::std::string::String,
     #[serde(rename = "codeChallengeMethod")]
     pub code_challenge_method: ::std::string::String,
+    #[serde(rename = "maxAge", skip_serializing_if = "::std::option::Option::is_none")]
+    pub max_age: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "nonce", skip_serializing_if = "::std::option::Option::is_none")]
+    pub nonce: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "prompt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub prompt: ::std::option::Option<::std::string::String>,
     #[serde(rename = "redirectUri")]
     pub redirect_uri: ::std::string::String,
     #[serde(rename = "responseType")]
@@ -36510,12 +36522,16 @@ pub struct ConnectedAppReview {
     pub description: ::std::string::String,
     #[serde(rename = "idleDays")]
     pub idle_days: i64,
+    #[serde(rename = "known")]
+    pub known: bool,
     #[serde(rename = "name")]
     pub name: ::std::string::String,
     #[serde(rename = "returnTo")]
     pub return_to: ::std::string::String,
     #[serde(rename = "scopes", skip_serializing_if = "::std::option::Option::is_none")]
     pub scopes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "signIn")]
+    pub sign_in: bool,
     #[serde(rename = "username")]
     pub username: ::std::string::String,
 }
@@ -36528,6 +36544,8 @@ pub struct ConnectedAppSecret {
     pub client_id: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
+    #[serde(rename = "issuer")]
+    pub issuer: ::std::string::String,
     #[serde(rename = "secret")]
     pub secret: ::std::string::String,
 }

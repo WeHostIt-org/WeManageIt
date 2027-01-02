@@ -8,18 +8,25 @@ export type ConnectedApp = {
   description: string;
   redirectUri: string;
   scopes: string[];
+  signIn: boolean;
   enabled: boolean;
   createdBy: string;
   createdAt: string;
   secretChangedAt: string;
   people: number;
 };
-export type AppSecret = { id: string; clientId: string; secret: string };
+export type AppSecret = {
+  id: string;
+  clientId: string;
+  secret: string;
+  issuer?: string;
+};
 export type AppConnection = {
   id: string;
   name: string;
   description: string;
   scopes: string[];
+  signIn: boolean;
   enabled: boolean;
   createdAt: string;
   lastUsed: string | null;
@@ -31,6 +38,8 @@ export type AppReview = {
   returnTo: string;
   username: string;
   idleDays: number;
+  signIn: boolean;
+  known: boolean;
 };
 export type AppRequest = {
   responseType: string;
@@ -40,6 +49,9 @@ export type AppRequest = {
   state: string;
   codeChallenge: string;
   codeChallengeMethod: string;
+  nonce: string;
+  prompt: string;
+  maxAge: string;
 };
 
 /** The approval page's address; the token addresses are beside it. */
@@ -59,6 +71,9 @@ export function requestFrom(search: string): AppRequest {
     state: get("state"),
     codeChallenge: get("code_challenge"),
     codeChallengeMethod: get("code_challenge_method"),
+    nonce: get("nonce"),
+    prompt: get("prompt"),
+    maxAge: get("max_age"),
   };
 }
 
@@ -67,6 +82,13 @@ const groups: Record<string, string> = {
   work: "Work: projects, tasks and comments",
   alerts: "your notifications and alerts",
   me: "your name and role",
+};
+
+/** What an app that signs people in may be told besides their name. */
+export const signInWords: Record<string, string> = {
+  profile: "Your name and username",
+  email: "Your email address",
+  groups: "The names of your groups",
 };
 
 /** scopeWords says what a scope lets an app do. */

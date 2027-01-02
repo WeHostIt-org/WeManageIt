@@ -12,6 +12,7 @@ import { formatDate, formatDateTime } from "../../lib/datetime";
 import {
   authorizePath,
   scopeWords,
+  signInWords,
   tokenPath,
   type AppConnection,
   type AppSecret,
@@ -25,6 +26,7 @@ const blank: ConnectedApp = {
   description: "",
   redirectUri: "",
   scopes: [],
+  signIn: false,
   enabled: true,
   createdBy: "",
   createdAt: "",
@@ -97,8 +99,8 @@ export function ConnectedApps() {
         title="Connected Apps"
         meta={
           <HelpTip as="span" doc="auth.connected-apps">
-            Outside programs, such as a chat bot, that people let act as them
-            with one click.
+            Outside programs that people let act as them with one click, such as
+            a chat bot, and apps they sign in to with their account here.
           </HelpTip>
         }
         action={
@@ -134,7 +136,9 @@ export function ConnectedApps() {
                         App ID <code className="mono">{a.clientId}</code>
                       </small>
                     </td>
-                    <td>{a.scopes.join(", ")}</td>
+                    <td>
+                      {a.signIn ? "Signs people in" : a.scopes.join(", ")}
+                    </td>
                     <td>
                       <Status tone={a.enabled ? "good" : "warn"}>
                         {a.enabled ? "On" : "Off"}
@@ -194,12 +198,20 @@ export function ConnectedApps() {
               spellCheck={false}
             />
           </Field>
-          <Field label="Approval address">
-            <input readOnly value={location.origin + authorizePath} />
-          </Field>
-          <Field label="Token address">
-            <input readOnly value={location.origin + tokenPath} />
-          </Field>
+          {secret.issuer ? (
+            <Field label="Issuer" hint="The app finds the other addresses here">
+              <input readOnly value={secret.issuer} spellCheck={false} />
+            </Field>
+          ) : (
+            <>
+              <Field label="Approval address">
+                <input readOnly value={location.origin + authorizePath} />
+              </Field>
+              <Field label="Token address">
+                <input readOnly value={location.origin + tokenPath} />
+              </Field>
+            </>
+          )}
           <button className="primary" onClick={() => setSecret(null)}>
             I Saved the Secret
           </button>
@@ -234,6 +246,7 @@ function AppForm({
       description: a.description,
       redirectUri: a.redirectUri,
       scopes: a.scopes,
+      signIn: a.signIn,
       enabled: a.enabled,
     };
     try {
@@ -252,6 +265,29 @@ function AppForm({
     >
       <form onSubmit={save}>
         <ErrorBox error={error} />
+        <Field
+          label="What it is for"
+          hint={
+            a.id
+              ? "This can't be changed; register another app instead"
+              : undefined
+          }
+        >
+          <select
+            value={a.signIn ? "sign-in" : "access"}
+            disabled={!!a.id}
+            onChange={(e) =>
+              setA({
+                ...a,
+                signIn: e.target.value === "sign-in",
+                scopes: e.target.value === "sign-in" ? ["email", "groups"] : [],
+              })
+            }
+          >
+            <option value="access">Act as people in WeManageIt</option>
+            <option value="sign-in">Sign people in to the app</option>
+          </select>
+        </Field>
         <Field label="Name" hint="People see it when the app asks to connect">
           <input
             value={a.name}
@@ -281,42 +317,67 @@ function AppForm({
             onChange={(e) => setA({ ...a, redirectUri: e.target.value })}
           />
         </Field>
-        <Field
-          label="Add access"
-          hint="Reading and changing are separate, such as work:read and work:write"
-        >
-          <Combobox
-            text={typed}
-            onText={setTyped}
-            search={typed}
-            options={known
-              .filter((s) => !a.scopes.includes(s))
-              .map((s) => ({ value: s, label: s, detail: scopeWords(s) }))}
-            onPick={(s) => {
-              setA({ ...a, scopes: [...a.scopes, s].sort() });
-              setTyped("");
-            }}
-            empty="No matching access"
-          />
-        </Field>
-        {a.scopes.map((s) => (
-          <div className="security-row" key={s}>
-            <span>
-              <strong>{s}</strong>
-              <small>{scopeWords(s)}</small>
-            </span>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={`Remove ${s}`}
-              onClick={() =>
-                setA({ ...a, scopes: a.scopes.filter((x) => x !== s) })
-              }
+        {a.signIn ? (
+          <fieldset>
+            <legend>Besides the name and username, tell it</legend>
+            {["email", "groups"].map((s) => (
+              <label className="check" key={s}>
+                <input
+                  type="checkbox"
+                  checked={a.scopes.includes(s)}
+                  onChange={(e) =>
+                    setA({
+                      ...a,
+                      scopes: e.target.checked
+                        ? [...a.scopes, s]
+                        : a.scopes.filter((x) => x !== s),
+                    })
+                  }
+                />
+                {s === "email" ? "Email address" : "Names of their groups"}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <>
+            <Field
+              label="Add access"
+              hint="Reading and changing are separate, such as work:read and work:write"
             >
-              <X size={16} aria-hidden="true" />
-            </button>
-          </div>
-        ))}
+              <Combobox
+                text={typed}
+                onText={setTyped}
+                search={typed}
+                options={known
+                  .filter((s) => !a.scopes.includes(s))
+                  .map((s) => ({ value: s, label: s, detail: scopeWords(s) }))}
+                onPick={(s) => {
+                  setA({ ...a, scopes: [...a.scopes, s].sort() });
+                  setTyped("");
+                }}
+                empty="No matching access"
+              />
+            </Field>
+            {a.scopes.map((s) => (
+              <div className="security-row" key={s}>
+                <span>
+                  <strong>{s}</strong>
+                  <small>{scopeWords(s)}</small>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Remove ${s}`}
+                  onClick={() =>
+                    setA({ ...a, scopes: a.scopes.filter((x) => x !== s) })
+                  }
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </>
+        )}
         <label className="check">
           <input
             type="checkbox"
@@ -332,7 +393,7 @@ function AppForm({
           <button
             className="primary"
             type="submit"
-            disabled={a.scopes.length === 0}
+            disabled={!a.signIn && a.scopes.length === 0}
           >
             {a.id ? "Save" : "Register App"}
           </button>
@@ -361,7 +422,9 @@ export function MyConnectedApps() {
     if (
       !(await confirmAction({
         title: `Disconnect ${c.name}?`,
-        body: "It stops acting as you at once. You can connect it again from the app.",
+        body: c.signIn
+          ? "You are asked again the next time you sign in to it. You may still be signed in there."
+          : "It stops acting as you at once. You can connect it again from the app.",
         confirmLabel: "Disconnect",
       }))
     )
@@ -378,7 +441,8 @@ export function MyConnectedApps() {
     <section className="panel">
       <h3>Connected Apps</h3>
       <HelpTip doc="auth.connected-apps">
-        Apps you allowed to act as you, such as a chat bot.
+        Apps you allowed to act as you, such as a chat bot, or signed in to with
+        this account.
       </HelpTip>
       <ErrorBox error={error} stay />
       {list?.length === 0 && <p className="muted">No apps are connected.</p>}
@@ -387,7 +451,12 @@ export function MyConnectedApps() {
           <span>
             <strong>{c.name}</strong>
             <small>
-              {c.scopes.map(scopeWords).join("; ") || "No access left"}
+              {c.signIn
+                ? `Signs you in, and knows: ${c.scopes
+                    .filter((s) => signInWords[s])
+                    .map((s) => signInWords[s].toLowerCase())
+                    .join(", ")}`
+                : c.scopes.map(scopeWords).join("; ") || "No access left"}
             </small>
             <small>
               Connected {formatDate(c.createdAt)} ·{" "}

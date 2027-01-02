@@ -263,7 +263,7 @@ func (m *Module) acceptInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := platform.ID()
-	if _, err = tx.Exec(r.Context(), `INSERT INTO users(id,username,password_hash,role,status,role_source,email) VALUES($1,$2,$3,$4,'active','manual',$5)`, id, strings.TrimSpace(in.Username), string(hash), i.Role, i.Email); err != nil {
+	if _, err = tx.Exec(r.Context(), `INSERT INTO users(id,username,password_hash,role,status,role_source,email,email_vouched) VALUES($1,$2,$3,$4,'active','manual',$5,$5)`, id, strings.TrimSpace(in.Username), string(hash), i.Role, i.Email); err != nil {
 		platform.Error(w, 409, "That username is taken; choose another")
 		return
 	}

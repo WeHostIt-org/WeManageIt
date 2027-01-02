@@ -2,6 +2,8 @@
 
 A connected app is an outside program that people let act as them in WeManageIt with one click, such as a chat bot that creates and updates tasks in [Work](WORK.md). An administrator registers the app once. After that, each person approves it for themselves in the browser. Nobody copies a key, and the app never sees a password.
 
+A connected app can also only [sign people in](#sign-people-in-to-another-app) to a program of its own, with their WeManageIt account.
+
 Use a connected app when a program acts for many people. For your own scripts, use an [API key](AUTHENTICATION.md#api-keys). For automation that belongs to nobody, use a [service account](PERMISSIONS.md#service-accounts). AI clients connect through [MCP](MCP.md), which has its own approvals.
 
 ## Register an app
@@ -10,6 +12,7 @@ Administrators register apps on **Security & Access → Identity & Access → Co
 
 | Field | What it is |
 | --- | --- |
+| **What it is for** | **Act as people in WeManageIt**, or [**Sign people in to the app**](#sign-people-in-to-another-app). It cannot be changed later. |
 | **Name** and **Description** | What people see when the app asks to connect. |
 | **Return address** | The one address the browser goes back to after the answer. It must be `https` (or `http` on `localhost`, for development) without a query or fragment, and the app must send exactly the same one. |
 | **Access** | The most the app may ask for, as [scopes](#what-an-app-may-do) such as `work:read` and `work:write`. |
@@ -18,7 +21,7 @@ You then get the **App ID** and the **App secret** to enter in the app's own set
 
 Later you can:
 
-- **Edit** the app. Access you remove is gone from every connection at once. Access you add reaches a person only when they connect again.
+- **Edit** the app. A new return address of an app that signs people in asks everyone again. Access you remove is gone from every connection at once. Access you add reaches a person only when they connect again.
 - Turn the app off in **Edit**. Its connections stop working until you turn it on again.
 - **New Secret**: the old one stops working at once, and people stay connected.
 - **Disconnect Everyone**: people must connect again.
@@ -52,6 +55,40 @@ An app also cannot make anything that would go on working after it is disconnect
 If the [factor policy](AUTHENTICATION.md#factor-policy-and-step-up) requires a second factor of viewers, the person must have used one when they approved the app. Connections made before such a policy stop working until the person connects again.
 
 Connected apps act on the platform only. They are not available inside [tenants](TENANTS.md).
+
+## Sign people in to another app
+
+WeManageIt can be the sign-in of your other apps: anything that takes **OpenID Connect**, such as WeStreamIt, Grafana or a wiki. People use the account, the second factor and the sign-in policy they have here.
+
+1. Set WeManageIt's public address under **Settings**, **Authentication**. It is a name, not an IP address. Apps know WeManageIt by it, so changing it later breaks their sign-in until they get the new one.
+2. Register the app with **What it is for** set to **Sign people in to the app**. The return address is the one the app shows as its redirect or callback address.
+3. Choose what it is told besides the name and username: the **Email address** and the **Names of their groups**.
+4. Enter the **Issuer** (`https://wemanageit.example.org/oauth/apps`), the App ID and the App secret in the app.
+
+A person is asked once for each app, and goes straight through after that. Disconnecting it under **Connected Apps** in their settings asks again. It does not sign them out of the app: that is up to the app.
+
+**Who gets in.** Every active person of the platform can sign in. Which of them may do something is up to the app, for example by their groups. Guests, Share Users, service accounts and people inside tenants cannot sign in to apps. An app that takes groups should give nothing to people who have none.
+
+**Second factors.** If the [factor policy](AUTHENTICATION.md#factor-policy-and-step-up) wants a second factor for someone's role, they need it to sign in to an app too, also while they have that role only for a short time. A group can be powerful in an app without its people having such a role here: then require the factor of viewers too, or let the app look at `amr`.
+
+**Groups with power elsewhere.** WeManageIt does not know what a group means in an app. Whoever may change its members decides who has that power there: the group's managers, administrators and SCIM. Before you delete or rename such a group, take it out of the app, because a new group can take the free name.
+
+**When someone leaves.** An app reads all this only when someone signs in. Suspending a person or taking them out of a group here does not end their session in the app, so end it there too.
+
+**What the app never gets.** It has no access to the API, whatever it asks for. What it is told is what you chose, also when the app asks for less or more.
+
+| Claim | What it is |
+| --- | --- |
+| `sub` | The account's ID. It stays the same when someone is renamed: apps should know people by it. |
+| `name`, `preferred_username` | The name to show, and the username |
+| `email`, `email_verified` | The address. `email_verified` is `true` only when an administrator entered it, an invitation was made for it, or the sign-in provider said that it checked it. It is `false` for addresses from SCIM, and for older ones until an administrator saves them again. **An app must not match accounts by such an address.** |
+| `groups` | The names of the groups they are in, without Everyone. Renaming a group changes what apps see. |
+| `auth_time` | When they signed in to WeManageIt |
+| `amr` | How: `pwd` (password), `otp` (code), `hwk` (passkey), and `mfa` when it was more than a password |
+
+For developers: the configuration is at `<issuer>/.well-known/openid-configuration`. It is the authorization code flow, always with PKCE (`S256`) and a `state`. ID tokens are signed with RS256 and are valid for five minutes, like the access token, which only opens `userinfo`. There are no refresh tokens. `prompt=consent` and `prompt=select_account` show the page again; `none` and `login` are refused. With `max_age`, a sign-in that is older is refused, and the person signs in to WeManageIt again. The sign-ins are in the [audit trail](AUDIT.md) as `auth.connected-app.sign-in`.
+
+If the key that signs ID tokens may be known to others, replace it with `POST /api/iam/connected-app-signing-key`. The old key is withdrawn at once, so nothing signed with it is accepted by an app that reads the keys again. Someone who is signing in at that moment starts again. An app that keeps the keys for some time may accept the old one until then: restart it if the key is known to others.
 
 ## For app developers
 

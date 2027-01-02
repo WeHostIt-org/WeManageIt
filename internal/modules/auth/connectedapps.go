@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-jose/go-jose/v4"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"wemanageit/internal/platform"
@@ -42,6 +43,12 @@ CREATE TABLE IF NOT EXISTS auth_app_tokens(digest text PRIMARY KEY,grant_id uuid
  redirect_uri text NOT NULL DEFAULT '',challenge text NOT NULL DEFAULT '',expires_at timestamptz NOT NULL,used_at timestamptz);
 CREATE INDEX IF NOT EXISTS auth_app_tokens_grant ON auth_app_tokens(grant_id);
 CREATE INDEX IF NOT EXISTS auth_app_tokens_expiry ON auth_app_tokens(expires_at);
+-- Apps that only sign people in (appsignin.go).
+ALTER TABLE auth_connected_apps ADD COLUMN IF NOT EXISTS sign_in boolean NOT NULL DEFAULT false;
+ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS nonce text NOT NULL DEFAULT '';
+ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS authenticated_at timestamptz;
+ALTER TABLE auth_app_tokens ADD COLUMN IF NOT EXISTS amr text[] NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS auth_app_keys(id uuid PRIMARY KEY,private_key text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
 `
 
 const (
@@ -65,12 +72,14 @@ const (
 
 // ConnectedApp is a registered app. Its secret is never returned again.
 type ConnectedApp struct {
-	ID              string    `json:"id"`
-	ClientID        string    `json:"clientId"`
-	Name            string    `json:"name"`
-	Description     string    `json:"description"`
-	RedirectURI     string    `json:"redirectUri"`
-	Scopes          []string  `json:"scopes"`
+	ID          string   `json:"id"`
+	ClientID    string   `json:"clientId"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	RedirectURI string   `json:"redirectUri"`
+	Scopes      []string `json:"scopes"`
+	// SignIn is true for an app that only learns who someone is.
+	SignIn          bool      `json:"signIn"`
 	Enabled         bool      `json:"enabled"`
 	CreatedBy       string    `json:"createdBy"`
 	CreatedAt       time.Time `json:"createdAt"`
@@ -85,7 +94,10 @@ type ConnectedAppInput struct {
 	Description string   `json:"description"`
 	RedirectURI string   `json:"redirectUri"`
 	Scopes      []string `json:"scopes"`
-	Enabled     bool     `json:"enabled"`
+	// SignIn registers an app that only signs people in, with the scopes
+	// of OpenID Connect. It cannot be changed later.
+	SignIn  bool `json:"signIn"`
+	Enabled bool `json:"enabled"`
 }
 
 // ConnectedAppSecret is an app's new secret, shown once.
@@ -93,6 +105,9 @@ type ConnectedAppSecret struct {
 	ID       string `json:"id"`
 	ClientID string `json:"clientId"`
 	Secret   string `json:"secret"`
+	// Issuer is what an app that signs people in knows this instance by;
+	// empty for other apps.
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // ConnectedAppRequest is what an app asks for on the approval page, as its
@@ -105,6 +120,11 @@ type ConnectedAppRequest struct {
 	State               string `json:"state"`
 	CodeChallenge       string `json:"codeChallenge"`
 	CodeChallengeMethod string `json:"codeChallengeMethod"`
+	Nonce               string `json:"nonce"`
+	// Prompt and MaxAge are what a client of OpenID Connect may ask of the
+	// sign-in.
+	Prompt string `json:"prompt"`
+	MaxAge string `json:"maxAge"`
 }
 
 // ConnectedAppReview is what the approval page shows.
@@ -117,6 +137,11 @@ type ConnectedAppReview struct {
 	Username string `json:"username"`
 	// IdleDays is how long the login lasts without use.
 	IdleDays int `json:"idleDays"`
+	// SignIn is true when the app only learns who the person is.
+	SignIn bool `json:"signIn"`
+	// Known is true when the person allowed this sign-in before, so the
+	// page goes on without asking.
+	Known bool `json:"known"`
 }
 
 // ConnectedAppRedirect is where the browser goes next.
@@ -130,6 +155,7 @@ type AppConnection struct {
 	Name        string     `json:"name"`
 	Description string     `json:"description"`
 	Scopes      []string   `json:"scopes"`
+	SignIn      bool       `json:"signIn"`
 	Enabled     bool       `json:"enabled"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	LastUsed    *time.Time `json:"lastUsed"`
@@ -138,6 +164,7 @@ type AppConnection struct {
 func (m *Module) registerConnectedApps(private, public *http.ServeMux) {
 	public.HandleFunc("POST /oauth/apps/token", m.appToken)
 	public.HandleFunc("POST /oauth/apps/revoke", m.appRevoke)
+	m.registerAppSignIn(public)
 	private.HandleFunc("POST /api/me/connected-apps/review", m.reviewApp)
 	private.HandleFunc("POST /api/me/connected-apps/approve", m.approveApp)
 	private.HandleFunc("POST /api/me/connected-apps/decline", m.declineApp)
@@ -146,6 +173,7 @@ func (m *Module) registerConnectedApps(private, public *http.ServeMux) {
 	private.HandleFunc("GET /api/iam/connected-apps", m.listApps)
 	private.HandleFunc("POST /api/iam/connected-apps", m.createApp)
 	private.HandleFunc("PUT /api/iam/connected-apps/{id}", m.updateApp)
+	private.HandleFunc("POST /api/iam/connected-app-signing-key", m.replaceAppKey)
 	private.HandleFunc("DELETE /api/iam/connected-apps/{id}", m.removeApp)
 	private.HandleFunc("POST /api/iam/connected-apps/{id}/secret", m.rotateAppSecret)
 	private.HandleFunc("DELETE /api/iam/connected-apps/{id}/connections", m.disconnectEveryone)
@@ -161,16 +189,18 @@ func appsClosed(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// liveGrant is true for a grant g with an unused, unexpired refresh token.
-const liveGrant = `EXISTS(SELECT 1 FROM auth_app_tokens t WHERE t.grant_id=g.id AND t.kind='refresh' AND t.used_at IS NULL AND t.expires_at>now())`
+// liveGrant is true for a grant g with an unused, unexpired refresh token,
+// and for one that only signs the person in, which lasts until it is ended.
+const liveGrant = `(EXISTS(SELECT 1 FROM auth_app_tokens t WHERE t.grant_id=g.id AND t.kind='refresh' AND t.used_at IS NULL AND t.expires_at>now())
+ OR EXISTS(SELECT 1 FROM auth_connected_apps s WHERE s.id=g.app_id AND s.sign_in))`
 
 // --- Administration ---
 
-const appColumns = `a.id::text,a.client_id,a.name,a.description,a.redirect_uri,a.scopes,a.enabled,a.created_by,a.created_at,a.secret_changed_at,
+const appColumns = `a.id::text,a.client_id,a.name,a.description,a.redirect_uri,a.scopes,a.sign_in,a.enabled,a.created_by,a.created_at,a.secret_changed_at,
  (SELECT count(DISTINCT g.user_id) FROM auth_app_grants g WHERE g.app_id=a.id AND ` + liveGrant + `)`
 
 func scanApp(row pgx.Row) (a ConnectedApp, err error) {
-	err = row.Scan(&a.ID, &a.ClientID, &a.Name, &a.Description, &a.RedirectURI, &a.Scopes, &a.Enabled, &a.CreatedBy, &a.CreatedAt, &a.SecretChangedAt, &a.People)
+	err = row.Scan(&a.ID, &a.ClientID, &a.Name, &a.Description, &a.RedirectURI, &a.Scopes, &a.SignIn, &a.Enabled, &a.CreatedBy, &a.CreatedAt, &a.SecretChangedAt, &a.People)
 	return a, err
 }
 
@@ -225,6 +255,9 @@ func (m *Module) cleanApp(in *ConnectedAppInput) error {
 	if !validAppRedirect(in.RedirectURI) {
 		return errors.New("The return address must be a full https address without a query or fragment (http only for localhost)")
 	}
+	if in.SignIn {
+		return cleanSignIn(in)
+	}
 	scopes, ok := m.cleanScopes(in.Scopes)
 	if !ok || len(scopes) == 0 {
 		return errors.New("Choose 1–50 scopes the API uses (see GET /api/auth/scopes)")
@@ -259,14 +292,21 @@ func (m *Module) createApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := ConnectedAppSecret{ID: platform.ID(), ClientID: "app_" + randomToken()[:24], Secret: appSecretPrefix + randomToken()}
+	if in.SignIn {
+		var err error
+		if out.Issuer, err = m.appIssuer(ctx); err != nil {
+			platform.Error(w, 400, "Set this installation's public address first (Settings, Authentication): apps know it by that")
+			return
+		}
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		platform.Error(w, 500, "Could not register the app")
 		return
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `INSERT INTO auth_connected_apps(id,client_id,name,description,redirect_uri,scopes,secret_digest,enabled,created_by) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-		out.ID, out.ClientID, in.Name, in.Description, in.RedirectURI, in.Scopes, digest(out.Secret), in.Enabled, platform.CurrentUser(r).Username); err != nil {
+	if _, err = tx.Exec(ctx, `INSERT INTO auth_connected_apps(id,client_id,name,description,redirect_uri,scopes,secret_digest,enabled,created_by,sign_in) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+		out.ID, out.ClientID, in.Name, in.Description, in.RedirectURI, in.Scopes, digest(out.Secret), in.Enabled, platform.CurrentUser(r).Username, in.SignIn); err != nil {
 		appSaveError(w, err)
 		return
 	}
@@ -311,10 +351,21 @@ func (m *Module) updateApp(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 404, "Connected app not found")
 		return
 	}
+	if before.SignIn != in.SignIn {
+		platform.Error(w, 400, "What an app is for cannot be changed; register another one")
+		return
+	}
 	if _, err = tx.Exec(ctx, `UPDATE auth_connected_apps SET name=$2,description=$3,redirect_uri=$4,scopes=$5,enabled=$6 WHERE id::text=$1`,
 		id, in.Name, in.Description, in.RedirectURI, in.Scopes, in.Enabled); err != nil {
 		appSaveError(w, err)
 		return
+	}
+	if before.SignIn && before.RedirectURI != in.RedirectURI {
+		// People said yes to being sent to the old address.
+		if _, err = tx.Exec(ctx, `DELETE FROM auth_app_grants WHERE app_id::text=$1`, id); err != nil {
+			appSaveError(w, err)
+			return
+		}
 	}
 	after, err := m.connectedApp(ctx, tx, id)
 	if err == nil {
@@ -372,6 +423,9 @@ func (m *Module) rotateAppSecret(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := ConnectedAppSecret{ID: r.PathValue("id"), Secret: secret}
+	if a, err := m.connectedApp(r.Context(), m.DB, out.ID); err == nil && a.SignIn {
+		out.Issuer, _ = m.appIssuer(r.Context())
+	}
 	_ = m.DB.QueryRow(r.Context(), `SELECT client_id FROM auth_connected_apps WHERE id::text=$1`, out.ID).Scan(&out.ClientID)
 	w.Header().Set("Cache-Control", "no-store")
 	platform.JSON(w, 200, out)
@@ -400,11 +454,24 @@ func (m *Module) readAppRequest(w http.ResponseWriter, r *http.Request) (in Conn
 	case in.CodeChallengeMethod != "S256" || len(in.CodeChallenge) != 43 || !pkceValue.MatchString(in.CodeChallenge):
 		platform.Error(w, 400, "The app sent an invalid code challenge; start again from the app")
 		return
-	case in.State == "" || len(in.State) > 500:
+	case in.State == "" || len(in.State) > 500 || len(in.Nonce) > 500:
 		platform.Error(w, 400, "The app sent an invalid state; start again from the app")
 		return
 	}
 	scopes = strings.Fields(in.Scope)
+	if app.SignIn {
+		if !slices.Contains(scopes, "openid") {
+			platform.Error(w, 400, "This app is registered to sign people in only (it must ask for the scope openid)")
+			return
+		}
+		if wrong := checkSignIn(in); wrong != "" {
+			platform.Error(w, 400, wrong)
+			return
+		}
+		// What is told is what the administrator chose, whatever the app
+		// asks: many apps cannot ask for groups.
+		return in, app, app.Scopes, true
+	}
 	if len(scopes) == 0 {
 		scopes = app.Scopes
 	}
@@ -425,7 +492,9 @@ func (m *Module) reviewApp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := url.Parse(in.RedirectURI)
-	platform.JSON(w, 200, ConnectedAppReview{Name: app.Name, Description: app.Description, Scopes: scopes, ReturnTo: u.Scheme + "://" + u.Host,
+	// With any prompt the app wants the person to see this page.
+	known := app.SignIn && strings.TrimSpace(in.Prompt) == "" && m.knownSignIn(r.Context(), app.ID, platform.CurrentUser(r).ID, scopes)
+	platform.JSON(w, 200, ConnectedAppReview{SignIn: app.SignIn, Known: known, Name: app.Name, Description: app.Description, Scopes: scopes, ReturnTo: u.Scheme + "://" + u.Host,
 		Username: platform.CurrentUser(r).Username, IdleDays: int(appRefreshLife / (24 * time.Hour))})
 }
 
@@ -446,6 +515,10 @@ func (m *Module) declineApp(w http.ResponseWriter, r *http.Request) {
 // carries that session's assurance.
 func (m *Module) approveApp(w http.ResponseWriter, r *http.Request) {
 	in, app, scopes, ok := m.readAppRequest(w, r)
+	if ok && app.SignIn {
+		m.approveSignIn(w, r, in, app, scopes)
+		return
+	}
 	if !ok || !m.recent(w, r) {
 		return
 	}
@@ -469,7 +542,8 @@ func (m *Module) approveApp(w http.ResponseWriter, r *http.Request) {
 		args []any
 	}{
 		{`DELETE FROM auth_app_tokens WHERE expires_at<now()`, nil},
-		{`DELETE FROM auth_app_grants g WHERE NOT EXISTS(SELECT 1 FROM auth_app_tokens t WHERE t.grant_id=g.id AND t.kind IN ('code','refresh') AND t.used_at IS NULL)`, nil},
+		{`DELETE FROM auth_app_grants g WHERE NOT EXISTS(SELECT 1 FROM auth_app_tokens t WHERE t.grant_id=g.id AND t.kind IN ('code','refresh') AND t.used_at IS NULL)
+ AND NOT EXISTS(SELECT 1 FROM auth_connected_apps s WHERE s.id=g.app_id AND s.sign_in)`, nil},
 		{`DELETE FROM auth_app_grants WHERE id IN (SELECT id FROM auth_app_grants WHERE user_id::text=$1 AND app_id::text=$2 ORDER BY created_at DESC OFFSET $3)`, []any{u.ID, app.ID, maxAppGrants - 1}},
 		{`INSERT INTO auth_app_grants(id,app_id,user_id,scopes,assurance) VALUES($1,$2,$3,$4,$5)`, []any{grant, app.ID, u.ID, scopes, assurance}},
 		{`INSERT INTO auth_app_tokens(digest,grant_id,kind,redirect_uri,challenge,expires_at) VALUES($1,$2,'code',$3,$4,$5)`, []any{digest(code), grant, in.RedirectURI, in.CodeChallenge, time.Now().Add(appCodeLife)}},
@@ -491,14 +565,14 @@ func (m *Module) myApps(w http.ResponseWriter, r *http.Request) {
 	if appsClosed(w, r) {
 		return
 	}
-	rows, err := m.DB.Query(r.Context(), `SELECT g.id::text,a.name,a.description,ARRAY(SELECT s FROM unnest(g.scopes) s WHERE s=ANY(a.scopes) ORDER BY s),a.enabled,g.created_at,g.last_used
+	rows, err := m.DB.Query(r.Context(), `SELECT g.id::text,a.name,a.description,ARRAY(SELECT s FROM unnest(g.scopes) s WHERE s=ANY(a.scopes) ORDER BY s),a.sign_in,a.enabled,g.created_at,g.last_used
  FROM auth_app_grants g JOIN auth_connected_apps a ON a.id=g.app_id WHERE g.user_id::text=$1 AND `+liveGrant+` ORDER BY lower(a.name),g.created_at DESC`, platform.CurrentUser(r).ID)
 	if err != nil {
 		platform.Error(w, 500, "Could not load your connected apps")
 		return
 	}
 	out, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (c AppConnection, err error) {
-		err = row.Scan(&c.ID, &c.Name, &c.Description, &c.Scopes, &c.Enabled, &c.CreatedAt, &c.LastUsed)
+		err = row.Scan(&c.ID, &c.Name, &c.Description, &c.Scopes, &c.SignIn, &c.Enabled, &c.CreatedAt, &c.LastUsed)
 		return c, err
 	})
 	if err != nil {
@@ -583,6 +657,17 @@ func (m *Module) appToken(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	fault := func() { appError(w, 500, "server_error", "Try again") }
+	// Read before anything is locked, and only for apps that need it.
+	var keys []jose.JSONWebKey
+	var signs bool
+	err := m.DB.QueryRow(ctx, `SELECT sign_in FROM auth_connected_apps WHERE id::text=$1`, app).Scan(&signs)
+	if err == nil && signs {
+		keys, err = m.signingKeys(ctx)
+	}
+	if err != nil {
+		fault()
+		return
+	}
 	tx, err := m.DB.Begin(ctx)
 	if err != nil {
 		fault()
@@ -590,15 +675,15 @@ func (m *Module) appToken(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback(ctx)
 	var grant, userID, username, status, redirect, challenge string
-	var expired bool
+	var expired, signIn bool
 	var used *time.Time
 	var scopes []string
 	// The grant row is locked too, so a login being disconnected cannot
 	// leave tokens behind.
-	err = tx.QueryRow(ctx, `SELECT g.id::text,u.id::text,u.username,CASE WHEN u.expires_at<=now() THEN 'expired' ELSE u.status END,t.redirect_uri,t.challenge,t.expires_at<=now(),t.used_at,
+	err = tx.QueryRow(ctx, `SELECT g.id::text,u.id::text,u.username,CASE WHEN u.expires_at<=now() THEN 'expired' ELSE u.status END,t.redirect_uri,t.challenge,t.expires_at<=now(),t.used_at,a.sign_in,
  ARRAY(SELECT s FROM unnest(g.scopes) s WHERE s=ANY(a.scopes) ORDER BY s)
  FROM auth_app_tokens t JOIN auth_app_grants g ON g.id=t.grant_id JOIN auth_connected_apps a ON a.id=g.app_id JOIN users u ON u.id=g.user_id
- WHERE t.digest=$1 AND t.kind=$2 AND g.app_id::text=$3 FOR UPDATE OF t,g`, digest(sent), kind, app).Scan(&grant, &userID, &username, &status, &redirect, &challenge, &expired, &used, &scopes)
+ WHERE t.digest=$1 AND t.kind=$2 AND g.app_id::text=$3 FOR UPDATE OF t,g`, digest(sent), kind, app).Scan(&grant, &userID, &username, &status, &redirect, &challenge, &expired, &used, &signIn, &scopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		appError(w, 400, "invalid_grant", "The code or refresh token is not valid; the person must connect again")
 		return
@@ -632,6 +717,14 @@ func (m *Module) appToken(w http.ResponseWriter, r *http.Request) {
 		return
 	case kind == "code" && (r.PostForm.Get("redirect_uri") != redirect || !pkceMatches(r.PostForm.Get("code_verifier"), challenge)):
 		end("verifier or return address did not match")
+		return
+	}
+	if signIn {
+		if len(keys) == 0 {
+			fault()
+			return
+		}
+		m.signInTokens(w, r, tx, keys, digest(sent), grant, userID)
 		return
 	}
 	access, refresh := appTokenPrefix+randomToken(), appRefreshPrefix+randomToken()
