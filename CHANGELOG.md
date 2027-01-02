@@ -2,6 +2,65 @@
 
 Versions follow semantic versioning: major for breaking changes, minor for new features, patch for fixes. See internal/release for the rules.
 
+## 1.53.0 — 2027-01-02
+
+### Features
+
+- Windows 10, 11 and Windows Server 2019, 2022 and 2025 connect with a PowerShell command or an installer (MSI), which set up the agent as a Windows service ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Devices show Windows hardware, drives, programs, services, antivirus, firewall, BitLocker, TPM and until when Microsoft gives security updates, on a page with its parts in a grouped list ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Security policies can ask Windows for an up-to-date antivirus, a firewall on every network and a version that still gets updates ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Windows updates are checked, reviewed, installed and verified after a restart with the same plans and maintenance windows as Linux packages, and a device group can leave the timing to Windows or to WeManageIt ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Windows services, scheduled tasks, processes and event logs are read and changed live on the device's page ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- PowerShell and Command Prompt terminals, PowerShell scripts, a file manager for every drive and the computer's own Remote Desktop work through the Windows agent, with no open port ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Backups on Windows read from a shadow copy, so open files are saved too, and the agent fetches restic itself ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Windows Firewall is read on the Firewall pages, and rule sets apply to it with the same preview, confirmation and automatic rollback as on Linux ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Vulnerabilities checks Windows and Edge against Microsoft's security documents and common programs against the National Vulnerability Database, and names the update that fixes each finding ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Compliance and Assessments check Windows computers against a security baseline of 30 settings, each with advice on fixing it ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Windows servers send sign-ins and account changes to Observe as lines that read the same in every language, and Detections has starter rules for guessed passwords, new administrators and a cleared Security log ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Local accounts and groups, server roles, and program updates from winget and Chocolatey are managed on a Windows device's page ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Windows servers show IIS sites and pools, Hyper-V virtual machines, Active Directory and SQL Server, with their everyday actions ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Docker on Windows works through the agent ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Creating a Proxmox guest from a Windows template sets its name, address, disk, console password and the WeManageIt agent ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+
+#### Automation
+
+- Scripts, Flows and Apps ask before you leave them with unsaved changes ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+
+#### Work
+
+- Collapse the Done column of a board to a narrow strip; your browser remembers it for each board ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Find Duplicates, on Filters, lists issues that were imported twice or have the same title or similar text ([`fca69476`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fca69476917f814473b79b91014b89996a1bd4ed))
+- Clean up duplicates many at a time: move the extra copies to the trash or close them, bring over what only they have, and undo it ([`fca69476`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fca69476917f814473b79b91014b89996a1bd4ed))
+- Check Import says which issues an earlier import already made, and skips them unless you import them again ([`fca69476`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/fca69476917f814473b79b91014b89996a1bd4ed))
+- Boards for initiatives and epics: an outline beside a project's board opens the board of each initiative, then of each epic ([`d5f50ee3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d5f50ee32b2a99baed1ccf4b1ece267779d036e9))
+- Move epics between initiatives by dragging them in the outline, or from a card's menu ([`d5f50ee3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d5f50ee32b2a99baed1ccf4b1ece267779d036e9))
+- An initiative can hold epics from several projects ([`d5f50ee3`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/d5f50ee32b2a99baed1ccf4b1ece267779d036e9))
+
+#### Plugins
+
+- A plugin of a whole product can have a workspace of its own in the switcher, with its tabs in the sidebar (plugin API 25) ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+- A plugin can show pages of its service inside WeManageIt, in a closed frame where people sign in as themselves (plugin API 25) ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+- A plugin can say when Servers are to be left alone, such as during a live event, and changes to the Servers an administrator chose then wait (plugin API 26) ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+- A service can show its own people how those Servers are doing: load, open alerts and the last backup (plugin API 27) ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+- A plugin can show what a connected service knows about a person on that person's page in Identity & Access, such as their roles there (plugin API 28) ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+
+#### Audit
+
+- Audit entries forwarded as JSON, and the JSON lines export, name their format and product, so WeManageIt and WeStreamIt can be searched together ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+
+### Fixes and improvements
+
+- Opening a dropdown in a popup no longer makes the popup grow or moves its buttons ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+- Keep the sidebar still while a page scrolls ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+
+#### Workspaces
+
+- Choosing an item in the sidebar opens its main screen, also when you are several pages into it ([`eea31191`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/eea31191742750af84440e8b4c7e96cbd1eb7b65))
+
+#### Notifications
+
+- A plugin's Channel gets each alert's key also without a route, so two alerts with the same title are no longer taken for one ([`67651cfe`](https://git.wehostit.org/wehostit_staff/WeManageIt/-/commit/67651cfe681f943b5dd453dc28cb09b355260522))
+
 ## 1.52.0 — 2027-01-01
 
 ### Features
