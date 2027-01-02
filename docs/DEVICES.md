@@ -2,7 +2,7 @@
 
 **Infrastructure > Devices** lists every computer with an agent, servers and workstations alike: what it is, whether it keeps your policies, how far its updates are, who uses it, and when its warranty ends.
 
-This release manages Linux computers. [Other operating systems](#other-operating-systems) says how others can follow.
+It manages Linux computers, and [Windows computers](WINDOWS.md) since their agent was added; Remote Assistance is for Linux only. [Other operating systems](#other-operating-systems) says how others can follow.
 
 Core runs nothing on a device by itself. Updates are reviewed before they are installed, scripts go through Approvals, and nobody sees a screen unless the person at it says yes.
 

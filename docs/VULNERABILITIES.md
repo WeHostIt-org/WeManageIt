@@ -638,11 +638,9 @@ See [API.md](API.md#vulnerabilities). Findings, fixes, SBOMs, downloads and repo
 
 ## Not covered yet
 
-These are tracked in the feature checklist:
+- Notifications for each new or overdue finding. The [reports](#reports) can be sent on a schedule instead.
 
-- VEX statements
-- notifications for new and overdue findings
-- Windows Update
+VEX statements are on [Supply Chain](SUPPLY-CHAIN.md#vex-statements), and Windows findings are described in [Windows computers](WINDOWS.md#vulnerabilities).
 
 Live acceptance on real hosts and images is tracked as CVE-LIVE: real package upgrades, private registries, changed tags and digests, restored application data and closure after rescanning.
 

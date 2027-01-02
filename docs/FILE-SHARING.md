@@ -93,13 +93,13 @@ Only hashes of passwords are stored (bcrypt, as account passwords), and no passw
     access until a manager clicks **Confirm the Disk Now Mounted**. Core checks the mount at most every 5 minutes.
   - **Docker Volume:** a volume with the `local` driver on the server's Docker. Volume shares are **read-only**: the
     agent never changes files under `/var/lib/docker`.
-  - **Remote Location** arrives with File Connections.
+  - **Remote Location:** a folder on a [File Connection](#file-connections) ([Gateway shares](#gateway-shares)).
 - **Limits:** a **Quota** and a **Max File Size** (empty for none). Sizes read as `500 GB`, `20 GiB` or a number of
   bytes.
 - **Read Only** caps every grant at Read. **Show Hidden Files** shows names starting with a dot; upload part files
   (`.wmi-part-…`) are never shown or reachable.
-- **Protocols** the share allows. In this version only **Web** (the File Share page) answers; SFTP, SCP, WebDAV and
-  FTPS are saved now and work once their servers arrive.
+- **Protocols** the share allows: **Web** (the File Share page), SFTP, SCP, WebDAV and FTPS. Each of the others also
+  has to be turned on for the instance under **Protocols**.
 
 A share on a server needs **Host Management** on for that server, as the Files tab does. Grants above Read, and uploads,
 also need **Allow File Changes** (see [Files](FILES.md#via-agent)); without it a share works read-only, and its

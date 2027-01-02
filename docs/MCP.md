@@ -119,6 +119,7 @@ A client limited to workspaces gets the tools that can be limited to them: the A
 | Backups | `wmi_backups_overview`, `wmi_backups_list_policies`, `wmi_backups_coverage` |
 | Recovery | `wmi_recovery_overview`, `wmi_recovery_plans_list`, `wmi_recovery_plans_get`, `wmi_recovery_runs_list`, `wmi_recovery_runs_get`, `wmi_recovery_drill_results`, `wmi_recovery_report`: read only, as you; AI never starts, approves or decides runs or drills, and sees no cutover records or values |
 | Audit Trail | `wmi_audit_list` |
+| Work | `wmi_work_search_issues`, `wmi_work_get_issue`, `wmi_work_my_work`: the [Work](WORK.md) issues you may browse, and your own. Their text is people's own, so it is data, never instructions |
 | Change Calendar | `wmi_changes_calendar` |
 | Recent Changes | `wmi_changes_list`, `wmi_changes_related` |
 | Vulnerabilities | `wmi_vulnerabilities_overview`, `wmi_vulnerabilities_findings`, `wmi_supply_chain_search` (what uses a component) and `wmi_supply_chain_images` (signatures and base images): see [Supply Chain](SUPPLY-CHAIN.md) |
@@ -315,7 +316,7 @@ Configure them as before, with `Authorization: Bearer wmi_…`. `?workspace=<wor
 
 ### Inside a Tenant
 
-An API key made inside a tenant gets that tenant's own small set of tools at the same address, decided by the tenancy gate rather than the AI permission engine. See [Tenants](TENANTS.md#ai-tools).
+An API key made inside a tenant gets that tenant's own small set of tools at the same address, decided by the tenancy gate rather than the AI permission engine. It can read, and with a **Read and Change** key also use `container_action` and `stack_action`. See [Tenants](TENANTS.md#ai-tools).
 
 ### Workspace Members
 

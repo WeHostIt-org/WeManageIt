@@ -2,7 +2,6 @@
 
 The **Notifications** workspace connects any source of events to any receiver. Sources include WeManageIt itself, GitLab, Authentik, Pterodactyl, your website and any webhook. Receivers include Discord, Telegram, SMS, email, webhooks and the in-app inbox. It is built on [Alerts](ALERTS.md): Alerters are its channels, and their delivery queue, retries and inbox are its delivery.
 
-The workspace is being built in steps. This page describes what exists now. The approved design (sources, routes, templates, channels, subscribers, preferences, inbox and delivery log) is tracked in the build plan.
 
 ## The workspace
 
@@ -206,7 +205,7 @@ A mapping turns a payload into an event. Each setting is a Go template, run by t
 
 A missing value renders empty; use `default` where a function needs a value. Templates cannot define other templates, range only over `list` (route templates and [templates](#templates) also over `.fields`), and stop after 1 second or 64 KiB.
 
-The **latest 5 payloads** a source accepted are kept as **samples**, with values whose keys look secret (passwords, tokens, API keys, signatures, cookies) and the source's own proof header masked. **Map Preview** runs a mapping, saved or being edited, on a sample or a pasted payload without recording anything; **Test** records the event as a delivery would. When a payload cannot be mapped, the sender still gets `200` (status `failed`), since it cannot fix the mapping, and the source's **last error** says why.
+The **latest 5 payloads** a source accepted are kept as **samples**, with values whose keys look secret (passwords, tokens, API keys, signatures, cookies) and the source's own proof header masked. **Becomes**, beside the **Sample**, shows what a mapping being edited makes of a sample or a pasted payload without recording anything; **Test** records the event as a delivery would. When a payload cannot be mapped, the sender still gets `200` (status `failed`), since it cannot fix the mapping, and the source's **last error** says why.
 
 Moving a source to **Trash** stops its endpoint; its events stay, and it keeps its slug until it is restored.
 
@@ -302,7 +301,7 @@ A **template** sets the title (**Subject**) and text (**Body**) Channels receive
 | `markdown` | Chat services such as Telegram, Teams and Mattermost |
 | `webhook` | Also automation kinds |
 | `text` | Every other kind, and the fallback for every format |
-| `inbox` | Kept for the in-app inbox, which receives events in a later step |
+| `inbox` | Each person's in-app inbox |
 
 **Event Type** is a type such as `alert.backup_run` or a glob such as `alert.*` or `*`, and each type and format has one live template. For each Channel a Send step uses the first of:
 

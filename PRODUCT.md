@@ -17,13 +17,13 @@ The first three are infrastructure operators working on real servers, containers
 
 ## Product Purpose
 
-WeManageIt is a self-hosted platform for managing servers and containers (Go, React/TypeScript, PostgreSQL). It replaces Komodo and Portainer, and every feature of both is in scope. One Core server provides the web UI and API, and outbound agents run on the managed hosts. Success means an operator can deploy, observe, protect, recover and automate their infrastructure from one tool, safely: reviewed plans, explicit approvals, truthful job state and recoverable operations, without hand-editing configuration files.
+WeManageIt is a self-hosted platform for managing servers and containers (Go, React/TypeScript, PostgreSQL). It replaces Komodo and Portainer, and every feature of both is in scope. One Core server provides the web UI and API, and outbound agents run on the managed Linux and Windows hosts. Success means an operator can deploy, observe, protect, recover and automate their infrastructure from one tool, safely: reviewed plans, explicit approvals, truthful job state and recoverable operations, without hand-editing configuration files.
 
 The Websites workspace lets a team edit a website they already run in a WeManageIt-managed container, without rebuilding it in a template builder. Success: an editor changes a game's price, picture or description, previews the real site and requests publication, and the change reaches production as one reviewed Git commit and one redeployed image.
 
 ## Positioning
 
-- **One place for everything:** containers and Compose stacks, inventory and the service map, monitoring, observability and alerts, incidents and on-call, uptime and status pages, backups and recovery, vulnerability scanning and remediation, compliance and drift, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox and Kubernetes, plus plugins and Core add-ons from the Marketplace (such as Pangolin, Mailcow and Cloudflare), in one tool instead of several.
+- **One place for everything:** containers and Compose stacks, inventory and the service map, monitoring, observability and alerts, incidents and on-call, uptime and status pages, backups and recovery, vulnerability scanning and remediation, compliance and drift, automation (Actions, Procedures, Flows, schedules, triggers, apps), GitOps, websites, and integrations such as Proxmox and Kubernetes, issues and planning, team docs, notifications and ChatOps, remote access, file sharing, a firewall and security detections, infrastructure as code, advertising and business records, plus plugins and Core add-ons from the Marketplace (such as Pangolin, Mailcow and Cloudflare), in one tool instead of several.
 - **Free with no tiers:** AGPL-3.0-only, with no paid features and nothing held back for an enterprise edition.
 - **Websites keep their own source:** Git is the source of truth, and Docker only runs the built image. WeManageIt already owns the repositories, builds, registries, containers and redeploys, so an edit can go from form field to commit to running container under the same permissions and audit trail. Sites keep their framework, components and design; there is no conversion to a builder format.
 
@@ -46,7 +46,7 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 - Every setting is configurable in the UI; operators should not need to hand-edit configuration files.
 - Features are built as modules so the codebase stays easy to review.
 - Roles: administrator, operator and viewer globally, refined by groups, per-resource permissions and role templates (docs/PERMISSIONS.md); admin, developer, operator and viewer per automation workspace. Checks are enforced on the server; the UI never grants what the API refuses.
-- The workspace areas (Dashboard, Overview, Infrastructure, Automation, Backup & Recovery, Security & Access, Integrations, Websites, Web Views, Status, Incidents and Observe) and their pages are defined in `web/src/lib/workspaces.ts`; the UI shows page and area names in Title Case.
+- The workspace areas (Dashboard, Overview, Infrastructure, Automation, Backup & Recovery, Security & Access, Integrations, Websites, Web Views, File Sharing, Status, Incidents, Notifications, Observe, Remote Access, Docs, Artificial Intelligence, Infrastructure as Code, Work, Advertising and Business) and their pages are defined in `web/src/lib/workspaces.ts`; the UI shows page and area names in Title Case.
 - Docker is the primary engine. Podman works through its Docker-compatible API with documented differences (docs/PODMAN.md); live Podman acceptance is outstanding.
 - Websites v1 scope: Git + Docker sites only. Existing-CMS adapters and drag-and-drop layout editing are later.
 - Displayed prices on a website are marketing content; they never change billing. A billing integration, if any, is a separate, later capability.
@@ -60,8 +60,8 @@ The Websites workspace lets a team edit a website they already run in a WeManage
 
 ## Evidence on Hand
 
-- No testimonials, customer names, usage numbers or public marketing site for WeManageIt exist yet. Never invent them.
-- Real product evidence: feature documentation in `docs/`, screenshots in `docs/screenshots/`, design references in `docs/design/`, and the verification record in `docs/VERIFICATION.md`.
+- The public website is [wemanageit.dev](https://wemanageit.dev), with a live demo that shows an invented company. No testimonials, customer names or usage numbers exist yet. Never invent them.
+- Real product evidence: feature documentation in `docs/`, the pictures in `docs/readme/`, design references in `docs/design/`, and the verification record in `docs/VERIFICATION.md`.
 - The Websites workspace is designed against a typical site: a Vite and React single-page app, served by Caddy and built by GitLab CI. Use invented content in concepts and examples.
 
 ## Product Principles

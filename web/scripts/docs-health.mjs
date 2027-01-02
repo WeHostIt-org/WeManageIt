@@ -1,7 +1,8 @@
 // Checks that the documentation still matches the app (docs/RELEASES.md,
 // "Docs health"): links, headings and pictures that exist, the pages,
 // settings and API routes a document names, every document's place in the
-// Wiki, the feature checklist, the tenancy table inventory, and the registries behind pages, sections
+// Wiki, its tables, the workspaces the README describes, the feature
+// checklist, the tenancy table inventory, and the registries behind pages, sections
 // and rights. It reads files only, needs no build, browser or server, and
 // takes a few seconds.
 //
@@ -186,6 +187,40 @@ const elsewhere = {
   },
 };
 
+// tables finds rows that do not fit their table: another number of cells
+// than its heading, or a row that belongs to no table, as a merge leaves
+// them. Lines are what scan returns.
+export function tables(lines) {
+  const row = (t) => /^\s*\|/.test(t ?? "");
+  const cells = (t) =>
+    t
+      .trim()
+      .replace(/\\\|/g, "")
+      .replace(/^\||\|$/g, "")
+      .split("|").length;
+  const out = [];
+  let width = 0;
+  lines.forEach(({ line, text }, i) => {
+    const joined = lines[i - 1]?.line === line - 1 && row(lines[i - 1].text);
+    if (!row(text)) return;
+    if (!joined) {
+      const rule = lines[i + 1];
+      width =
+        rule?.line === line + 1 && /^[\s|:-]*-[\s|:-]*$/.test(rule.text)
+          ? cells(rule.text)
+          : 0;
+      if (!width)
+        return void out.push({ line, message: "A row without a table" });
+    }
+    if (width && cells(text) !== width)
+      out.push({
+        line,
+        message: `The row has ${cells(text)} cells, its table ${width}`,
+      });
+  });
+  return out;
+}
+
 /**
  * check returns every problem as { check, file, line, message }.
  * options replace what it reads, for the tests.
@@ -249,6 +284,12 @@ export async function check(options = {}) {
           add("Links", file, line, `${to} has no heading #${anchor}`);
       }
 
+  // Tables, except in designs, which are history.
+  for (const [file, page] of pages)
+    if (!/^docs\/(?:design|_discard)\//.test(file) && file !== "CHANGELOG.md")
+      for (const { line, message } of tables(page.text))
+        add("Tables", file, line, message);
+
   // Every document's title and place in the Wiki.
   const spec =
     options.catalog ??
@@ -259,8 +300,22 @@ export async function check(options = {}) {
       ),
     );
   const byFile = sources(root);
-  const { titleCase, pageAreas, observeSlugs } = await lib("workspaces.ts");
+  const { titleCase, pageAreas, observeSlugs, workspaceAreas } =
+    await lib("workspaces.ts");
   const { repoPath } = await lib("release-notes.ts");
+  // The README describes every workspace.
+  const readme = pages.get("README.md").text;
+  for (const area of workspaceAreas) {
+    const name = titleCase(area).replace("&", "&amp;");
+    if (
+      !readme.some((l) =>
+        l.text
+          .toLowerCase()
+          .startsWith(`<summary><b>${name.toLowerCase()}</b>`),
+      )
+    )
+      add("README", "README.md", 1, `Does not describe the workspace ${area}`);
+  }
   const at = "web/src/modules/wiki/catalog-spec.json";
   const listed = new Set();
   const titled = new Set();

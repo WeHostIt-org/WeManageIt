@@ -108,6 +108,8 @@ Every pipeline checks that the documentation still matches the app, in the `web-
 | Titles | A Settings category or card whose title is not Title Case |
 | Checklist | Wrong, repeated or retired ids in the feature checklist, a built group without a document, and counts written by hand |
 | Tables | A number of tables written into the [tenancy](TENANCY.md#table-inventory) document |
+| Rows | A table row with more or fewer cells than its heading, or outside any table, except in designs |
+| README | A workspace of the switcher that the README does not describe |
 | Registries | A page that opens nothing or shares its section, a section Core names that is no page, a right that is not described, not documented or names a route that does not exist, and an add-on missing from [Add-ons](ADDONS.md) |
 
 Anything it finds fails the job. The merge request lists each finding under **Code Quality**, with its file and line. To run it before you push:
