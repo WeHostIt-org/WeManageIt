@@ -41,6 +41,18 @@ Administrators, and people with the **Change management** right, create, change,
 
 When a freeze starts, an info alert of type `change_freeze` is raised and sent to Alerters; it resolves when the freeze ends.
 
+## Quiet times from plugins
+
+A [plugin](PLUGINS.md#quiet-times-api-26) can say when Servers are to be left alone, such as while an event is live. Nothing is held back until an administrator, or someone with the **Change management** right, turns it on under **Rules** on the plugin's Quiet Times page:
+
+- **Servers**: the ones to leave alone.
+- **Start Before The Event**: when it starts, 2 hours before by default.
+- **Holds Back**: every change, or automatic changes only. Restores are never held back.
+- **Hours Without An Answer**: if the service cannot be reached, a quiet time that is on ends this many hours after its last answer (6 by default), but not before its planned end. While the service keeps answering that it is on, it stays on, however long that is: the calendar and the alert of the freeze say since when.
+- **Let Someone Override It With A Reason**: an [emergency override](#emergency-overrides) of up to 2 hours. Without it, restarts and fixes by hand are blocked too until the quiet time ends or you change these rules.
+
+Each quiet time is a freeze window that blocks, and automatic changes wait. The service is asked every five minutes, and the freeze windows follow its answer. Turning quiet times off, and changes of the Servers, of what is held back and of overriding, count at once, also while the service cannot be reached. They are listed with the others but cannot be edited, turned off or archived there. Removing or disconnecting the plugin ends its quiet times, and uninstalling it also forgets the rules and the Servers chosen for it.
+
 ## When a change is refused
 
 A refused change answers **423** (`code: frozen`) when blocked, or **409** (`code: approval-required`) when it needs an approval, with the `decision`: the outcome, the freezes, when they end, the reason, whether the person may override, and the change itself. Anywhere in the app, a refusal opens a dialog that says why and offers what the freeze allows:
@@ -54,7 +66,7 @@ Confirm dialogs for Stack actions show the freeze before you confirm, and Server
 
 ## Emergency overrides
 
-An override lifts the blocking freezes it names (or every blocking freeze on now that overlaps its scope) for up to the freezes' longest override, 60 minutes by default. It needs a reason, redacted like all text that may hold secrets, and an incident when a freeze requires one. Every override is audited, raised as a warning alert of type `change_freeze`, noted on the incident's timeline, and listed under **Overrides** with the changes made under it. Revoking it ends it at once.
+An override lifts the blocking freezes it names (or every blocking freeze on now that overlaps its scope) for up to the freezes' longest override, 2 hours by default. It needs a reason, redacted like all text that may hold secrets, and an incident when a freeze requires one. Every override is audited, raised as a warning alert of type `change_freeze`, noted on the incident's timeline, and listed under **Overrides** with the changes made under it. Revoking it ends it at once.
 
 Administrators open overrides, unless duties are separated: then only people with the **Freeze override** right may, administrators included.
 
@@ -141,6 +153,7 @@ wmi changes ical-token revoke
 | `GET /api/changes/freezes/{id}` | One freeze window |
 | `POST /api/changes/freezes`, `PUT /api/changes/freezes/{id}` | Create and save (version required) |
 | `POST /api/changes/freezes/{id}/archive`, `/restore` | Archive and restore |
+| `GET /api/changes/quiet`, `PUT /api/changes/quiet` | The quiet times of a plugin connection (`plugin`, `connection`): its rule, the times and what waits; save the rule |
 | `POST /api/changes/check` | Preview a decision |
 | `GET /api/changes/calendar` | The calendar for `from` to `to` (at most 92 days) |
 | `GET /api/changes/events` | The ledger, newest first |

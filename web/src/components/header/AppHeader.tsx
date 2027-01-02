@@ -85,6 +85,7 @@ import ErrorBoundary from "../ErrorBoundary";
 import NotificationInbox from "../NotificationInbox";
 import { Brand } from "../ui";
 import WorkspaceSwitcher, { areaIcons } from "../WorkspaceSwitcher";
+import type { PluginArea } from "../switcher/areas";
 import type { Facts } from "../switcher/signals";
 import { HeaderMenu } from "./HeaderMenu";
 import { initials } from "./initials";
@@ -104,6 +105,8 @@ export type AppHeaderProps = {
   area: WorkspaceArea;
   // The workspaces this person can open.
   available: WorkspaceArea[];
+  // The areas plugins bring.
+  own: PluginArea[];
   onArea: (a: WorkspaceArea) => void;
   // areaMenu puts the classic workspace menu in place of the switcher's
   // button.
@@ -136,9 +139,9 @@ export type AppHeaderProps = {
   inert: boolean;
 };
 
-/** useHeaderBottom keeps --app-header-bottom, where the header ends in the
- * window. The header scrolls away with the page; the sidebar, which does
- * not, takes the room it leaves. */
+/** useHeaderBottom keeps --app-header-bottom, where the header ends on the
+ * page. The header scrolls away with the page; the sidebar starts under it
+ * and stays where it is, so it must not follow the scrolling. */
 function useHeaderBottom(header: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!header) return;
@@ -146,15 +149,13 @@ function useHeaderBottom(header: HTMLElement | null) {
     const measure = () =>
       root.style.setProperty(
         "--app-header-bottom",
-        Math.max(0, header.getBoundingClientRect().bottom) + "px",
+        Math.max(0, header.getBoundingClientRect().bottom + scrollY) + "px",
       );
     measure();
     const size = new ResizeObserver(measure);
     size.observe(header);
-    addEventListener("scroll", measure, { passive: true });
     return () => {
       size.disconnect();
-      removeEventListener("scroll", measure);
       root.style.removeProperty("--app-header-bottom");
     };
   }, [header]);
@@ -180,8 +181,10 @@ export default function AppHeader(props: AppHeaderProps) {
     else show(query);
   });
   const needs = useNeeds(search.pages, props.refreshSeconds);
-  const Icon = areaIcons[area];
-  const name = `Workspace area: ${areaTitle(area)}`;
+  const here = props.own.find((a) => a.here);
+  const Icon = here?.Icon ?? areaIcons[area];
+  const title = here?.title ?? areaTitle(area);
+  const name = `Workspace area: ${title}`;
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <header className="app-header" ref={setHeader} inert={props.inert}>
@@ -220,6 +223,7 @@ export default function AppHeader(props: AppHeaderProps) {
           <WorkspaceSwitcher
             area={area}
             available={props.available}
+            own={props.own}
             onChange={props.onArea}
           />
         ) : (
@@ -235,7 +239,7 @@ export default function AppHeader(props: AppHeaderProps) {
             onClick={() => show()}
           >
             <Icon size={18} aria-hidden="true" />
-            <span>{areaTitle(area)}</span>
+            <span>{title}</span>
             <Maximize2 size={16} aria-hidden="true" />
           </button>
         )}
@@ -328,6 +332,7 @@ export default function AppHeader(props: AppHeaderProps) {
               <WorkspaceDialog
                 area={area}
                 available={props.available}
+                own={props.own}
                 onArea={props.onArea}
                 user={user}
                 place={props.place}

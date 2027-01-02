@@ -6,7 +6,9 @@ import {
   type BoardConfig,
   type Card,
   type Epic,
+  type OutlineItem,
   type QuickFilter,
+  type Status,
 } from "./model";
 
 /** neighbours are the cards a dropped card ranks beside: the nearest of its
@@ -170,3 +172,46 @@ export function blockedColumns(
       : [i],
   );
 }
+
+/** isDoneColumn says whether a column holds finished work only. A status of
+ * another project is not among the statuses; its cards say what it is. */
+export function isDoneColumn(
+  column: Pick<BoardColumn, "statusIds">,
+  statuses: Pick<Status, "id" | "category">[],
+  cards: Pick<Card, "statusId" | "statusCategory">[],
+) {
+  const categories = [
+    ...statuses
+      .filter((s) => column.statusIds.includes(s.id))
+      .map((s) => s.category),
+    ...cards
+      .filter((c) => column.statusIds.includes(c.statusId))
+      .map((c) => c.statusCategory),
+  ];
+  return categories.length > 0 && categories.every((c) => c === "done");
+}
+
+/** OutlineNode is an initiative or epic with what it holds. */
+export type OutlineNode = { item: OutlineItem; children: OutlineNode[] };
+
+/** outlineTree nests a project's initiatives and epics, in the order given;
+ * loose are the epics in no initiative. */
+export function outlineTree(items: OutlineItem[]) {
+  const nodes = new Map<string, OutlineNode>();
+  for (const item of items) nodes.set(item.id, { item, children: [] });
+  const top: OutlineNode[] = [],
+    loose: OutlineNode[] = [];
+  for (const n of nodes.values()) {
+    const up = nodes.get(n.item.parentId);
+    (up ? up.children : n.item.level > 1 ? top : loose).push(n);
+  }
+  return { top, loose };
+}
+
+/** dragLevel is the kind of data that says at what level a dragged issue is:
+ * while it is held, a page may read the kinds but not the data. */
+export const dragLevel = (level: number) => `text/x-work-level${level}`;
+
+/** levelIn says whether what is held is an issue of a level. */
+export const levelIn = (kinds: readonly string[], level: number) =>
+  kinds.includes(dragLevel(level));

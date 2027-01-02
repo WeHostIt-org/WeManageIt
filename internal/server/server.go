@@ -1463,6 +1463,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return map[string]string{"agent.install": command}, nil
 		}}
+	proxmoxModule.WindowsInstall = func(ctx context.Context, actor platform.User, name string) (string, error) {
+		return agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: name, Method: "windows", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true, OSUpdates: true, EnableHost: true})
+	}
 	proxmoxModule.Reachable = func(ctx context.Context, id string) bool {
 		agent, err := agentOf(ctx, id)
 		return err == nil && agentModule.Online(ctx, agent)
@@ -3024,6 +3027,22 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 	}
 	deviceModule.Register(route("devices", private))
 	changeModule.Base = actionModule.PublicURL
+	// Plugins may say when Servers are to be left alone (quiet times).
+	changeModule.QuietSources = func(ctx context.Context) ([]changes.QuietSource, error) {
+		list, err := pluginModule.QuietSources(ctx)
+		out := []changes.QuietSource{}
+		for _, s := range list {
+			out = append(out, changes.QuietSource(s))
+		}
+		return out, err
+	}
+	changeModule.QuietTimes = pluginModule.QuietTimes
+	pluginModule.Host.ServerState = func(ctx context.Context, plugin, connection string) ([]plugins.ServerState, error) {
+		return quietServers(ctx, db, changeModule, plugin, connection, func(ctx context.Context, ids []string) (backuppolicies.PluginCoverage, error) {
+			return backuppolicies.CoverageOf(ctx, policyModule, ids)
+		})
+	}
+	pluginModule.Host.DropQuietTimes = changeModule.DropQuiet
 	// The change timeline ranks by distance on the service map, and tells
 	// notifications what changed shortly before, when its settings say so.
 	changeModule.Map = inventoryModule

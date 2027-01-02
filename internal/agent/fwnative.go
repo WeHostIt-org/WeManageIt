@@ -105,6 +105,12 @@ func (m *fwManager) check(ctx context.Context, engine string, rs *fwrules.Rulese
 // empty one is WeManageIt's own nftables table.
 func (c *Client) firewallEngines() []string {
 	root, out := c.config.HostRoot, []string{}
+	if c.windows() {
+		if root != "" && c.windowsFirewallWhy() == "" {
+			out = append(out, fwrules.Windows)
+		}
+		return out
+	}
 	if root == "" {
 		return out
 	}
@@ -148,6 +154,8 @@ func (c *Client) firewallNative(engine string) nativeEngine {
 		return ufwEngine{h}
 	case fwrules.Firewalld:
 		return firewalldEngine{h}
+	case fwrules.Windows:
+		return windowsEngine{}
 	case fwrules.IPTables, fwrules.CSF, fwrules.APF:
 		return chainEngine{h, engine}
 	}

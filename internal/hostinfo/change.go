@@ -249,7 +249,9 @@ func writeTarget(r *os.Root, rel string, c Change) (fs.FileMode, fs.FileInfo, er
 func place(r *os.Root, f *os.File, tmp, rel string, mode fs.FileMode, existing fs.FileInfo) error {
 	if existing != nil {
 		// Before the mode: changing the owner clears set-id bits.
-		keepOwner(f, existing)
+		if err := keepOwner(r, f, rel, existing); err != nil {
+			return err
+		}
 	}
 	if err := f.Chmod(mode); err != nil {
 		return changeError(err)

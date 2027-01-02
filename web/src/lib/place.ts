@@ -22,6 +22,11 @@ export function placeOf(state: unknown): Place {
   };
 }
 
+/** Whether a history entry holds more than its place: what a page has open
+ * without an address of its own, such as a plugin in the Marketplace. */
+export const holdsOpen = (state: unknown) =>
+  Object.keys(state ?? {}).some((k) => k !== "area" && k !== "from");
+
 /** The workspace a page of home opens in for someone in current: where they
  * are, unless they do not see that workspace. */
 export const opensIn = (

@@ -121,6 +121,8 @@
   --cyan: var(--work-link);
   --scroll-thumb: var(--control-edge);
   scrollbar-color: var(--scroll-thumb) transparent;
+  --side-above: var(--canvas);
+  --side-above-edge: var(--canvas);
   border-right-color: transparent;
   background: var(--canvas);
   color: var(--foreground);
@@ -305,7 +307,7 @@ main > :has(> .work-frame),
 }
 /* The columns give way to the issue before they scroll. */
 .work-frame[data-panel] .work-columns {
-  grid-auto-columns: minmax(10.5rem, 1fr);
+  --work-column-width: minmax(10.5rem, 1fr);
 }
 /* With no room beside the page, the issue takes its place. */
 @container work-frame (max-width: 60rem) {

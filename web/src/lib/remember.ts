@@ -25,6 +25,13 @@ export function forgetRemembered() {
   kept.clear();
 }
 
+/** forgetScroll drops where the lists were scrolled: the page on screen
+ * starts again from its top. */
+export function forgetScroll() {
+  for (const key of [...kept.keys()])
+    if (key.startsWith("scroll:")) kept.delete(key);
+}
+
 /** remembered reads a kept value, for tests and non-React callers. */
 export function remembered<T>(key: string): T | undefined {
   return kept.get(key) as T | undefined;

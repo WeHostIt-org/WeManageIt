@@ -128,6 +128,9 @@ type Config struct {
 	// OSCommand starts package managers and the restart; nil runs them on
 	// the system. Tests replace it.
 	OSCommand func(ctx context.Context, name string, args ...string) *exec.Cmd
+	// System is the operating system the agent works as; empty is the one
+	// it runs on. Tests replace it.
+	System string
 	// ProcRoot is the parent of the host's /proc; empty is /. Tests
 	// replace it.
 	ProcRoot string
@@ -234,6 +237,8 @@ type Client struct {
 	// secretMu holds the secret files (secretfiles.go) to one change at a
 	// time; secretMemory replaces the check for tmpfs in tests.
 	secretMu sync.Mutex
+	// work is the last long change of this computer (windowsextra.go).
+	work windowsWork
 	// secretStopped: the agent stops, and takes no files any more.
 	secretStopped bool
 	secretMemory  func(dir string) error
@@ -286,6 +291,10 @@ type Client struct {
 	// pretend to be.
 	sysCommand func(ctx context.Context, stdin io.Reader, name string, args ...string) ([]byte, error)
 	goos       string
+	// winLook keeps what Windows said about its firewall.
+	winLook windowsFirewallLook
+	// resticFrom is where a Windows agent gets restic; tests replace it.
+	resticFrom resticSource
 	// recoveryDir replaces /mnt/wmi-target in tests.
 	recoveryDir string
 	// caFile is -ca's PEM; pinnedCA the authority -ca-fingerprint fetched.
@@ -312,8 +321,8 @@ type Client struct {
 	problemAt   time.Time
 	reports     sync.WaitGroup
 	systemRoots func() (*x509.CertPool, error)
-	// install is "systemd" when the agent runs as the system service and
-	// can upgrade itself (nativeupgrade.go); upgradeCommand runs
+	// install is "systemd" or "windows" when the agent runs as the system
+	// service and can upgrade itself (nativeupgrade.go); upgradeCommand runs
 	// systemd-run and the new binary there, replaced in tests. confirmOnce
 	// confirms a pending upgrade once Core has been reached.
 	install        string
@@ -406,8 +415,8 @@ func New(config Config) (*Client, error) {
 			return nil, errors.New("Invalid Core CA file")
 		}
 	}
-	c := &Client{config: config, procRoot: firstNonEmpty(config.ProcRoot, "/"), osCommand: config.OSCommand, caFile: caFile, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "unix", config.Socket)
+	c := &Client{config: config, goos: config.System, procRoot: firstNonEmpty(config.ProcRoot, "/"), osCommand: config.OSCommand, caFile: caFile, docker: &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return dialDocker(ctx, config.Socket)
 	}}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
 	c.terminals = make(chan struct{}, 16)
 	c.hostScripts = make(chan struct{}, agentprotocol.HostScriptConcurrent)
@@ -450,6 +459,9 @@ func New(config Config) (*Client, error) {
 	// root and the host's network namespace: without them the agent
 	// reports no policy and gets no tenant work.
 	agentprotocol.SetInfo(&agentprotocol.Tenancy, c.tenancyPolicy())
+	if err := keepPrivate(config.StateFile); err != nil {
+		return nil, fmt.Errorf("The identity file is not private: %w", err)
+	}
 	raw, err := os.ReadFile(config.StateFile)
 	if err == nil {
 		var saved storedIdentity
@@ -684,6 +696,9 @@ func (c *Client) writeState(identity agentprotocol.Identity) error {
 	}
 	if closeErr != nil {
 		return closeErr
+	}
+	if err = keepPrivate(temp); err != nil {
+		return err
 	}
 	return os.Rename(temp, c.config.StateFile)
 }
@@ -1374,6 +1389,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		c.refuse(life, task, err)
 		return
 	}
+	if c.windows() && notOnWindows[task.Kind] {
+		c.refuse(life, task, errors.New("This is not available on Windows"))
+		return
+	}
 	if err := c.personalRefuses(task); err != nil {
 		c.refuse(life, task, err)
 		return
@@ -1456,7 +1475,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition) > 1<<20 {
 			err = errors.New("Compose definition too large")
 		} else {
-			env := c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket})
+			env := c.restrictProject(environments.Environment{Endpoint: c.dockerHost()})
 			if task.Tenant != "" {
 				// A tenant's file is also checked as Compose itself resolves
 				// it before anything runs (tenantpolicy.go, tenantCompose).
@@ -1487,7 +1506,7 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		if len(task.Definition)+len(task.Body) > 2<<20 {
 			err = errors.New("Compose bundle too large")
 		} else {
-			err = (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket}), nil, out)
+			err = (&stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs}).ExecuteBundle(ctx, task.Action, task.Project, task.Definition, task.Body, c.restrictProject(environments.Environment{Endpoint: c.dockerHost()}), nil, out)
 		}
 	case "stats":
 		// Aggregate usage only; unlike host management this needs no -host-root.
@@ -1555,7 +1574,11 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		}
 	case "packages":
 		out.header.Set("Content-Type", "application/x-tar")
-		err = c.packages(out)
+		if c.windows() {
+			err = c.windowsPackages(ctx, out)
+		} else {
+			err = c.packages(out)
+		}
 	case agentprotocol.Fail2banStatusTask, agentprotocol.Fail2banActionTask, agentprotocol.CrowdSecStatusTask, agentprotocol.CrowdSecActionTask:
 		var result any
 		switch task.Kind {
@@ -1777,7 +1800,9 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 		err = c.fileConnectorInfo(out)
 	case "host":
 		var body []byte
-		if hostinfo.IsChange(task.Action) {
+		if c.windows() {
+			out.status, body = hostAnswer(c.config.HostRoot, task.Action, func() (any, error) { return c.windowsHost(ctx, task.Action) })
+		} else if hostinfo.IsChange(task.Action) {
 			out.status, body = c.hostChange(ctx, task)
 		} else {
 			out.status, body = hostResult(c.config.HostRoot, task.Action, task.Path)
@@ -1797,6 +1822,10 @@ func (c *Client) execute(parent context.Context, task agentprotocol.Task) {
 // hostResult answers a host-management request. Host access stays disabled unless
 // the agent was started with -host-root; Core's per-environment switch also applies.
 func hostResult(root, action, path string) (int, []byte) {
+	return hostAnswer(root, action, func() (any, error) { return hostinfo.Handle(root, action, path) })
+}
+
+func hostAnswer(root, action string, do func() (any, error)) (int, []byte) {
 	fail := func(status int, message string) (int, []byte) {
 		b, _ := json.Marshal(map[string]string{"message": message})
 		return status, b
@@ -1804,7 +1833,7 @@ func hostResult(root, action, path string) (int, []byte) {
 	if root == "" {
 		return fail(403, "Host access is not enabled on this server. Restart the agent with -host-root.")
 	}
-	result, err := hostinfo.Handle(root, action, path)
+	result, err := do()
 	var hostErr *hostinfo.Error
 	if errors.As(err, &hostErr) {
 		return fail(hostErr.Status, hostErr.Message)

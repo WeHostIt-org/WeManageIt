@@ -81,22 +81,36 @@ var ErrNoWorkConnection = errors.New("This plugin has no instance connection set
 // own connection, or its first configured instance connection. A
 // workspace's connection is never used: Work spans workspaces.
 func (m *Module) workConnection(ctx context.Context, p *Installed) (string, error) {
-	if !p.Manifest.Connection.Multiple {
-		if p.Configured {
-			return "", nil
-		}
-		return "", ErrNoWorkConnection
-	}
-	named, _, err := m.Connections(ctx, p)
+	refs, err := m.instanceConnections(ctx, p)
 	if err != nil {
 		return "", err
 	}
+	if len(refs) == 0 {
+		return "", ErrNoWorkConnection
+	}
+	return refs[0].ID, nil
+}
+
+// instanceConnections are a plugin's configured connections without the
+// ones that belong to a workspace.
+func (m *Module) instanceConnections(ctx context.Context, p *Installed) ([]ConnectionRef, error) {
+	refs := []ConnectionRef{}
+	if !p.Manifest.Connection.Multiple {
+		if p.Configured {
+			refs = append(refs, ConnectionRef{Name: p.Manifest.Name})
+		}
+		return refs, nil
+	}
+	named, _, err := m.Connections(ctx, p)
+	if err != nil {
+		return nil, err
+	}
 	for _, c := range named {
 		if c.Configured && c.Workspace == "" {
-			return c.ID, nil
+			refs = append(refs, ConnectionRef{ID: c.ID, Name: c.Name})
 		}
 	}
-	return "", ErrNoWorkConnection
+	return refs, nil
 }
 
 // WorkCall runs a Work extension's handler for the person of r (or, with

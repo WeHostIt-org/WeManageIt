@@ -40,7 +40,7 @@ func (c *Client) composeTree(ctx context.Context, task agentprotocol.Task, out i
 	if err != nil {
 		return err
 	}
-	env := environments.Environment{Endpoint: "unix://" + c.config.Socket}
+	env := environments.Environment{Endpoint: c.dockerHost()}
 	if len(body.Security) > 0 && json.Unmarshal(body.Security, &env.Security) != nil {
 		return errors.New("Invalid environment restrictions")
 	}

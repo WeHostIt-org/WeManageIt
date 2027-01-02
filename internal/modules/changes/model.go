@@ -135,11 +135,20 @@ type Freeze struct {
 	Version    int            `json:"version"`
 	CreatedAt  time.Time      `json:"createdAt"`
 	UpdatedAt  time.Time      `json:"updatedAt"`
+	// Quiet names the plugin connection that asked for it; people change its
+	// quiet times instead (quiet.go).
+	Quiet *QuietRef `json:"quiet,omitempty"`
 	// On says whether it is on now; Current is the occurrence on now and
 	// Next the next one (nil for a manual freeze).
 	On      bool                    `json:"on"`
 	Current *maintenance.Occurrence `json:"current,omitempty"`
 	Next    *maintenance.Occurrence `json:"next,omitempty"`
+}
+
+// QuietRef is the plugin connection a quiet time comes from.
+type QuietRef struct {
+	Plugin     string `json:"plugin"`
+	Connection string `json:"connection"`
 }
 
 // FreezeRef names a freeze in a decision.
@@ -255,6 +264,10 @@ type Module struct {
 	feedLimits feedLimiter
 	// Now is the clock; time.Now when nil.
 	Now func() time.Time
+	// QuietSources lists the plugin connections that say when Servers are to
+	// be left alone, and QuietTimes asks one (quiet.go).
+	QuietSources func(ctx context.Context) ([]QuietSource, error)
+	QuietTimes   func(ctx context.Context, plugin, connection string) (json.RawMessage, error)
 	// Interval is how often the freeze ticker runs.
 	Interval time.Duration
 	// active is the set of freezes on at the last tick, to publish and
@@ -304,6 +317,14 @@ func New(ctx context.Context, db *pgxpool.Pool) (*Module, error) {
 			return nil, err
 		}
 	}
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='changes' AND version=4)`).Scan(&exists); err != nil {
+		return nil, err
+	}
+	if !exists {
+		if _, err = tx.Exec(ctx, quietSchema); err != nil {
+			return nil, err
+		}
+	}
 	// Actions say whether they make changes (on by default); read-only
 	// Actions run during freezes.
 	if _, err = tx.Exec(ctx, `ALTER TABLE actions ADD COLUMN IF NOT EXISTS makes_changes boolean NOT NULL DEFAULT true`); err != nil {
@@ -327,6 +348,8 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/changes/freezes/{id}", m.saveFreeze)
 	mux.HandleFunc("POST /api/changes/freezes/{id}/archive", m.archiveFreeze)
 	mux.HandleFunc("POST /api/changes/freezes/{id}/restore", m.restoreFreeze)
+	mux.HandleFunc("GET /api/changes/quiet", m.quiet)
+	mux.HandleFunc("PUT /api/changes/quiet", m.saveQuiet)
 	mux.HandleFunc("POST /api/changes/check", m.check)
 	mux.HandleFunc("GET /api/changes/calendar", m.calendar)
 	mux.HandleFunc("GET /api/changes/events", m.events)
@@ -348,15 +371,19 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/changes/ical-tokens/{id}/revoke", m.revokeToken)
 }
 
-const freezeColumns = `id::text,title,description,schedule,scope,classes,applies_to,mode,deferred,approval,override,enabled,archived_at,archived_by,created_by,updated_by,version,created_at,updated_at`
+const freezeColumns = `id::text,title,description,schedule,scope,classes,applies_to,mode,deferred,approval,override,enabled,archived_at,archived_by,created_by,updated_by,version,created_at,updated_at,quiet_plugin,quiet_connection`
 
 func scanFreeze(row pgx.Row) (Freeze, error) {
 	var f Freeze
 	var sched, scope, appr, over []byte
+	var quiet QuietRef
 	err := row.Scan(&f.ID, &f.Title, &f.Description, &sched, &scope, &f.Classes, &f.AppliesTo, &f.Mode, &f.Deferred, &appr, &over, &f.Enabled,
-		&f.ArchivedAt, &f.ArchivedBy, &f.CreatedBy, &f.UpdatedBy, &f.Version, &f.CreatedAt, &f.UpdatedAt)
+		&f.ArchivedAt, &f.ArchivedBy, &f.CreatedBy, &f.UpdatedBy, &f.Version, &f.CreatedAt, &f.UpdatedAt, &quiet.Plugin, &quiet.Connection)
 	if err != nil {
 		return f, err
+	}
+	if quiet.Plugin != "" {
+		f.Quiet = &quiet
 	}
 	_ = json.Unmarshal(sched, &f.Schedule)
 	_ = json.Unmarshal(scope, &f.Scope)

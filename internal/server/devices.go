@@ -58,7 +58,11 @@ func (s deviceSources) wire(m *devices.Module) {
 		// assistance. The key only enrols: an administrator approves the
 		// device before it receives work.
 		actor.Role = "admin"
-		out, err := s.agents.InstallFor(ctx, actor, agents.InstallRequest{Name: in.Name, Method: "systemd", Hours: in.Hours, HostManagement: true, HostScripts: in.Scripts, Terminal: in.Terminal,
+		method := "systemd"
+		if in.Windows {
+			method = agentprotocol.InstallWindows
+		}
+		out, err := s.agents.InstallFor(ctx, actor, agents.InstallRequest{Name: in.Name, Method: method, Hours: in.Hours, HostManagement: true, HostScripts: in.Scripts, Terminal: in.Terminal,
 			Core: in.Core, Tags: in.Tags, OSUpdates: in.Updates, Profile: in.Profile, Shares: in.Shares, RemoteAssistance: in.Assist})
 		return devices.InstallCommand(out), err
 	}

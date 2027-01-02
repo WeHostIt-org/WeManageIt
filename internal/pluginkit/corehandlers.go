@@ -7,7 +7,7 @@ package pluginkit
 // gives, the cutover handlers of API 12 (Recovery runs them for a
 // published plan's approved live run), the publish and mesh handlers of
 // API 14, the siteRoute handlers of API 17 and the network handlers of API
-// 22 (CoreContribution), which
+// 22 (CoreContribution) and the person panel of API 28, which
 // Core runs after its own checks (plugins/cutover.go, plugins/publish.go,
 // plugins/siteroute.go). The generic
 // handler call route refuses every one of them, so none can be reached
@@ -61,6 +61,9 @@ func (m *Manifest) ContributionHandlers() map[string]bool {
 		add(r.Check)
 		add(r.Create)
 		add(r.Revoke)
+	}
+	if p := m.PersonPanel(); p != nil {
+		add(p.Source)
 	}
 	if c.WorkIssuePanel != nil {
 		add(c.WorkIssuePanel.Source)

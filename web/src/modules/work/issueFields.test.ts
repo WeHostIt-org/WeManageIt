@@ -29,7 +29,8 @@ test("a parent is one level above, and a standard issue for a sub-task", () => {
     parentTypes(types, level, used).map((t) => t.id);
   assert.deepEqual(names(-1), ["Task"]);
   assert.deepEqual(names(0), ["Epic"]);
-  assert.deepEqual(names(1), []);
+  // An initiative may be of another project.
+  assert.deepEqual(names(1), ["Initiative"]);
 });
 
 test("a parent search cannot leave its quotes", () => {
@@ -44,6 +45,10 @@ test("a parent search cannot leave its quotes", () => {
   assert.equal(
     parentQuery("OPS", [type("Epic", 1)], " 12 "),
     'project = "OPS" AND type IN ("Epic") AND (key = "OPS-12" OR summary ~ "12") ORDER BY updated DESC',
+  );
+  assert.equal(
+    parentQuery("OPS", [type("Initiative", 2)], "pay"),
+    'type IN ("Initiative") AND summary ~ "pay" ORDER BY updated DESC',
   );
   assert.ok(isKey("ops-12"));
   assert.ok(!isKey("ops 12"));

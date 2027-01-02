@@ -1,13 +1,17 @@
 import { assert, test } from "../observe/lib/testing";
 import {
   blockedColumns,
+  dragLevel,
   epicLanes,
+  isDoneColumn,
   laneFields,
   laneOf,
+  levelIn,
+  outlineTree,
   passes,
   perPerson,
 } from "./board";
-import { cardEstimate, type Card } from "./model";
+import { cardEstimate, type Card, type OutlineItem } from "./model";
 
 const card: Card = {
   id: "1",
@@ -138,4 +142,51 @@ test("epic lanes keep the epics' order, with No Epic last", () => {
   // An epic the board does not list still has its cards.
   assert(epicLanes(lanes, [], true).length === 2);
   assert(epicLanes(new Map(), [], true)[0].name === "No Epic");
+});
+
+test("the outline nests epics in initiatives and keeps the loose ones", () => {
+  const item = (id: string, level: number, parentId = "") =>
+    ({ id, level, parentId }) as OutlineItem;
+  const { top, loose } = outlineTree([
+    item("theme", 3),
+    item("fast", 2, "theme"),
+    item("slow", 2),
+    item("epic", 1, "fast"),
+    item("alone", 1),
+  ]);
+  assert.deepEqual(
+    top.map((n) => n.item.id),
+    ["theme", "slow"],
+  );
+  assert.equal(top[0].children[0].children[0].item.id, "epic");
+  assert.deepEqual(
+    loose.map((n) => n.item.id),
+    ["alone"],
+  );
+});
+
+test("a place takes only the level below it", () => {
+  assert.ok(levelIn(["text/plain", dragLevel(1)], 1));
+  assert.ok(!levelIn(["text/plain", dragLevel(0)], 1));
+});
+
+test("only a column of finished work can be collapsed", () => {
+  const statuses = [
+    { id: "s", category: "todo" as const },
+    { id: "d", category: "done" as const },
+    { id: "x", category: "done" as const },
+  ];
+  const done = (statusIds: string[], cards: Card[] = []) =>
+    isDoneColumn({ statusIds }, statuses, cards);
+  assert(done(["d"]));
+  assert(done(["d", "x"]));
+  assert(!done(["s"]));
+  assert(!done(["s", "d"]));
+  assert(!done([]));
+  // A status of another project is known by its cards.
+  assert(!done(["other"]));
+  assert(
+    done(["other"], [{ ...card, statusId: "other", statusCategory: "done" }]),
+  );
+  assert(!done(["d", "other"], [{ ...card, statusId: "other" }]));
 });

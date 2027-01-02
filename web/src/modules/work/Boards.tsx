@@ -1,13 +1,17 @@
 import {
+  ArrowRight,
   ChevronDown,
   ChevronRight,
+  ChevronsLeftRight,
+  ChevronsRightLeft,
   ListChecks,
   Maximize2,
   Minimize2,
+  PanelLeft,
   Plus,
   Settings2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api, message } from "../../lib/api";
 import { useLive } from "../../lib/live";
 import { Button } from "../../components/Button";
@@ -45,10 +49,13 @@ import {
   type Transitions,
   searchApi,
   type IssueRow,
+  type Outline,
 } from "./model";
 import {
   blockedColumns,
+  dragLevel,
   epicLanes,
+  isDoneColumn,
   laneFields,
   laneOf,
   neighbours,
@@ -56,16 +63,17 @@ import {
 } from "./board";
 import { InlineCreate } from "./InlineCreate";
 import { workHash } from "../../lib/workroute";
-import { besideNow, besideOf } from "./panel";
+import { besideNow, besideOf, hashWith } from "./panel";
+import { BoardOutline, ScopeHead } from "./Outline";
 import { useShortcuts } from "./shortcuts";
 import { workPaneLeast } from "../../lib/workpane";
 import { Panel } from "../../components/workspace";
 import { ProjectScope } from "./ProjectScope";
-import RowMenu from "../../components/RowMenu";
+import RowMenu, { type RowAction } from "../../components/RowMenu";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
 import { EpicMark, PersonMark, PriorityMark, TypeMark } from "./marks";
 import { StatusBadge } from "./ui";
-import { useVisit, useWorkHash, useWorkProjects } from "./store";
+import { useKeptList, useVisit, useWorkHash, useWorkProjects } from "./store";
 import "./work.css";
 
 type Swimlane = BoardConfig["swimlane"];
@@ -102,6 +110,15 @@ function boardFromHash() {
     new URLSearchParams(location.hash.split("?")[1] ?? "").get("board") ?? ""
   );
 }
+
+/** scopeOf is the level above the issues an address names: initiatives, none
+ * or the key of an initiative or epic. */
+const scopeOf = (hash: string) =>
+  new URLSearchParams(hash.split("?")[1] ?? "").get("in") ?? "";
+
+/** Scope is the level above its issues that a board shows: at is as the
+ * address names it, level the cards' own (0 is an epic's issues). */
+type Scope = { at: string; level: number; parent: string };
 
 /** WorkBoards shows a project's issues in columns: a kanban board, or a
  * scrum board's active sprint. Cards move by dragging, by keyboard (Space
@@ -152,16 +169,27 @@ export default function WorkBoards({ project }: { project: Project }) {
       .catch(() => {});
   }, []);
   const [sprint, setSprint] = useState("");
-  const load = () =>
-    id
-      ? boardApi
-          .cards(id, sprint)
-          .then((v) => {
-            setView(v);
-            setError("");
-          })
-          .catch((e) => setError(message(e)))
-      : Promise.resolve();
+  const at = scopeOf(useWorkHash());
+  const [outline, setOutline] = useState<Outline | null>(null);
+  // The last board asked for: an answer about another one is not shown.
+  const asked = useRef("");
+  const load = () => {
+    boardApi
+      .outline(project.key)
+      .then(setOutline)
+      .catch(() => {});
+    if (!id) return Promise.resolve();
+    const wanted = (asked.current = [id, sprint, at].join(" "));
+    const current = () => asked.current === wanted;
+    return boardApi
+      .cards(id, sprint, at)
+      .then((v) => {
+        if (!current()) return;
+        setView(v);
+        setError("");
+      })
+      .catch((e) => current() && setError(message(e)));
+  };
   useEffect(() => {
     setView(null);
     setSelected([]);
@@ -175,9 +203,9 @@ export default function WorkBoards({ project }: { project: Project }) {
       history.replaceState(
         null,
         "",
-        workHash(project.key, "board", { board: id, ...besideNow() }),
+        workHash(project.key, "board", { board: id, in: at, ...besideNow() }),
       );
-  }, [id, sprint]);
+  }, [id, sprint, at]);
   // Other people's moves show within seconds.
   const live = useLive(["api:/work/boards", "api:/work/issues"], load, {
     enabled: !!id,
@@ -204,7 +232,89 @@ export default function WorkBoards({ project }: { project: Project }) {
       .catch(() => setBadges({}));
   }, [badgeKeys, view?.board.projectKey]);
 
+  // The levels above the issues. A project whose types include one above
+  // epics opens with them beside its board; others can show them too.
+  const levels = types
+    .filter((t) => !t.archived && project.issueTypeIds.includes(t.id))
+    .map((t) => t.level);
+  const highest = Math.max(
+    0,
+    ...levels,
+    ...(outline?.items ?? []).map((x) => x.level),
+  );
+  const [wanted, setWanted] = useState<boolean | null>(null);
+  const roomy = window.matchMedia("(min-width: 1101px)").matches;
+  const outlined = highest > 0 && (wanted ?? (highest > 1 && roomy));
+  const item = outline?.items.find((x) => x.key === at);
+  const scope: Scope | null = at
+    ? {
+        at,
+        level:
+          at === "initiatives" ? 2 : at === "none" ? 1 : (item?.level ?? 1) - 1,
+        parent: item?.key ?? "",
+      }
+    : null;
+  // An epic of another project gets its new issues there.
+  const all = useWorkProjects();
+  const home =
+    (item?.level === 1 && all?.find((p) => p.key === item.projectKey)) ||
+    project;
+
+  /** setParent puts an issue in another initiative or epic, or in none. */
+  async function setParent(key: string, parent: string) {
+    const c =
+      outline?.items.find((x) => x.key === key) ??
+      view?.cards.find((x) => x.key === key);
+    if (!c) return;
+    setRefused([]);
+    const to = outline?.items.find((x) => x.key === parent);
+    try {
+      await api("/work/issues/" + encodeURIComponent(key), "PUT", {
+        revision: c.revision,
+        parentId: parent,
+      });
+      setSaid(`${key} moved to ${to?.summary ?? "No Initiative"}.`);
+    } catch (e) {
+      setRefused([
+        `${key} did not move to ${to?.summary ?? "No Initiative"}. ${message(e)}`,
+      ]);
+    }
+    void load();
+  }
+
+  /** parentActions are a card's menu for moving an epic to another
+   * initiative, as dragging it there does. */
+  function parentActions(c: Card): RowAction[] {
+    const epic = outline?.items.find((x) => x.key === c.key);
+    if (!scope || scope.level !== 1 || !epic?.canEdit) return [];
+    const up = outline?.items.find((x) => x.id === epic.parentId);
+    return [
+      ...(outline?.items ?? [])
+        .filter(
+          (x) =>
+            x.level === 2 && x.id !== up?.id && x.statusCategory !== "done",
+        )
+        .slice(0, 12)
+        .map((x) => ({
+          label: `Put in ${x.summary}`,
+          onSelect: () => setParent(c.key, x.key),
+        })),
+      ...(up
+        ? [
+            {
+              label: `Take Out of ${up.summary}`,
+              onSelect: () => setParent(c.key, ""),
+            },
+          ]
+        : []),
+    ];
+  }
+
   const board = view?.board;
+  // Grouping by epic or by the board's queries is about its issues.
+  const lanes = group || board?.config.swimlane || "none";
+  const swimlane: Swimlane =
+    scope && (lanes === "epic" || lanes === "query") ? "none" : lanes;
   useVisit("board", board?.id);
   const shown = useMemo(() => {
     if (!view) return [];
@@ -279,6 +389,7 @@ export default function WorkBoards({ project }: { project: Project }) {
         before,
         after,
         revision: c.revision,
+        in: at || undefined,
       });
       setSaid(`${c.key} moved to ${target.name}.`);
       return true;
@@ -357,284 +468,329 @@ export default function WorkBoards({ project }: { project: Project }) {
           A board shows this project's issues in columns of statuses.
         </Empty>
       ) : (
-        <>
-          <div className="work-bar">
-            <input
-              type="search"
-              aria-label="Search Board"
-              value={text}
-              maxLength={200}
-              placeholder="Search Board"
-              onChange={(e) => setText(e.target.value)}
+        <div className="work-levels">
+          {outlined && outline && (
+            <BoardOutline
+              items={outline.items}
+              truncated={outline.truncated}
+              projectKey={project.key}
+              at={at}
+              onParent={(key, parent) => void setParent(key, parent)}
             />
-            {people.length > 0 && (
-              <div
-                className="work-people"
-                role="group"
-                aria-label="Filter by Assignee"
-              >
-                {people.map(([pid, name]) => (
-                  <button
-                    key={pid}
-                    type="button"
-                    aria-pressed={who.includes(pid)}
-                    title={name || "Unassigned"}
-                    onClick={() =>
-                      setWho(
-                        who.includes(pid)
-                          ? who.filter((x) => x !== pid)
-                          : [...who, pid],
-                      )
-                    }
-                  >
-                    <PersonMark id={pid} name={name} />
-                  </button>
-                ))}
-              </div>
-            )}
-            {epics.length > 0 && (
-              <select
-                aria-label="Epic"
-                value={epic}
-                onChange={(e) => setEpic(e.target.value)}
-              >
-                <option value="">All Epics</option>
-                {epics.map(([eid, name]) => (
-                  <option key={eid} value={eid}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            )}
-            {board && (
-              <select
-                aria-label="Group By"
-                value={group || board.config.swimlane}
-                onChange={(e) => setGroup(e.target.value as Swimlane)}
-              >
-                {Object.entries(swimlaneLabels)
-                  // Core sorts cards into queries only where the board does.
-                  .filter(
-                    ([k]) => k !== "query" || board.config.swimlane === "query",
-                  )
-                  .map(([k, l]) => (
-                    <option key={k} value={k}>
-                      {k === "none" ? "No Groups" : `Group by ${l}`}
+          )}
+          <div className="work-page">
+            <div className="work-bar">
+              <input
+                type="search"
+                aria-label="Search Board"
+                value={text}
+                maxLength={200}
+                placeholder="Search Board"
+                onChange={(e) => setText(e.target.value)}
+              />
+              {people.length > 0 && (
+                <div
+                  className="work-people"
+                  role="group"
+                  aria-label="Filter by Assignee"
+                >
+                  {people.map(([pid, name]) => (
+                    <button
+                      key={pid}
+                      type="button"
+                      aria-pressed={who.includes(pid)}
+                      title={name || "Unassigned"}
+                      onClick={() =>
+                        setWho(
+                          who.includes(pid)
+                            ? who.filter((x) => x !== pid)
+                            : [...who, pid],
+                        )
+                      }
+                    >
+                      <PersonMark id={pid} name={name} />
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!scope && epics.length > 0 && (
+                <select
+                  aria-label="Epic"
+                  value={epic}
+                  onChange={(e) => setEpic(e.target.value)}
+                >
+                  <option value="">All Epics</option>
+                  {epics.map(([eid, name]) => (
+                    <option key={eid} value={eid}>
+                      {name}
                     </option>
                   ))}
-              </select>
-            )}
-            {board?.config.quickFilters.map((f) => (
-              <button
-                key={f.name}
-                type="button"
-                className="work-toggle"
-                aria-pressed={filters.includes(f.name)}
-                onClick={() =>
-                  setFilters(
-                    filters.includes(f.name)
-                      ? filters.filter((x) => x !== f.name)
-                      : [...filters, f.name],
-                  )
-                }
-              >
-                {f.name}
-              </button>
-            ))}
-            {filtered && (
-              <button
-                type="button"
-                className="work-quiet"
-                onClick={() => {
-                  setText("");
-                  setWho([]);
-                  setEpic("");
-                  setFilters([]);
-                }}
-              >
-                Clear Filters
-              </button>
-            )}
-            <div className="work-bar-end">
-              {(selecting || (view?.cards.length ?? 0) > 0) && (
+                </select>
+              )}
+              {board && (
+                <select
+                  aria-label="Group By"
+                  value={swimlane}
+                  onChange={(e) => setGroup(e.target.value as Swimlane)}
+                >
+                  {Object.entries(swimlaneLabels)
+                    // Core sorts cards into queries only where the board does.
+                    .filter(
+                      ([k]) =>
+                        (k !== "query" || board.config.swimlane === "query") &&
+                        (!scope || (k !== "epic" && k !== "query")),
+                    )
+                    .map(([k, l]) => (
+                      <option key={k} value={k}>
+                        {k === "none" ? "No Groups" : `Group by ${l}`}
+                      </option>
+                    ))}
+                </select>
+              )}
+              {board?.config.quickFilters.map((f) => (
                 <button
+                  key={f.name}
                   type="button"
                   className="work-toggle"
-                  aria-pressed={selecting}
-                  onClick={() => turnSelecting(!selecting)}
+                  aria-pressed={filters.includes(f.name)}
+                  onClick={() =>
+                    setFilters(
+                      filters.includes(f.name)
+                        ? filters.filter((x) => x !== f.name)
+                        : [...filters, f.name],
+                    )
+                  }
                 >
-                  <ListChecks size={18} aria-hidden="true" />
-                  Select
+                  {f.name}
+                </button>
+              ))}
+              {filtered && (
+                <button
+                  type="button"
+                  className="work-quiet"
+                  onClick={() => {
+                    setText("");
+                    setWho([]);
+                    setEpic("");
+                    setFilters([]);
+                  }}
+                >
+                  Clear Filters
                 </button>
               )}
-              {(view?.sprints ?? []).length > 1 ? (
-                <select
-                  aria-label="Sprint"
-                  value={view?.sprint?.id ?? ""}
-                  onChange={(e) => setSprint(e.target.value)}
+              <div className="work-bar-end">
+                {(selecting || (view?.cards.length ?? 0) > 0) && (
+                  <button
+                    type="button"
+                    className="work-toggle"
+                    aria-pressed={selecting}
+                    onClick={() => turnSelecting(!selecting)}
+                  >
+                    <ListChecks size={18} aria-hidden="true" />
+                    Select
+                  </button>
+                )}
+                {(view?.sprints ?? []).length > 1 ? (
+                  <select
+                    aria-label="Sprint"
+                    value={view?.sprint?.id ?? ""}
+                    onChange={(e) => setSprint(e.target.value)}
+                  >
+                    {view?.sprints?.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  view?.sprint && (
+                    <span className="work-muted">{view.sprint.name}</span>
+                  )
+                )}
+                {boards.length > 1 && (
+                  <select
+                    aria-label="Board"
+                    value={id}
+                    onChange={(e) => {
+                      setSprint("");
+                      setId(e.target.value);
+                    }}
+                  >
+                    <MarkedOptions
+                      kind="board"
+                      items={boards.map((b) => ({ id: b.id, label: b.name }))}
+                    />
+                  </select>
+                )}
+                {highest > 0 && (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-pressed={outlined}
+                    aria-label="Initiatives and Epics"
+                    title={
+                      outlined
+                        ? "Hide Initiatives and Epics"
+                        : "Show Initiatives and Epics"
+                    }
+                    onClick={() => setWanted(!outlined)}
+                  >
+                    <PanelLeft size={18} aria-hidden="true" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-pressed={full}
+                  aria-label="Full Screen"
+                  title={full ? "Leave Full Screen" : "Full Screen"}
+                  onClick={() => setFull(!full)}
                 >
-                  {view?.sprints?.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
+                  {full ? (
+                    <Minimize2 size={18} aria-hidden="true" />
+                  ) : (
+                    <Maximize2 size={18} aria-hidden="true" />
+                  )}
+                </button>
+                {board && (
+                  <ItemStar kind="board" id={board.id} name={board.name} />
+                )}
+                {(board || mayCreateBoards) && (
+                  <RowMenu
+                    label={board?.name ?? "Boards"}
+                    name="Board Actions"
+                    actions={[
+                      ...(board?.canEdit
+                        ? [
+                            {
+                              label: "Board Settings",
+                              icon: Settings2,
+                              onSelect: () => setEditing(true),
+                            },
+                          ]
+                        : []),
+                      ...(mayCreateBoards
+                        ? [
+                            {
+                              label: "Create Board",
+                              icon: Plus,
+                              onSelect: () => setCreating(true),
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
+                )}
+              </div>
+            </div>
+            {view && selecting && (
+              <div
+                className="work-bulk"
+                role="group"
+                aria-label="Selected Cards"
+              >
+                <span>{selected.length} selected</span>
+                <select
+                  aria-label="Move Selected To"
+                  value=""
+                  disabled={selected.length === 0}
+                  onChange={(e) =>
+                    e.target.value !== "" &&
+                    void moveSelected(Number(e.target.value))
+                  }
+                >
+                  <option value="">Move Selected To</option>
+                  {view.columns.map((c, i) => (
+                    <option key={i} value={i}>
+                      {c.name}
                     </option>
                   ))}
                 </select>
-              ) : (
-                view?.sprint && (
-                  <span className="work-muted">{view.sprint.name}</span>
-                )
-              )}
-              {boards.length > 1 && (
-                <select
-                  aria-label="Board"
-                  value={id}
-                  onChange={(e) => {
-                    setSprint("");
-                    setId(e.target.value);
-                  }}
-                >
-                  <MarkedOptions
-                    kind="board"
-                    items={boards.map((b) => ({ id: b.id, label: b.name }))}
-                  />
-                </select>
-              )}
-              <button
-                type="button"
-                className="icon-button"
-                aria-pressed={full}
-                aria-label="Full Screen"
-                title={full ? "Leave Full Screen" : "Full Screen"}
-                onClick={() => setFull(!full)}
-              >
-                {full ? (
-                  <Minimize2 size={18} aria-hidden="true" />
-                ) : (
-                  <Maximize2 size={18} aria-hidden="true" />
+                {view.sprint && board?.canPlan && (
+                  <button
+                    type="button"
+                    disabled={selected.length === 0}
+                    onClick={() => void removeSelected()}
+                  >
+                    Remove From Sprint
+                  </button>
                 )}
-              </button>
-              {board && (
-                <ItemStar kind="board" id={board.id} name={board.name} />
-              )}
-              {(board || mayCreateBoards) && (
-                <RowMenu
-                  label={board?.name ?? "Boards"}
-                  name="Board Actions"
-                  actions={[
-                    ...(board?.canEdit
-                      ? [
-                          {
-                            label: "Board Settings",
-                            icon: Settings2,
-                            onSelect: () => setEditing(true),
-                          },
-                        ]
-                      : []),
-                    ...(mayCreateBoards
-                      ? [
-                          {
-                            label: "Create Board",
-                            icon: Plus,
-                            onSelect: () => setCreating(true),
-                          },
-                        ]
-                      : []),
-                  ]}
-                />
-              )}
-            </div>
-          </div>
-          {view && selecting && (
-            <div className="work-bulk" role="group" aria-label="Selected Cards">
-              <span>{selected.length} selected</span>
-              <select
-                aria-label="Move Selected To"
-                value=""
-                disabled={selected.length === 0}
-                onChange={(e) =>
-                  e.target.value !== "" &&
-                  void moveSelected(Number(e.target.value))
-                }
-              >
-                <option value="">Move Selected To</option>
-                {view.columns.map((c, i) => (
-                  <option key={i} value={i}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              {view.sprint && board?.canPlan && (
                 <button
                   type="button"
                   disabled={selected.length === 0}
-                  onClick={() => void removeSelected()}
+                  onClick={() => setSelected([])}
                 >
-                  Remove From Sprint
+                  Clear Selection
                 </button>
-              )}
-              <button
-                type="button"
-                disabled={selected.length === 0}
-                onClick={() => setSelected([])}
+                <button type="button" onClick={() => turnSelecting(false)}>
+                  Done
+                </button>
+              </div>
+            )}
+            <p className="sr-only" role="status" aria-live="polite">
+              {said}
+            </p>
+            {scope && outline && (
+              <ScopeHead
+                items={outline.items}
+                item={item}
+                at={at}
+                projectKey={project.key}
+              />
+            )}
+            {!view ? (
+              !error && <LoadingPlaceholder label="Loading cards" />
+            ) : !scope && view.board.kind === "scrum" && !view.sprint ? (
+              <Empty
+                title="No Active Sprint"
+                action={
+                  <a
+                    className="button"
+                    href={workHash(project.key, "backlog", {
+                      board: view.board.id,
+                    })}
+                  >
+                    Plan a Sprint
+                  </a>
+                }
               >
-                Clear Selection
-              </button>
-              <button type="button" onClick={() => turnSelecting(false)}>
-                Done
-              </button>
-            </div>
-          )}
-          <p className="sr-only" role="status" aria-live="polite">
-            {said}
-          </p>
-          {!view ? (
-            !error && <LoadingPlaceholder label="Loading cards" />
-          ) : view.board.kind === "scrum" && !view.sprint ? (
-            <Empty
-              title="No Active Sprint"
-              action={
-                <a
-                  className="button"
-                  href={workHash(project.key, "backlog", {
-                    board: view.board.id,
-                  })}
-                >
-                  Plan a Sprint
-                </a>
-              }
-            >
-              Start a sprint in Backlog to see its issues here.
-            </Empty>
-          ) : (
-            <BoardGrid
-              view={view}
-              cards={shown}
-              swimlane={group || view.board.config.swimlane}
-              badges={badges}
-              filtered={filtered}
-              types={types}
-              project={project}
-              selected={selecting ? selected : null}
-              onSelect={setSelected}
-              onMove={move}
-              onCreated={load}
-              onError={setError}
-              onSay={setSaid}
-            />
-          )}
-          {view?.broken?.map((b) => (
-            <p key={b} className="work-note" role="status">
-              {b}. The board shows its cards without it until you fix it in
-              Board Settings.
-            </p>
-          ))}
-          {view?.truncated && (
-            <p className="help-text">
-              This board shows its first 5,000 cards. Narrow it with a quick
-              filter or fewer issue types.
-            </p>
-          )}
-        </>
+                Start a sprint in Backlog to see its issues here.
+              </Empty>
+            ) : (
+              <BoardGrid
+                key={view.board.id}
+                view={view}
+                statuses={statuses}
+                cards={shown}
+                swimlane={swimlane}
+                scope={scope}
+                parentActions={parentActions}
+                badges={badges}
+                filtered={filtered}
+                types={types}
+                project={home}
+                selected={selecting ? selected : null}
+                onSelect={setSelected}
+                onMove={move}
+                onCreated={load}
+                onError={setError}
+                onSay={setSaid}
+              />
+            )}
+            {view?.broken?.map((b) => (
+              <p key={b} className="work-note" role="status">
+                {b}. The board shows its cards without it until you fix it in
+                Board Settings.
+              </p>
+            ))}
+            {view?.truncated && (
+              <p className="help-text">
+                This board shows its first 5,000 cards. Narrow it with a quick
+                filter or fewer issue types.
+              </p>
+            )}
+          </div>
+        </div>
       )}
       {creating && (
         <CreateBoard
@@ -781,8 +937,11 @@ type Lane = { name: string; cards: Card[]; epic?: Epic };
 /** BoardGrid draws the columns, in swimlanes when the board has them. */
 function BoardGrid({
   view,
+  statuses,
   cards,
   swimlane,
+  scope,
+  parentActions,
   badges,
   filtered,
   types,
@@ -795,8 +954,13 @@ function BoardGrid({
   onSay,
 }: {
   view: BoardView;
+  statuses: Status[];
   cards: Card[];
   swimlane: Swimlane;
+  /** scope is the level above its issues the board shows, if it does. */
+  scope: Scope | null;
+  /** parentActions are more entries for a card's menu. */
+  parentActions: (c: Card) => RowAction[];
   badges: Record<string, CardBadge[]>;
   /** filtered says that filters leave cards out. */
   filtered: boolean;
@@ -839,6 +1003,24 @@ function BoardGrid({
   useEffect(() => setTurned([]), [swimlane]);
   const isFolded = (l: Lane) =>
     turned.includes(l.name) !== (!!l.epic && l.cards.length === 0);
+  // The columns of finished work collapsed to a strip, by their first status:
+  // a column has no ID. Cards can still be dropped on one.
+  const [collapsed, setCollapsed] = useKeptList(
+    "wmi.work.collapsed." + board.id,
+  );
+  const canCollapse = view.columns.map((col) =>
+    isDoneColumn(col, statuses, view.cards),
+  );
+  const isCollapsed = (i: number) =>
+    canCollapse[i] && collapsed.includes(view.columns[i].statusIds[0]);
+  const turnColumn = (i: number) => {
+    const id = view.columns[i].statusIds[0];
+    setCollapsed(
+      collapsed.includes(id)
+        ? collapsed.filter((x) => x !== id)
+        : [...collapsed, id],
+    );
+  };
   // Keyboard dragging: the picked card and where it would go.
   const [picked, setPicked] = useState<{
     card: Card;
@@ -1011,10 +1193,20 @@ function BoardGrid({
               hidden={!!lane && folded}
               // One lane is the board; several share the page's scroll.
               ref={lanes.length === 1 ? workPaneLeast : undefined}
-              style={{ "--cols": view.columns.length } as React.CSSProperties}
+              style={
+                {
+                  "--cols": view.columns.length,
+                  gridTemplateColumns: view.columns
+                    .map((_, i) =>
+                      isCollapsed(i) ? "3rem" : "var(--work-column-width)",
+                    )
+                    .join(" "),
+                } as React.CSSProperties
+              }
             >
               {view.columns.map((col, i) => {
                 const here = laneCards.filter((c) => columnOf(c) === i);
+                const strip = isCollapsed(i);
                 return (
                   <div
                     key={i}
@@ -1028,8 +1220,11 @@ function BoardGrid({
                         : "") +
                       (held && blocked.includes(i)
                         ? " work-column-blocked"
-                        : "")
+                        : "") +
+                      (strip ? " is-collapsed" : "")
                     }
+                    // The whole strip opens it, as its button does.
+                    onClick={strip ? () => turnColumn(i) : undefined}
                     onDragOver={(e) => {
                       if (!dragging) return;
                       e.preventDefault();
@@ -1058,105 +1253,152 @@ function BoardGrid({
                       </span>
                       {col.over && <Badge tone="warn">Over Limit</Badge>}
                       {col.under && <Badge tone="warn">Under Minimum</Badge>}
-                    </header>
-                    <ul className="work-column-cards">
-                      {here.map((c, n) => (
-                        <li
-                          key={c.id}
-                          className={
-                            "work-board-card" +
-                            (colourOf(c, board.config)
-                              ? " work-tint-" +
-                                colourOf(c, board.config)?.colour
-                              : "") +
-                            (picked?.card.id === c.id ? " picked" : "") +
-                            (beside === c.key ? " is-open" : "") +
-                            (selected?.includes(c.key) ? " is-selected" : "") +
-                            (picked &&
-                            picked.card.id !== c.id &&
-                            picked.column === i &&
-                            picked.index === n
-                              ? " drop-before"
-                              : "")
-                          }
-                          tabIndex={0}
-                          draggable={board.config.columns.length > 1}
-                          aria-roledescription="Draggable card"
-                          aria-label={`${c.key} ${c.summary}`}
-                          onDragStart={(e) => {
-                            // Firefox drags nothing without data.
-                            e.dataTransfer.setData("text/plain", c.key);
-                            e.dataTransfer.effectAllowed = "move";
-                            setDragging(c);
-                          }}
-                          onDragEnd={() => {
-                            setDragging(null);
-                            setOver("");
-                          }}
-                          onDrop={(e) => {
-                            e.preventDefault();
+                      {canCollapse[i] && (
+                        <button
+                          type="button"
+                          className="icon-button"
+                          aria-expanded={!strip}
+                          aria-label={`${strip ? "Expand" : "Collapse"} ${col.name}`}
+                          title={`${strip ? "Expand" : "Collapse"} ${col.name}`}
+                          onClick={(e) => {
                             e.stopPropagation();
-                            if (dragging && dragging.id !== c.id)
-                              drop(i, here, n, dragging);
-                            setDragging(null);
-                            setOver("");
+                            turnColumn(i);
                           }}
-                          // The key is the link; a click anywhere opens it,
-                          // or ticks it while cards are being selected.
-                          onClick={(e) =>
-                            !(e.target as Element).closest(
-                              "a,button,input,label,summary,[role=menu]",
-                            ) &&
-                            (selected ? toggle(c) : openCard(e.currentTarget))
-                          }
-                          onKeyDown={(e) => keyDown(e, c, laneCards)}
-                          onBlur={() =>
-                            picked?.card.id === c.id && setPicked(null)
-                          }
                         >
-                          <CardBody
-                            card={c}
-                            badges={badges[c.key]}
-                            config={board.config}
-                            inEpic={!!epic}
-                            columns={view.columns}
-                            column={i}
-                            selected={selected && selected.includes(c.key)}
-                            onSelect={() => toggle(c)}
-                            onMove={(to) => onMove(c, to)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                    <InlineCreate
-                      project={project}
-                      types={types}
-                      typeIds={board.config.typeIds}
-                      where={lane ? `${col.name}, ${lane}` : col.name}
-                      fields={
-                        epic
-                          ? { parentId: epic.key }
-                          : laneFields(laneCards[0], swimlane, project.can)
-                      }
-                      place={async (is) => {
-                        if (view.sprint && board.canPlan)
-                          await boardApi.sprintIssues(view.sprint.id, {
-                            add: [is.key],
-                          });
-                        if (col.statusIds.includes(is.statusId)) return;
-                        // Joining the sprint changed the issue.
-                        const now = await api<Issue>(
-                          "/work/issues/" + encodeURIComponent(is.key),
-                        );
-                        await boardApi.move(board.id, {
-                          issue: is.key,
-                          column: i,
-                          revision: now.revision,
-                        });
-                      }}
-                      onCreated={onCreated}
-                      onError={(e) => onError(message(e))}
-                    />
+                          {strip ? (
+                            <ChevronsLeftRight size={16} aria-hidden="true" />
+                          ) : (
+                            <ChevronsRightLeft size={16} aria-hidden="true" />
+                          )}
+                        </button>
+                      )}
+                    </header>
+                    {!strip && (
+                      <>
+                        <ul className="work-column-cards">
+                          {here.map((c, n) => (
+                            <li
+                              key={c.id}
+                              className={
+                                "work-board-card" +
+                                (colourOf(c, board.config)
+                                  ? " work-tint-" +
+                                    colourOf(c, board.config)?.colour
+                                  : "") +
+                                (picked?.card.id === c.id ? " picked" : "") +
+                                (beside === c.key ? " is-open" : "") +
+                                (selected?.includes(c.key)
+                                  ? " is-selected"
+                                  : "") +
+                                (picked &&
+                                picked.card.id !== c.id &&
+                                picked.column === i &&
+                                picked.index === n
+                                  ? " drop-before"
+                                  : "")
+                              }
+                              tabIndex={0}
+                              draggable={board.config.columns.length > 1}
+                              aria-roledescription="Draggable card"
+                              aria-label={`${c.key} ${c.summary}`}
+                              onDragStart={(e) => {
+                                // Firefox drags nothing without data.
+                                e.dataTransfer.setData("text/plain", c.key);
+                                // The outline takes what is one level below.
+                                const level = types.find(
+                                  (t) => t.id === c.typeId,
+                                )?.level;
+                                if (level !== undefined)
+                                  e.dataTransfer.setData(
+                                    dragLevel(level),
+                                    c.key,
+                                  );
+                                e.dataTransfer.effectAllowed = "move";
+                                setDragging(c);
+                              }}
+                              onDragEnd={() => {
+                                setDragging(null);
+                                setOver("");
+                              }}
+                              onDrop={(e) => {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                if (dragging && dragging.id !== c.id)
+                                  drop(i, here, n, dragging);
+                                setDragging(null);
+                                setOver("");
+                              }}
+                              // The key is the link; a click anywhere opens it,
+                              // or ticks it while cards are being selected.
+                              onClick={(e) =>
+                                !(e.target as Element).closest(
+                                  "a,button,input,label,summary,[role=menu]",
+                                ) &&
+                                (selected
+                                  ? toggle(c)
+                                  : openCard(e.currentTarget))
+                              }
+                              onKeyDown={(e) => keyDown(e, c, laneCards)}
+                              onBlur={() =>
+                                picked?.card.id === c.id && setPicked(null)
+                              }
+                            >
+                              <CardBody
+                                card={c}
+                                badges={badges[c.key]}
+                                config={board.config}
+                                inEpic={!!epic || !!scope}
+                                level={scope?.level ?? 0}
+                                more={parentActions(c)}
+                                columns={view.columns}
+                                column={i}
+                                selected={selected && selected.includes(c.key)}
+                                onSelect={() => toggle(c)}
+                                onMove={(to) => onMove(c, to)}
+                              />
+                            </li>
+                          ))}
+                        </ul>
+                        <InlineCreate
+                          project={project}
+                          types={types}
+                          typeIds={scope ? [] : board.config.typeIds}
+                          level={scope?.level}
+                          where={lane ? `${col.name}, ${lane}` : col.name}
+                          fields={{
+                            ...(epic
+                              ? { parentId: epic.key }
+                              : laneFields(
+                                  laneCards[0],
+                                  swimlane,
+                                  project.can,
+                                )),
+                            ...(scope?.parent
+                              ? { parentId: scope.parent }
+                              : {}),
+                          }}
+                          place={async (is) => {
+                            if (view.sprint && board.canPlan)
+                              await boardApi.sprintIssues(view.sprint.id, {
+                                add: [is.key],
+                              });
+                            if (col.statusIds.includes(is.statusId)) return;
+                            // Joining the sprint changed the issue.
+                            const now = await api<Issue>(
+                              "/work/issues/" + encodeURIComponent(is.key),
+                            );
+                            await boardApi.move(board.id, {
+                              issue: is.key,
+                              column: i,
+                              revision: now.revision,
+                              in: scope?.at,
+                            });
+                          }}
+                          onCreated={onCreated}
+                          onError={(e) => onError(message(e))}
+                        />
+                      </>
+                    )}
                   </div>
                 );
               })}
@@ -1206,6 +1448,8 @@ function CardBody({
   badges,
   config,
   inEpic,
+  level,
+  more,
   columns,
   column,
   selected,
@@ -1217,6 +1461,11 @@ function CardBody({
   config: BoardConfig;
   /** inEpic says the card stands in its epic's row, which names the epic. */
   inEpic: boolean;
+  /** level is 1 or more where the cards are epics or above, each with a
+   * board of its own. */
+  level: number;
+  /** more are entries the card's menu has after the columns. */
+  more: RowAction[];
   columns: BoardColumn[];
   column: number;
   /** selected says whether the card is ticked; null has no box to tick. */
@@ -1241,20 +1490,23 @@ function CardBody({
             <span className="sr-only">Select {c.key}</span>
           </label>
         )}
-        {selected === null && columns.length > 1 && (
+        {selected === null && columns.length + more.length > 1 && (
           <RowMenu
             label={c.key}
             name={`Move To: ${c.key}`}
-            actions={columns.flatMap((col, i) =>
-              i === column
-                ? []
-                : [
-                    {
-                      label: "Move to " + col.name,
-                      onSelect: () => onMove(i),
-                    },
-                  ],
-            )}
+            actions={[
+              ...columns.flatMap((col, i) =>
+                i === column
+                  ? []
+                  : [
+                      {
+                        label: "Move to " + col.name,
+                        onSelect: () => onMove(i),
+                      },
+                    ],
+              ),
+              ...more,
+            ]}
           />
         )}
       </div>
@@ -1300,7 +1552,37 @@ function CardBody({
           <PersonMark id={c.assigneeId} name={c.assigneeName} />
         )}
       </div>
-      {c.children > 0 && <CardChildren card={c} />}
+      {level > 0 ? (
+        <>
+          <div className="work-lane-epic">
+            {c.children > 0 && (
+              <progress
+                className="work-done-bar"
+                aria-label={`${c.key} progress`}
+                max={c.children}
+                value={c.childrenDone}
+              />
+            )}
+            <span className="work-muted">
+              {c.children > 0
+                ? `${c.childrenDone} of ${c.children} done`
+                : level > 1
+                  ? "No epics yet"
+                  : "No issues yet"}
+            </span>
+          </div>
+          <a
+            className="work-card-into"
+            href={hashWith(location.hash, { in: c.key })}
+          >
+            Open {level > 1 ? "Epic" : "Issue"} Board
+            <span className="sr-only"> of {c.summary}</span>
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
+        </>
+      ) : (
+        c.children > 0 && <CardChildren card={c} />
+      )}
     </>
   );
 }

@@ -320,6 +320,9 @@ func (c *Client) resticBinary() (string, error) {
 		name = "restic"
 	}
 	p, err := exec.LookPath(name)
+	if err != nil && c.windows() {
+		return c.fetchRestic(context.Background())
+	}
 	if err != nil {
 		return "", errors.New("restic is not installed on this server. The agent image includes it; for other installs, install restic 0.17 or later")
 	}
@@ -518,6 +521,7 @@ func (c *Client) backupAll(ctx context.Context, restic string, spec agentprotoco
 		for _, r := range ready {
 			fmt.Fprintf(out, "Saving %s %s to %s.\n", u.source.Kind, u.target, r.dest.Name)
 			args := append(snapshotArgs(spec, u), "--exclude-caches")
+			args = append(args, c.shadowArgs(u.paths)...)
 			for _, e := range spec.Excludes {
 				args = append(args, "--exclude", e)
 			}
@@ -1138,6 +1142,9 @@ func runRestic(ctx context.Context, restic string, env, args []string, stdin io.
 		if s.Error == "" {
 			s.Error = fmt.Sprintf("restic exited with status %d", code)
 		}
+	}
+	if s.Status == "saved" && slices.Contains(args, "--use-fs-snapshot") && strings.Contains(stderr.String(), noShadow) {
+		s.Status, s.Error = "incomplete", "Windows made no shadow copy, so files that programs hold open may be missing or half written"
 	}
 	if s.ID != "" {
 		fmt.Fprintf(out, "  Snapshot %s: %d new and %d changed of %d files, %s added of %s, %.1fs.\n", s.ID[:min(8, len(s.ID))], s.FilesNew, s.FilesChanged, s.Files, size(s.BytesAdded), size(s.Bytes), s.Seconds)

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+	"wemanageit/internal/modules/terminals"
 
 	"github.com/jackc/pgx/v5"
 
@@ -289,9 +290,16 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 		return errors.New("Wake-on-LAN wakes a host behind the server; the server itself cannot be woken through its own agent")
 	}
 	if in.Host == "" {
+		if in.Protocol == "rdp" {
+			// The server's own desktop, over its agent's tunnel.
+			if in.Login != "" {
+				return errors.New("A desktop signs in with its Credential's user; leave the login empty")
+			}
+			return m.checkDesktopCredential(ctx, in)
+		}
 		// The server itself: its agent shell, or an SSH Login.
 		if in.Protocol != "ssh" {
-			return errors.New("Connections to the server itself use SSH; enter a host to reach another protocol through it")
+			return errors.New("Connections to the server itself use SSH or RDP; enter a host to reach another protocol through it")
 		}
 		if in.Credential != "" || in.Workspace != "" {
 			return errors.New("Connections to the server itself use its agent or an SSH Login, not a Credential")
@@ -319,21 +327,7 @@ func (m *Module) validate(ctx context.Context, in *ConnectionInput) error {
 			return errors.New("The Credential must be an SSH Credential")
 		}
 	} else if in.Protocol == "rdp" || in.Protocol == "vnc" {
-		// A Remote Desktop Credential, which an RDP launch needs; a VNC
-		// server may take none.
-		if in.Credential == "" && in.Workspace == "" {
-			return nil
-		}
-		if in.Credential == "" || in.Workspace == "" {
-			return errors.New("Choose a Remote Desktop Credential from the workspace")
-		}
-		var kind string
-		if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`+m.ownedBy(ctx, "connection_resources", "", 3), in.Credential, in.Workspace, int64(tenant.Of(ctx))).Scan(&kind) != nil {
-			return errors.New("Choose a Remote Desktop Credential from the workspace")
-		}
-		if kind != "remote_desktop" {
-			return errors.New("The Credential must be a Remote Desktop Credential")
-		}
+		return m.checkDesktopCredential(ctx, in)
 	} else if in.Protocol == "tcp" {
 		// A port forward carries the client's own protocol: no Credential.
 		if in.Credential != "" || in.Workspace != "" {
@@ -370,6 +364,25 @@ const serverColumns = `id::text,name,COALESCE(tags,'{}'),` +
 	// The same window as the agents module's own Online.
 	`(SELECT NOT a.revoked AND a.last_seen>now()-CASE WHEN a.mode='async' THEN make_interval(secs => a.checkin_seconds*2+60) ELSE interval '60 seconds' END FROM agents a WHERE a.id=environments.id),` +
 	`(SELECT a.last_seen FROM agents a WHERE a.id=environments.id)`
+
+// checkDesktopCredential checks the Remote Desktop Credential, which an RDP
+// launch needs; a VNC server may take none.
+func (m *Module) checkDesktopCredential(ctx context.Context, in *ConnectionInput) error {
+	if in.Credential == "" && in.Workspace == "" {
+		return nil
+	}
+	if in.Credential == "" || in.Workspace == "" {
+		return errors.New("Choose a Remote Desktop Credential from the workspace")
+	}
+	var kind string
+	if m.DB.QueryRow(ctx, `SELECT type FROM connection_resources WHERE id::text=$1 AND workspace_id::text=$2`+m.ownedBy(ctx, "connection_resources", "", 3), in.Credential, in.Workspace, int64(tenant.Of(ctx))).Scan(&kind) != nil {
+		return errors.New("Choose a Remote Desktop Credential from the workspace")
+	}
+	if kind != "remote_desktop" {
+		return errors.New("The Credential must be a Remote Desktop Credential")
+	}
+	return nil
+}
 
 // agentServer finds an agent-managed server by ID.
 func (m *Module) agentServer(ctx context.Context, id string) (server, bool) {
@@ -489,7 +502,14 @@ func (m *Module) one(ctx context.Context, id string) (Connection, error) {
 	if !anyUUID.MatchString(id) {
 		return Connection{}, pgx.ErrNoRows
 	}
-	return scanConnection(m.DB.QueryRow(ctx, `SELECT `+m.columns(ctx)+` FROM remote_connections c WHERE c.id::text=$1 AND c.tenant_id=$2`, id, int64(tenant.Of(ctx))))
+	c, err := scanConnection(m.DB.QueryRow(ctx, `SELECT `+m.columns(ctx)+` FROM remote_connections c WHERE c.id::text=$1 AND c.tenant_id=$2`, id, int64(tenant.Of(ctx))))
+	if err == nil && c.Host == "" && terminals.Graphical(c.Protocol) {
+		// A server's own desktop is known by the server's name.
+		if s, ok := m.agentServer(ctx, c.EnvironmentID); ok {
+			c.Environment = s.Name
+		}
+	}
+	return c, err
 }
 
 // inventory is a server's automatic SSH connection.

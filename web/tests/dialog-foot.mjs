@@ -32,10 +32,14 @@ fs.writeFileSync(
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Modal } from ${src("components/ui")};
+import { Choice } from ${src("components/Combobox")};
+import { announce } from ${src("lib/announcer")};
 import PullImages from ${src("modules/stacks/PullImages")};
 const no = () => {};
+window.announce = announce;
 const q = new URLSearchParams(location.search);
 const lines = Array.from({ length: q.get("long") ? 60 : 2 }, (_, i) => <p key={i}>Line {i + 1}</p>);
+if (q.get("pick")) lines.push(<Choice key="pick" aria-label="Owner" value="a" onChange={no} options={[{ value: "a", label: "Ada" }, { value: "b", label: "Ben" }]} />);
 const foot = (extra = "") => <div className={"form-actions" + extra}><button type="button">Cancel</button><button className="primary">Save</button></div>;
 function Closing(props) {
   const [open, setOpen] = useState(true);
@@ -269,6 +273,54 @@ for (const kind of [
       }
     assert.deepEqual(found, {});
   });
+// A dropdown's list and the announcer's words are put inside the dialog,
+// after its form: they must not count as something that follows the foot.
+await check(
+  "A dropdown or an announcement leaves its dialog as it was",
+  async () => {
+    const found = {};
+    for (const kind of [
+      "direct",
+      "form",
+      "wide sticky",
+      "medium direct",
+      "medium form",
+      "medium review",
+      "medium scroll",
+      "medium options",
+    ])
+      for (const long of ["", "1"]) {
+        const p = await open(`kind=${kind}&pick=1&long=${long}`);
+        const sizes = () =>
+          p.evaluate(() =>
+            ["dialog", "dialog .form-actions", "[role=combobox]"].map((s) => {
+              const { x, y, width, height } = document
+                .querySelector(s)
+                .getBoundingClientRect();
+              return [x, y, width, height].map(Math.round).join(" ");
+            }),
+          );
+        const box = p.getByRole("combobox", { name: "Owner" });
+        await box.scrollIntoViewIfNeeded();
+        const before = await sizes();
+        await box.click();
+        await p.getByRole("listbox", { name: "Suggestions" }).waitFor();
+        const after = await sizes();
+        if (after.join() !== before.join())
+          found[kind + (long && " long")] = { before, after };
+        await p.keyboard.press("Escape");
+        await p.evaluate(() => window.announce("Saved"));
+        await p.locator("dialog > [data-announcer]").waitFor({
+          state: "attached",
+        });
+        const told = await sizes();
+        if (told.join() !== before.join())
+          found[kind + (long && " long") + " told"] = { before, told };
+        await p.close();
+      }
+    assert.deepEqual(found, {});
+  },
+);
 for (const theme of ["dark", "light"])
   for (const [width, height] of [
     [1280, 800],

@@ -63,6 +63,8 @@ type Contributes struct {
 	// under Identity & access; both are drawn from a view handler.
 	ContainerPanel *Panel `json:"containerPanel,omitempty"`
 	IdentityTab    *Panel `json:"identityTab,omitempty"`
+	// PersonPanel is a panel on a person's page there (API 28, api28.go).
+	PersonPanel *Panel `json:"personPanel,omitempty"`
 	// WorkIssuePanel is a panel on every Work issue (API 13): its read
 	// handler runs for the person looking, with the issue's key, project,
 	// type, status, labels and summary, never its description or comments.
@@ -108,6 +110,8 @@ type Contributes struct {
 	// WorkCustomer tells agents about a request's customer (API 24,
 	// workcustomer.go).
 	WorkCustomer *WorkCustomer `json:"workCustomer,omitempty"`
+	// QuietTimes says when Servers are to be left alone (API 26, api26.go).
+	QuietTimes *QuietTimes `json:"quietTimes,omitempty"`
 	// Tools are read handlers the assistant, MCP clients and the CLI may
 	// run by name (API 20, tools.go).
 	Tools []Tool `json:"tools,omitempty"`
@@ -233,6 +237,7 @@ var HostFunctions = map[string]string{
 	"alerts":          "Raise and resolve its alerts through your Alerters",
 	"audit":           "Write entries to the audit log",
 	"backups.restore": "Read and run reviewed backup restore plans",
+	"servers.read":    "Read how the Servers chosen under Quiet Times are doing: name, load, disk, open alerts, last backup and quiet time",
 	"backups.read":    "Read which servers, volumes and containers backups protect, with their last copy and restore test",
 	"containers":      "Deploy, replace and remove containers on servers, as the administrator using it",
 	"exposure":        "Tell vulnerability priorities how workloads are reached",
@@ -295,6 +300,9 @@ func (m *Manifest) Grants() []string {
 	out = append(out, m.grants17()...)
 	out = append(out, m.grants23()...)
 	out = append(out, m.grants24()...)
+	out = append(out, m.grants25()...)
+	out = append(out, m.grants26()...)
+	out = append(out, m.grants28()...)
 	out = append(out, m.folderGrants()...)
 	out = append(out, m.toolGrants()...)
 	out = append(out, m.grants22()...)
@@ -391,7 +399,7 @@ func (m *Manifest) extensionProblems(conn map[string]Field, handler func(where, 
 	if len(c.Alerts) > 0 && !m.HostAllowed("alerts") {
 		bad("contributes.alerts: add \"alerts\" to host")
 	}
-	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab, "workIssuePanel": c.WorkIssuePanel} {
+	for name, p := range map[string]*Panel{"containerPanel": c.ContainerPanel, "identityTab": c.IdentityTab, "personPanel": c.PersonPanel, "workIssuePanel": c.WorkIssuePanel} {
 		if p == nil {
 			continue
 		}

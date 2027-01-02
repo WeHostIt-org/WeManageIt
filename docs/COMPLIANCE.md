@@ -9,15 +9,16 @@
 | Benchmark | Assets | How it is checked |
 |---|---|---|
 | Linux server hardening L1 / L2 | servers | Facts from the server's agent (SSH settings, accounts, sudo rules, kernel parameters, mounts, units, firewall, listening ports), evaluated in Core |
+| [Windows hardening L1](WINDOWS.md#security-baseline) | servers and workstations with Windows | Facts from the agent: sign-in and password rules, SMB, Remote Desktop, Microsoft Defender, Windows Firewall and what the Security log records |
 | Docker host and daemon (L1 / L2) | servers | `daemon.json`, `docker info`, socket permissions |
 | Docker containers (L1 / L2) | containers | Each container's inspect: privileged mode, host namespaces, capabilities, mounts, limits, user, seccomp, health check, pinned image |
 | Kubernetes cluster (L1 / L2) | clusters | RBAC, Pod Security labels and levels, network policies, tokens and pinned images, through the cluster's connection (agent clusters too) |
 | Kubernetes CIS (kube-bench) | clusters | kube-bench as a Job (namespace `wmi-compliance`, `hostPID`, read-only host mounts), or on a node's agent when the cluster is reached through one |
 | Lynis, OpenSCAP | servers | Run on the server when installed and the agent runs with `-compliance-tools` |
 | TLS endpoints | endpoints | Certificate days left, host name, chain, key, signature, protocol versions, weak suites, HSTS and OCSP stapling, through Core's guarded prober |
-| Assessment packs (SSH, kernel, Docker, sudo, files, time, audit) | servers | The same agent facts, plus the Linux audit rules; run from [Assessments](ASSESSMENTS.md) on the Servers where it is on |
+| Assessment packs (SSH, kernel, Docker, sudo, files, time, audit, Windows) | servers | The same agent facts, plus the Linux audit rules; run from [Assessments](ASSESSMENTS.md) on the Servers where it is on |
 
-On first start, Core creates default assignments: Linux L1, Docker host, Docker containers, Kubernetes cluster and TLS endpoints, each running daily. Change them on the **Benchmarks** tab. Servers waiting for approval are never scanned.
+On first start, Core creates default assignments: Linux L1, Windows L1, Docker host, Docker containers, Kubernetes cluster and TLS endpoints, each running daily. Change them on the **Benchmarks** tab. A check about another system never runs: a Windows computer gets those of Windows, and the others none of them. Servers waiting for approval are never scanned.
 
 The assessment packs are built-in benchmarks named **Assessment: …**. Their results, findings and waivers are ordinary Compliance ones, so they count towards framework controls here; you can also assign them on the **Benchmarks** tab. [Assessments](ASSESSMENTS.md) turns them on per Server, ranks Servers by risk and is where WeSecureIt, which has no Compliance pages, shows them.
 

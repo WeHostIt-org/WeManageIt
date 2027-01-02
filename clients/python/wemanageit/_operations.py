@@ -1993,6 +1993,34 @@ class Operations:
         """
         return self.call("POST", self._path("/api/devices/{id}/refresh", {"id": id}), None, None)
 
+    def read_windows_device_s_update_history(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a Windows device's update history.
+
+        Needs write on the device, which must be connected. What Windows Update installed or failed to, other managers of its updates, and who decides when they install: policy.decides is what the device does, wanted what its groups ask, and problem why it has not taken that on.
+
+        ``GET /api/devices/windows/{id}/updates`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/devices/windows/{id}/updates", {"id": id}), query, None)
+
+    def read_what_runs_on_windows_device_now(self, id: str, what: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read what runs on a Windows device now.
+
+        Needs write on the device, which must be connected and not personal. what is services, tasks (scheduled tasks), processes, events, users (local accounts and groups), roles (of Windows Server; has names what it runs that has a list of its own), programs (those with a newer version in winget or Chocolatey), iis, hyperv, ad (administrators only; text finds people in the domain, at most 200) or sql. work is the last install, program update or database backup the device was asked for. Events take log (default System), levels (critical, error, warning, information, by comma), source, id, hours (how far back), text (searched in the newest 3,000 that match the rest) and before (older from the last answer); at most 100 are returned, newest first. A workstation shows services and tasks when it shares its services, users when it shares its sessions, programs when it shares its packages, and never the rest. Nothing is stored.
+
+        ``GET /api/devices/windows/{id}/live/{what}`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/devices/windows/{id}/live/{what}", {"id": id, "what": what}), query, None)
+
+    def change_service_task_process_account_or_role_of_windows_device(self, id: str, what: str, body: Any) -> Any:
+        """Change a service, task, process, account or role of a Windows device.
+
+        Needs write on the device, and Host Scripts or Host Terminal in its agent's options. services: start, stop, restart, or the start type automatic, delayed, manual or disabled, by name; tasks: run, stop, enable or disable, by path; processes: end, by ID as name, with started as it was read; users: create (secret is the password, value the full name), delete, enable, disable, unlock, password (secret), join or leave (value is the group); roles: install or remove, by name; programs: upgrade, with winget:<id> or chocolatey:<id> as name (Install Updates in the agent's options is enough); iis: start, stop or recycle, with site:<name> or pool:<name>; hyperv: start, shutdown, off, restart, save, pause, resume or checkpoint, by ID; ad: enable, disable, unlock, password, join or leave, by sign-in name; sql: backup, with <instance>/<database>. Changes to users, roles, ad and sql are for administrators. roles, programs and sql start the work and answer at once; read the list for how it gets on. Passwords are neither stored nor audited. The agent's own service and processes Windows cannot run without are refused. Audited as device.<what>.<action>.
+
+        ``POST /api/devices/windows/{id}/live/{what}`` · requires any role.
+        Body schema: ``DeviceLiveChangeInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/devices/windows/{id}/live/{what}", {"id": id, "what": what}), None, body)
+
     def read_device_settings(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read the device settings.
 
@@ -2024,7 +2052,7 @@ class Operations:
     def make_device_s_install_code(self, body: Any) -> Any:
         """Make a device's install code.
 
-        A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
+        A command that enrols one device once, within the hours of the settings. system is linux (the default) or windows, which also answers a code and the addresses of the installers (MSI) that ask for it. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.
 
         ``POST /api/devices/codes`` · requires any role.
         Body schema: ``DeviceCodeInput`` in the OpenAPI contract.
@@ -4307,7 +4335,7 @@ class Operations:
     def choose_where_plugin_appears(self, id: str, body: Any) -> Any:
         """Choose where a plugin appears.
 
-        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, or integrations for Integrations only. The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
+        Where the plugin's page appears besides Integrations, which lists every plugin: area is a workspace area id, integrations for Integrations only, or own for a plugin that declares an area of its own (plugin API 25). The plugin's own suggestion (manifest area, plugin API 9) is kept as following it, so an update that changes the suggestion is followed. 400 for a plugin without a page. Answers the plugin with area, areaChosen and suggestedArea. Audited as plugin.area with the area before and after.
 
         ``PUT /api/plugins/{id}/area`` · requires administrator.
         Body schema: ``PluginAreaInput`` in the OpenAPI contract.
@@ -4482,6 +4510,16 @@ class Operations:
         Body schema: ``PluginPanelInput`` in the OpenAPI contract.
         """
         return self.call("POST", self._path("/api/plugins/{id}/identity-tab", {"id": id}), None, body)
+
+    def draw_plugin_s_panel_for_person(self, id: str, body: Any) -> Any:
+        """Draw a plugin's panel for a person.
+
+        Runs the plugin's personPanel read handler (plugin API 28) for the chosen connection with the ID of the person userId; the result holds blocks, none when the plugin has nothing about them.
+
+        ``POST /api/plugins/{id}/person-panel`` · requires administrator.
+        Body schema: ``PluginPersonPanelInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", self._path("/api/plugins/{id}/person-panel", {"id": id}), None, body)
 
     def draw_plugin_s_container_panel(self, id: str, plugin: str, body: Any) -> Any:
         """Draw a plugin's container panel.
@@ -16457,7 +16495,7 @@ class Operations:
     def write_command_that_changes_server_s_agent_options(self, id: str, body: Any) -> Any:
         """Write the command that changes a server's agent options.
 
-        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
+        Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, windows, docker, kubernetes or unknown, from what it reports). On Windows command is for PowerShell, and unavailable are the options its agent does not have. For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).
 
         ``POST /api/agents/{id}/options-command`` · requires administrator.
         Body schema: ``AgentOptionsCommandInput`` in the OpenAPI contract.
@@ -16504,7 +16542,7 @@ class Operations:
     def create_agent_install_command(self, body: Any) -> Any:
         """Create an agent install command.
 
-        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
+        Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, windows (a PowerShell command for Windows 10, 11 and Server 2019 and newer, which makes a Windows service; code is for the MSIs in installers, by processor, instead of the command, and holds the same key) or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).
 
         ``POST /api/agents/install`` · requires administrator.
         Body schema: ``AgentInstallInput`` in the OpenAPI contract.
@@ -25633,6 +25671,45 @@ class Operations:
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/duplicates", {"issue": issue}), query, None)
 
+    def find_duplicate_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find duplicate issues.
+
+        Groups of issues that look like the same one, among those the caller may browse in projects that are not archived; project (ID or key) keeps the groups with an issue of that project. kind is source (imported from the same issue), title (open issues with the same title) or text (open issues with close titles or descriptions); no AI model is used. keepId is the copy suggested to keep. At most 300 groups of a kind, and 20,000 issues compared by text (truncated). 20 a minute per person (429).
+
+        ``GET /api/work/duplicates`` · requires any role.
+        """
+        return self.call("GET", "/api/work/duplicates", query, None)
+
+    def clean_up_duplicates_of_issue(self, body: Any) -> Any:
+        """Clean up duplicates of an issue.
+
+        Keeps keepId and takes up to 19 extraIds away: how is trash (Delete Issues; they can be restored) or close (through the workflow to a done status, with the resolution Duplicate and a Duplicates link). Their child issues move to the kept one. copy first brings over comments (as internal), files, links, related items and watchers that only the extra copy has. Each copy is cleaned up whole or not at all, as the caller, and failures are listed. ids undo it. Not for AI clients.
+
+        ``POST /api/work/duplicates/clean`` · requires any role.
+        Body schema: ``WorkCleanDuplicatesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/clean", None, body)
+
+    def undo_clean_up_of_duplicates(self, body: Any) -> Any:
+        """Undo a clean-up of duplicates.
+
+        ids are clean-ups the caller made, at most 19. The extra copies come back, with their child issues, and what was brought over leaves the kept issue; problems says what could not be undone. Not for AI clients.
+
+        ``POST /api/work/duplicates/undo`` · requires any role.
+        Body schema: ``WorkUndoCleanupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/undo", None, body)
+
+    def say_that_issues_are_not_duplicates(self, body: Any) -> Any:
+        """Say that issues are not duplicates.
+
+        Edit Issues permission on each of the 2 to 20 issueIds. They are no longer grouped with each other, for anyone; undo takes it back.
+
+        ``POST /api/work/duplicates/not`` · requires any role.
+        Body schema: ``WorkNotDuplicatesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/not", None, body)
+
     def list_a_i_helpers_allowed_on_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List the AI helpers allowed on an issue.
 
@@ -25774,6 +25851,15 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
 
+    def read_project_s_initiatives_and_epics(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's initiatives and epics.
+
+        Browse permission. The project's issues of the levels above standard issues, the epics of other projects its initiatives hold, and the initiatives of other projects that hold its epics, each with its child issues counted as open and done: only what the caller may browse. An epic that is done and in no initiative is left out. canEdit says whether the caller may give an item another parent (change the issue's parentId). At most 2,000 items (truncated).
+
+        ``GET /api/work/projects/{project}/outline`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/outline", {"project": project}), query, None)
+
     def list_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List boards.
 
@@ -25815,7 +25901,7 @@ class Operations:
     def read_board_s_cards(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a board's cards.
 
-        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. in shows a level above the issues in the same columns instead: initiatives (the project's), none (its epics in no initiative), or the key of an initiative or epic for what it holds, also in other projects the caller may browse; statuses the board does not name stand in a column of their category, and the board's filter, limits and sprint do not apply. At most 5,000 cards (truncated).
 
         ``GET /api/work/boards/{id}/cards`` · requires any role.
         """
@@ -25824,7 +25910,7 @@ class Operations:
     def move_card(self, id: str, body: Any) -> Any:
         """Move a card.
 
-        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it. in is what the board showed, as for its cards, when that was not its own issues.
 
         ``POST /api/work/boards/{id}/move`` · requires any role.
         Body schema: ``WorkMoveInput`` in the OpenAPI contract.
@@ -26969,7 +27055,7 @@ class Operations:
     def check_import_dry_run(self, id: str, body: Any) -> Any:
         """Check an import (dry run).
 
-        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers, attachments and again), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Items another import made that are still in Work are counted (existing) and skipped, unless again is set. Creates nothing.
 
         ``POST /api/work/imports/{id}/check`` · requires any role.
         Body schema: ``WorkImportMapping`` in the OpenAPI contract.
@@ -27497,6 +27583,25 @@ class Operations:
         ``POST /api/changes/freezes/{id}/archive`` · requires administrator.
         """
         return self.call("POST", self._path("/api/changes/freezes/{id}/archive", {"id": id}), None, None)
+
+    def read_plugin_connection_s_quiet_times(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a plugin connection's quiet times.
+
+        plugin and connection (empty for a plugin with one connection) name it; 404 when it has none (contributes.quietTimes, plugin API 26). The rule, the freeze windows made from it and the planned changes they hold back; version 0 is a rule nobody saved yet.
+
+        ``GET /api/changes/quiet`` · requires any role.
+        """
+        return self.call("GET", "/api/changes/quiet", query, None)
+
+    def set_plugin_connection_s_quiet_times(self, body: Any) -> Any:
+        """Set a plugin connection's quiet times.
+
+        Administrators and the Change management right. servers to leave alone, leadMinutes before the time itself, holdHours it lasts while the service does not answer (1-72), appliesTo (all or automatic) and allowOverride; the version read is required, 409 when it changed. The service is asked at once, then every five minutes.
+
+        ``PUT /api/changes/quiet`` · requires administrator.
+        Body schema: ``QuietRule`` in the OpenAPI contract.
+        """
+        return self.call("PUT", "/api/changes/quiet", None, body)
 
     def restore_freeze_window(self, id: str) -> Any:
         """Restore a freeze window.
@@ -34276,7 +34381,7 @@ class Operations:
     def export_activity_history(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Export activity history.
 
-        The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Audited.
+        The entries matching the same filters as GET /api/audit, oldest first, up to 100000 (limit), as format=jsonl (default) or csv, with sequence numbers and digests. Each JSON line also has schema (wemanageit.audit/1) and product. Audited.
 
         ``GET /api/audit/export`` · requires administrator.
         """

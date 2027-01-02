@@ -4,6 +4,8 @@ You can collapse the sidebar to give pages more room, and hide the workspaces an
 
 Hiding is a preference, not a permission. It changes what the app shows and which notifications reach you; it never changes what you may do. See [Security](#security).
 
+Choosing an item in the sidebar always opens its main screen. If you are several pages into it, such as in a Flow or a Marketplace plugin, choose it again to go back to the start. Scripts, Flows and Apps ask first when you have unsaved changes.
+
 ## Collapse the sidebar
 
 The button at the top left of every page collapses the sidebar to a narrow rail of icons and expands it again. In the rail, each icon shows its page's name when you point at it, and screen readers read the name as before. The page uses the freed width.

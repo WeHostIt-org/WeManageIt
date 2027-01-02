@@ -58,7 +58,10 @@ import (
 // and the backup state of the containers that run a plugin's own apps
 // (ctx.backups.apps, with host backups.read and contributes.apps), and
 // tenancy, how tenants use the plugin (tenancy24.go).
-const API = 24
+// API 25 adds a workspace area of the plugin's own and sections that show a
+// page of the connected service in a frame (api25.go).
+// API 28 adds a panel on a person's page under Identity & Access (api28.go).
+const API = 28
 
 // ManifestFile is the manifest's name at the root of a plugin.
 const ManifestFile = "plugin.json"
@@ -115,6 +118,9 @@ type Manifest struct {
 	// besides Integrations, by id (Areas); an administrator may choose
 	// another (API 9, area.go).
 	Area string `json:"area,omitempty"`
+	// OwnArea makes the page a workspace area of its own, with area "own"
+	// (API 25, api25.go).
+	OwnArea *OwnArea `json:"ownArea,omitempty"`
 	// Keywords are other words people search the Marketplace for, such as
 	// "ssl" for a certificate service (API 9, categories.go).
 	Keywords []string `json:"keywords,omitempty"`
@@ -273,6 +279,9 @@ type Tab struct {
 	ID       string `json:"id"`
 	Label    string `json:"label"`
 	Sections []View `json:"sections"`
+	// Icon is lucide:<name>, shown beside the tab in the sidebar of the
+	// plugin's own area (API 25).
+	Icon string `json:"icon,omitempty"`
 	// Requires names a capability flag, or !flag, the tab needs (API 5).
 	Requires string `json:"requires,omitempty"`
 	// TenantsOnly leaves the tab out of the platform's page (API 24).
@@ -320,6 +329,9 @@ type View struct {
 	Detail *Detail `json:"detail,omitempty"`
 	// Console names a declared console a console section shows (API 12).
 	Console string `json:"console,omitempty"`
+	// Address names the connection's url field whose pages a frame section
+	// shows (API 25). Source answers which one.
+	Address string `json:"address,omitempty"`
 	// API 5: a table paged by its source; a form's starting values from a
 	// read handler, and its danger and confirm; the capability flag, or
 	// !flag, a section needs.
@@ -642,8 +654,14 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 			if _, ok := m.ConsoleOf(v.Console); !ok || m.API < 12 {
 				bad("%s: a console section names a declared console (api 12)", w)
 			}
+		case "frame":
+			handler(w, v.Source, "read")
+		case "quiet":
+			if m.QuietTimes() == "" {
+				bad("%s: a quiet section needs contributes.quietTimes", w)
+			}
 		default:
-			bad("%s: type must be table, facts, form, view, chart or console", w)
+			bad("%s: type must be table, facts, form, view, chart, console, frame or quiet", w)
 		}
 	}
 	if m.Page != nil {
@@ -704,6 +722,10 @@ func (m *Manifest) Problems(files map[string]bool) []string {
 	m.tourProblems(bad)
 	m.tenancyProblems(conn, bad)
 	m.layoutProblems(bad)
+	m.api25Problems(conn, bad)
+	m.api26Problems(handler, bad)
+	m.api27Problems(bad)
+	m.api28Problems(bad)
 	sort.Strings(out)
 	return out
 }

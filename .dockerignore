@@ -12,6 +12,9 @@
 # The server and runner images' entrypoints.
 !scripts/wmi-entrypoint.sh
 !scripts/runner-entrypoint.sh
+# The agent's Windows installer.
+!scripts/package-agent-msi.sh
+!deploy/windows-agent/
 web/node_modules
 web/dist
 web/tests

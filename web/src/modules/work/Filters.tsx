@@ -22,7 +22,8 @@ import {
 } from "./model";
 import { IssueList } from "./Issues";
 import { ItemStar, MarkedOptions } from "./ProjectBadge";
-import { usePreferences, useVisit } from "./store";
+import { FindDuplicates } from "./Duplicates";
+import { usePreferences, useVisit, useWorkHash } from "./store";
 import { IssueBrowser, ListOptions, listColumns, type Sort } from "./IssueGrid";
 import { useCatalog } from "./ui";
 import { shareSummary } from "./share";
@@ -41,6 +42,11 @@ function fromHash() {
  * shares and subscribes to filters, exports results and changes them in
  * bulk. Every result is computed with the person's own rights. */
 export default function WorkFilters() {
+  const query = new URLSearchParams(useWorkHash().split("?")[1] ?? "");
+  return query.has("duplicates") ? <FindDuplicates /> : <FilterPage />;
+}
+
+function FilterPage() {
   const start = fromHash();
   // All Issues is built in: everyone has it and nobody can change it.
   const [every, setEvery] = useState(start.filter === "all");
@@ -155,6 +161,11 @@ export default function WorkFilters() {
         eyebrow="WORK"
         title="Work Filters"
         description="Find issues with WQL, save and share filters, and subscribe to them."
+        action={
+          <a className="button" href="#Work filters?duplicates=1">
+            Find Duplicates
+          </a>
+        }
       />
       <ErrorBox error={error} />
       <p className="work-note" role="status">

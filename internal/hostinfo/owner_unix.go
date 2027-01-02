@@ -14,10 +14,11 @@ import (
 
 // keepOwner gives the open file f the owner and group of the file it
 // replaces, through its descriptor.
-func keepOwner(f *os.File, existing fs.FileInfo) {
+func keepOwner(_ *os.Root, f *os.File, _ string, existing fs.FileInfo) error {
 	if st, ok := existing.Sys().(*syscall.Stat_t); ok {
 		_ = f.Chown(int(st.Uid), int(st.Gid))
 	}
+	return nil
 }
 
 // soleOwn reports whether an open file is the agent's own, with no other

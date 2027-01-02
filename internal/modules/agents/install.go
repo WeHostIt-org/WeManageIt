@@ -25,6 +25,7 @@ import (
 	"wemanageit/internal/platform"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
+	"wemanageit/internal/winagent"
 )
 
 // installScript enrolls a Linux host: it installs the agent as a systemd
@@ -34,8 +35,11 @@ import (
 //go:embed install.sh
 var installScript []byte
 
-// installPlatforms are the agent binaries Core serves to the install script.
-var installPlatforms = map[string]bool{"linux-amd64": true, "linux-arm64": true, "linux-arm": true}
+// installPlatforms are the agent binaries Core serves to the install
+// scripts, and their files in AGENT_DIR.
+var installPlatforms = map[string]string{"linux-amd64": "wemanageit-agent-linux-amd64", "linux-arm64": "wemanageit-agent-linux-arm64", "linux-arm": "wemanageit-agent-linux-arm",
+	"windows-amd64": "wemanageit-agent-windows-amd64.exe", "windows-arm64": "wemanageit-agent-windows-arm64.exe",
+	"windows-amd64-msi": "wemanageit-agent-windows-amd64.msi", "windows-arm64-msi": "wemanageit-agent-windows-arm64.msi"}
 
 var release = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
@@ -106,25 +110,21 @@ func scriptWithKey(script []byte, override string) []byte {
 	return append(out, script[start+end:]...)
 }
 
-// serveAgentBinary serves the agent binary for a Linux platform from
+// serveAgentBinary serves the agent binary for a platform from
 // AGENT_DIR, where the Core image keeps one per supported architecture.
 func (m *Module) serveAgentBinary(w http.ResponseWriter, r *http.Request) {
-	name := r.PathValue("platform")
-	dir := m.AgentDir
-	if dir == "" {
-		dir = os.Getenv("AGENT_DIR")
-	}
+	name, dir := r.PathValue("platform"), m.agentDir()
 	if name == "manifest.json" || name == "manifest.sig" {
 		m.serveReleaseManifest(w, r, name)
 		return
 	}
 	// SHA256SUMS, built with the binaries, is what install.sh checks them by
 	// when it is told not to check the release signature.
-	file := "wemanageit-agent-" + name
+	file := installPlatforms[name]
 	if name == "SHA256SUMS" {
 		file = name
 	}
-	if (!installPlatforms[name] && name != "SHA256SUMS") || dir == "" {
+	if file == "" || dir == "" {
 		platform.Error(w, 404, "This Core has no agent binary for that platform; install the agent as a Docker container or follow docs/AGENT-SETUP.md")
 		return
 	}
@@ -135,6 +135,9 @@ func (m *Module) serveAgentBinary(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Cache-Control", "no-store")
+	if strings.HasSuffix(file, ".msi") {
+		w.Header().Set("Content-Disposition", `attachment; filename="`+file+`"`)
+	}
 	http.ServeFile(w, r, path)
 }
 
@@ -188,6 +191,9 @@ type installInput struct {
 	// SSHCertificates lets sshd trust the SSH Login certificates Core
 	// issues through step-ca (--ssh-certificates; systemd only).
 	SSHCertificates bool
+	// FirewallRules lets WeManageIt write its own Windows Firewall rules
+	// (-firewall-manage; Windows only).
+	FirewallRules bool
 	// BackupCommands (hooks and command sources), PluginRelay, and,
 	// with the systemd service only, Projects (Git Stack files),
 	// ComplianceTools (Lynis, OpenSCAP and kube-bench as root) and
@@ -225,11 +231,19 @@ func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, er
 	if len(in.Name) > 80 || !printable(in.Name) || !validTags(in.Tags) {
 		return "", errors.New("Use a name of up to 80 characters and up to 20 tags of 40 characters")
 	}
-	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" {
-		return "", errors.New("Choose the systemd, docker or recovery install method")
+	if in.Method != "systemd" && in.Method != "docker" && in.Method != "recovery" && in.Method != methodWindows {
+		return "", errors.New("Choose the systemd, docker, recovery or windows install method")
+	}
+	if in.Method == methodWindows {
+		if err := in.checkWindows(); err != nil {
+			return "", err
+		}
 	}
 	if in.NetworkEchoPort < 0 || in.NetworkEchoPort > 65535 || (in.NetworkEchoPort > 0 && !in.NetworkProbes) {
 		return "", errors.New("The network echo port is a port from 1 to 65535, with network probes on")
+	}
+	if in.FirewallRules && in.Method != methodWindows {
+		return "", errors.New("The option Firewall Rules is for Windows; on Linux, start the agent with -firewall-manage")
 	}
 	if in.Method == "docker" && in.OSUpdates {
 		return "", errors.New("OS updates need the systemd service")
@@ -246,7 +260,7 @@ func (m *Module) checkInstall(ctx context.Context, in *installInput) (string, er
 	if _, bad := agentprotocol.ParseShares(strings.Join(in.Shares, ",")); in.Profile != agentprotocol.ProfileServer && in.Profile != agentprotocol.ProfileWorkstation || bad != "" {
 		return "", errors.New("The profile is server or workstation, and a workstation shares only what docs/DEVICES.md lists")
 	}
-	if (in.Profile == agentprotocol.ProfileWorkstation || in.RemoteAssistance) && in.Method != "systemd" {
+	if (in.Profile == agentprotocol.ProfileWorkstation || in.RemoteAssistance) && in.Method != "systemd" && in.Method != methodWindows {
 		return "", errors.New("Workstations and remote assistance need the systemd service")
 	}
 	if in.Method == "recovery" {
@@ -315,6 +329,10 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := m.keyTenant(r.Context(), in.ForTenant); err != nil {
 		platform.Error(w, 400, err.Error())
+		return
+	}
+	if in.Method == methodWindows && len(m.windowsChecksums()) == 0 {
+		platform.Error(w, 409, "This Core has no Windows agent. Core's own image has it; a Core that was built another way needs the agents in AGENT_DIR (docs/AGENT-SETUP.md)")
 		return
 	}
 	image := agentImage()
@@ -414,6 +432,9 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			`curl -fsSL --cacert "$ca" ` + quote(core+"/agent/v1/install.sh") + ` | ` + sudo + ` --ca-file "$ca" --ca-sha256 ` + hash + " " + strings.Join(args, " ")
 		pinned, caHash = true, hash
 	}
+	if in.Method == methodWindows {
+		command, pinned = m.windowsCommand(core, caHash, token, in.windowsArgs(systemRoots))
+	}
 	answer := map[string]any{"keyId": id, "command": command, "expiresAt": expires, "core": core, "name": in.Name, "pinnedAuthority": pinned}
 	if in.Method == "recovery" {
 		kernel, initrd := in.Kernel, in.Initrd
@@ -441,6 +462,14 @@ func (m *Module) createInstall(w http.ResponseWriter, r *http.Request) {
 			"kernel " + kernel + " initrd=initrd.img boot=live components fetch=" + squashfs +
 			" live-config.hooks=" + core + "/agent/v1/recovery-hook.sh wmi.core=" + core + pin + " wmi.key=" + token + " wmi.name=" + url.QueryEscape(in.Name) + "\n" +
 			"initrd " + initrd + "\nboot\n"
+	}
+	if in.Method == methodWindows {
+		// The same key for the MSI, for people who would rather open a file
+		// and for software distribution.
+		if installers := m.windowsInstallers(core); len(installers) > 0 {
+			answer["installers"] = installers
+			answer["code"] = winagent.Code{Core: core, Key: token, Anchor: m.pinnedAnchor(r.Context(), caHash), Options: in.windowsArgs(systemRoots)}.String()
+		}
 	}
 	platform.Audit(m.DB, r, "agent.key.create", id, "success")
 	platform.JSON(w, 201, answer)

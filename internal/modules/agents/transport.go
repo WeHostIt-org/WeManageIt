@@ -139,7 +139,7 @@ func (m *Module) authenticateFor(r *http.Request, body []byte, renewal bool) (st
 		trust = ""
 	}
 	install := r.Header.Get("X-WMI-Agent-Install")
-	if install != "systemd" {
+	if install != agentprotocol.InstallSystemd && install != agentprotocol.InstallWindows {
 		install = ""
 	}
 	// Whether it runs with -docker-restricted: "docker" or "none"; an

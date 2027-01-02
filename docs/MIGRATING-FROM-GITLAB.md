@@ -18,7 +18,7 @@ On **Work Settings**, **Imports**:
 
 1. **New Import**: choose GitLab Issues and the Work project, then give GitLab's address (such as https://gitlab.example.com), the project path (such as group/project) and the token. **Read the Source** reads milestones, issues, comments, related merge requests and uploaded files in the background.
 2. **Map** the people, statuses, issue types (issue, incident, task, test case) and milestones. **Use Suggestions** fills in people whose email matches; check each. Choose **Copy Attachments** to copy uploaded files whose types and sizes Work Settings allow, one at a time after each issue is made; the others are linked in the description under "Attachments not copied".
-3. **Check Import** shows the counts, a sample of the keys issues get and any problems. Nothing is created.
+3. **Check Import** shows the counts, a sample of the keys issues get and any problems. Nothing is created. Issues an earlier import already made are skipped, unless you choose **Import Them Again**. If the same issues were already imported twice, [Find Duplicates](WORK.md#find-duplicates) cleans them up.
 4. **Review Import**, then **Run Import**. If it stops, run it again: issues already made are skipped. **Stop Import** stops a running import after the issue it is making.
 
 The token is kept sealed while the import needs it, never shown, and dropped once the import is done, fails, is closed, or sits idle for 24 hours. The stored copy of what was read is dropped after the days set in **Work Settings**, **Keep Import Sources** (14 by default).

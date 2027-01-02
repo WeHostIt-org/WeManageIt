@@ -4,7 +4,7 @@ import type { EnvironmentHealth } from "../../lib/healthpoll";
 // One environment as a row of the Environments table.
 export type EnvironmentRow = {
   environment: Environment;
-  state: "Connected" | "Unreachable" | "Checking";
+  state: "Connected" | "Online" | "Unreachable" | "Checking";
   /** When it last answered, in this browser's clock, or null. */
   seen: number | null;
   engine: string;
@@ -13,6 +13,14 @@ export type EnvironmentRow = {
 export type SortKey =
   "name" | "connection" | "seen" | "engine" | "workloads" | "tags";
 export type Sort = { key: SortKey; down: boolean };
+
+/** withoutDocker is a Windows computer whose agent is here but that has no
+ * Docker, which is ordinary there and no failure. */
+export const withoutDocker = (e: Environment, failure: string | undefined) =>
+  !!e.connection?.windows &&
+  !!failure &&
+  /cannot connect to docker/i.test(failure) &&
+  Date.now() - new Date(e.connection.lastSeen).getTime() < 2 * 60_000;
 
 export function environmentRow(
   e: Environment,
@@ -28,11 +36,20 @@ export function environmentRow(
   );
   return {
     environment: e,
-    state: failure ? "Unreachable" : health ? "Connected" : "Checking",
+    state: withoutDocker(e, failure)
+      ? "Online"
+      : failure
+        ? "Unreachable"
+        : health
+          ? "Connected"
+          : "Checking",
     seen: times.length ? Math.max(...times) : null,
-    engine:
-      (e.kind === "kubernetes" ? "Kubernetes" : (health?.engine ?? "Docker")) +
-      (health?.version ? " " + health.version : ""),
+    engine: withoutDocker(e, failure)
+      ? "None"
+      : (e.kind === "kubernetes"
+          ? "Kubernetes"
+          : (health?.engine ?? "Docker")) +
+        (health?.version ? " " + health.version : ""),
     running: health ? health.running : null,
   };
 }

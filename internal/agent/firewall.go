@@ -127,6 +127,9 @@ func (c *Client) firewallState(ctx context.Context, task agentprotocol.Task) age
 	if c.config.HostRoot == "" {
 		return unavailable("Start the agent with -host-root to read the host firewall")
 	}
+	if c.windows() {
+		return c.windowsFirewallState(ctx, in)
+	}
 	same, known := c.sameNetns()
 	if known && !same {
 		// Reading here would show the agent container's own firewall.
@@ -415,7 +418,11 @@ var firewallLogFiles = []string{"var/log/pve-firewall.log", "var/log/ufw.log", "
 func (c *Client) firewallLogs(cursor string, max int) (events []agentprotocol.FirewallEvent, next, source string, dropped int) {
 	events = []agentprotocol.FirewallEvent{}
 	file := ""
-	for _, f := range firewallLogFiles {
+	files := firewallLogFiles
+	if c.windows() {
+		files = windowsLogFiles
+	}
+	for _, f := range files {
 		if st, err := os.Stat(filepath.Join(c.config.HostRoot, filepath.FromSlash(f))); err == nil && st.Mode().IsRegular() {
 			file = f
 			break
@@ -463,7 +470,11 @@ func (c *Client) firewallLogs(cursor string, max int) (events []agentprotocol.Fi
 	sc := bufio.NewScanner(strings.NewReader(string(buf)))
 	sc.Buffer(make([]byte, 64<<10), 64<<10)
 	for sc.Scan() {
-		if ev, ok := parseFirewallLogLine(sc.Text(), year, loc); ok {
+		ev, ok := parseFirewallLogLine(sc.Text(), year, loc)
+		if c.windows() {
+			ev, ok = parseWindowsFirewallLine(sc.Text(), time.Local)
+		}
+		if ok {
 			if ev.At.IsZero() {
 				ev.At = time.Now().UTC()
 			}

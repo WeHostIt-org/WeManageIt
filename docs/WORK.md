@@ -212,7 +212,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **Keys.** Issue numbers come from the project in order and are never reused, even for issues in the trash.
 
-**Hierarchy.** Each issue type has a level: sub-tasks (level -1) sit under standard issues (level 0), standard issues under epics (level 1), and epics under higher levels such as Initiative (level 2) up to the highest level the settings allow. A parent is always one level above, in the same project.
+**Hierarchy.** Each issue type has a level: sub-tasks (level -1) sit under standard issues (level 0), standard issues under epics (level 1), and epics under higher levels such as Initiative (level 2) up to the highest level the settings allow. A parent is always one level above. Sub-tasks and standard issues have a parent in their own project; an epic may be in an initiative of any project you may browse, and keeps its own project, key, workflow and rights.
 
 **Statuses.** Every status belongs to a category: to do, in progress or done. Moving an issue to a done status asks for a resolution (Done, Won't Do, Duplicate or Cannot Reproduce) and records when it was resolved; moving it back clears both. Which status may follow which is set by the project's workflow; see [Workflows](#workflows).
 
@@ -383,6 +383,18 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
 - **Issue Types**: the types whose issues are cards; none chosen is every type but epics (and levels above) and sub-tasks. Choose those too for a board of epics, or for a team that moves each sub-task by itself.
 
+<a id="initiative-boards"></a>**Initiatives and epics beside the board.** An outline left of the board lists the initiatives of the project with their epics. Choose one to see its board, in the columns of the board you are on:
+
+- **All Issues** is the board itself, as described here.
+- **All Initiatives** has a card for each initiative. **Open Epic Board** on a card, or its name in the outline, shows its epics as cards, and **Open Issue Board** on an epic shows its issues. The path over the board leads back up.
+- **No Initiative** shows the epics that are in none.
+
+Each card and name says how much of what it holds is done. Drag an epic onto an initiative in the outline to put it there, or onto **No Initiative** to take it out; an epic card's menu does the same (**Put in**). This needs **Edit Issues** in the epic's project. **Create** in a column makes an initiative, an epic in the open initiative, or an issue in the open epic. Moving a card changes that card alone: an initiative does not finish with its last epic.
+
+An initiative may hold epics of other projects, marked with their project's key. Each person sees, and has counted, only the epics of projects they may browse. An epic of another project moves by its own workflow: a status that no column names stands in the first column with statuses of its category (the last one, for done). The other project's outline lists the initiative too.
+
+These boards show what the outline holds whatever the board's filter, limits and sprint, which are about its issues. Done initiatives, and done epics in none, leave after the days done cards stay. The outline opens by itself when the project uses an issue type above epics and the window has room; the **Initiatives and Epics** button over the board shows or hides it.
+
 <a id="board-epics"></a>**Epics and sub-tasks.** Only stories, tasks, bugs and other standard issues are cards. An epic holds work in several columns at once, so it groups cards instead, and column limits and the board's reports do not count it:
 
 - Each card names its epic, in the epic's colour, when **Epic** is among the board's **Card Fields**.
@@ -397,6 +409,8 @@ Sub-tasks stay in their parent's card, which says how many are done; choose that
 Choose **Select** above the board to move several cards together or take them out of the sprint: click the cards, choose where they go, then **Done**. Cards that could not move stay selected. **Create Issue** in a column asks for a type and adds an issue there (and, for people with **Manage Sprints**, to the active sprint). In a swimlane it also takes the lane's assignee, epic or priority. When the workflow does not let a new issue go straight to that column, the issue is created in its first status and the board says why it did not move.
 
 **Group By** beside the filters turns the board into swimlanes for you alone, until you leave the board; the board's own **Swimlanes** setting stays as it is. Choose a swimlane's name to fold it away.
+
+**Collapsing finished work.** The heading of a column whose statuses all count as done has a **Collapse** button. It shrinks the column to a strip with its name and number of cards, which leaves more room for the other columns. Choose the strip to open it again. Cards can still be moved to a collapsed column, also by dropping them on the strip. Your browser remembers the choice for each board; it changes nothing for anyone else.
 
 A board shows its first 5,000 cards; narrow larger boards with a quick filter or fewer issue types.
 
@@ -538,6 +552,24 @@ The address holds everything the list shows, so a link or the Back button brings
 **Bulk Change** makes one change to a search's issues, at most 200 at once: status (through each issue's workflow), priority, assignee, labels, dates, story points, component, fix version, a custom field, the flag, watching, moving to another project, archiving or the trash. People, components and versions are offered when the issues shown are all of one project. Each issue changes as if you had done it yourself, with its own rights check, history and audit entry; issues that cannot change are listed with the reason. When one part of the change is refused, the parts before it stay and the list says **Partly changed**. AI clients may not change issues in bulk.
 
 **Ctrl+K** also finds issues by key or words, under **Work**.
+
+### Find Duplicates
+
+**Filters**, **Find Duplicates** lists issues that look like the same one, in groups, for all projects you may browse or one of them:
+
+- **Same Source**: an import made them from the same issue, for example because it was imported twice. These groups start ticked.
+- **Same Title**: open issues of the same level with the same title. Sub-tasks are compared only within one parent, so "Write tests" under ten stories is no duplicate.
+- **Similar Text**: open issues whose titles or descriptions share most of their words. Titles that differ in a number, such as "Node 3" and "Node 4", are never put together.
+
+In each group, **Keep** marks the copy that stays; one is suggested. **Not Duplicates** takes a group off the list for everyone, and **Undo** brings it back.
+
+**Clean Up Ticked** handles the other copies of every ticked group on the page:
+
+- **Move to Trash** hides them and needs Delete Issues. **Close as Duplicate** moves them through their workflow to a done status, with the resolution Duplicate and a link to the copy that is kept.
+- **Bring Over What Is Missing** adds the comments, files, links and watchers that only an extra copy has to the copy that is kept. The comments become **internal**, under their author's name. Logged work is not brought over. A copy whose security level the kept one does not have is refused, so nothing it protects is shown to more people.
+- Child issues of an extra copy always move to the copy that is kept.
+
+Each copy is cleaned up as if you had done it yourself, with your rights, history and audit entries. A copy that cannot be cleaned up stays as it was and is listed with the reason; the others go on. **Undo**, shown after a clean-up until you leave the page, restores the copies and takes back what was brought over. AI clients may not clean up duplicates.
 
 ## Dashboards
 
@@ -899,7 +931,7 @@ An import goes in three steps:
 
 1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), a GitLab address, project path and a token with read_api, or a Jira address, project key and token (with the email it belongs to on Jira Cloud). Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. A source on a private network needs **Allow a Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
 2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
-3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
+3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. A new import of the same source does too: **Check Import** says how many of its issues are already in Work and in which projects, and **Skip Them** is chosen. **Import Them Again** makes a second copy of each. An issue in the trash does not count as being in Work. **Stop Import** stops a running import after the issue it is making.
 
 What an imported issue keeps:
 
@@ -1034,7 +1066,7 @@ An issue's **Helpers** panel offers AI helpers once an administrator allows AI f
 
 Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. A reply draft never uses internal comments, whatever the model. Up to the 30 newest comments are sent, within 20,000 bytes in all: when the ticket is long, the oldest comments are left out first.
 
-**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary. Each person runs at most 30 such searches a minute.
+**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary. To look through all issues at once, use [Find Duplicates](#find-duplicates). Each person runs at most 30 such searches a minute.
 
 **Turn a Thread Into an Issue**, in **Create Issue**, sends a pasted email thread or chat (at most 20,000 characters) and fills in the summary and description for you to check. Images and web addresses are taken out of the draft, and links keep only their text. It needs the right to create issues in the project and AI propose.
 

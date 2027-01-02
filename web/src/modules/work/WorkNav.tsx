@@ -61,6 +61,7 @@ export function WorkNav({
   createHere,
   approvals,
   go,
+  openAt,
   onCreate,
 }: {
   /** pages are the Work pages the person sees, in order. */
@@ -71,7 +72,9 @@ export function WorkNav({
   createHere: boolean;
   /** approvals: the person can open Approvals. */
   approvals: boolean;
+  /** go and openAt open a page or an address from its start. */
   go: (p: Page) => void;
+  openAt: (hash: string) => void;
   onCreate: (project: string) => void;
 }) {
   const projects = useWorkProjects() ?? [];
@@ -130,9 +133,7 @@ export function WorkNav({
               title={collapsed ? p.name : undefined}
               aria-current={p.key === project || undefined}
               className={p.key === project ? "active" : ""}
-              onClick={() => {
-                location.hash = workHash(p.key);
-              }}
+              onClick={() => openAt(workHash(p.key))}
             >
               <ProjectBadge projectKey={p.key} />
               <span className="nav-text">{p.name}</span>
@@ -174,9 +175,7 @@ export function WorkNav({
                   key={m.kind + m.id}
                   type="button"
                   title={collapsed ? m.name : undefined}
-                  onClick={() => {
-                    location.hash = markHash(m);
-                  }}
+                  onClick={() => openAt(markHash(m))}
                 >
                   {m.projectKey ? (
                     <ProjectBadge projectKey={m.projectKey} />

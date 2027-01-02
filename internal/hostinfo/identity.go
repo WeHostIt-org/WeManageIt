@@ -45,6 +45,17 @@ var chassisTypes = map[string]string{"3": "desktop", "4": "desktop", "6": "tower
 // overlay devices are not the machine's own addresses.
 var virtualNIC = []string{"lo", "docker", "veth", "br-", "virbr", "cni", "flannel", "cali", "vxlan", "tun", "tap", "wg", "kube", "weave", "lxc", "vmbr", "fwbr", "fwpr", "fwln", "bond"}
 
+// Tidy drops the placeholders from an identity read another way than from
+// Linux's files; chassis is the SMBIOS number.
+func (id Identity) Tidy(chassis string) Identity {
+	for _, f := range []*string{&id.Vendor, &id.Model, &id.Serial, &id.SMBIOSUUID, &id.BoardVendor, &id.BoardName, &id.BIOSVersion, &id.MachineID} {
+		*f = clean(*f)
+	}
+	id.Chassis = chassisTypes[chassis]
+	id.MACs = append([]string{}, id.MACs...)
+	return id
+}
+
 // MachineIdentity reads the machine's identity under root. Every field is
 // optional: a file the agent cannot read (product_serial and product_uuid
 // need root) is left empty.

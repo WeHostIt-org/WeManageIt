@@ -217,8 +217,13 @@ func (m *Manifest) detailProblems(w string, v View, inDetail bool, section func(
 			bad("%s: bind maps input names to row keys", w)
 		}
 	}
-	if len(d.Sections) == 0 || len(d.Sections) > 10 {
-		bad("%s: add 1-10 sections", w)
+	// A detail that opens as a page has tabs for more (API 25).
+	most := 10
+	if d.Page && m.API >= 25 {
+		most = 20
+	}
+	if len(d.Sections) == 0 || len(d.Sections) > most {
+		bad("%s: add 1-%d sections", w, most)
 	}
 	for i, s := range d.Sections {
 		section(fmt.Sprintf("%s section %d", w, i+1), s)

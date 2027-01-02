@@ -91,7 +91,7 @@ func TestEventLog(t *testing.T) {
 	o := &observer{pos: &positions{}, wake: make(chan struct{}, 1), now: time.Now}
 	read := func(mode string, check bool) []string {
 		t.Helper()
-		if _, err := o.eventLog(context.Background(), "System", mode, true, check); err != nil {
+		if _, err := o.eventLog(context.Background(), "System", mode, false, true, check); err != nil {
 			t.Fatal(err)
 		}
 		bodies := []string{}

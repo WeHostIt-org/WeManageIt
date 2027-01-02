@@ -10,6 +10,7 @@ import {
   areaById,
   areaIds,
   areaTitle,
+  ownArea,
   workspaceAreas,
 } from "../../lib/workspaces";
 import { Failure } from "./parts";
@@ -56,6 +57,7 @@ export default function AppearsIn({
       setBusy(false);
     }
   }
+  const own = plugin.manifest.ownArea?.title;
   const label = (area: (typeof workspaceAreas)[number]) =>
     areaTitle(area) +
     (areaIds[area] === suggested ? " (Suggested by Plugin)" : "");
@@ -65,7 +67,8 @@ export default function AppearsIn({
         <HelpTip doc="marketplace" className="plugin-setup-intro">
           Integrations lists every plugin. Choose another workspace area whose
           sidebar also lists{" "}
-          {plugin.manifest.page?.title ?? plugin.manifest.name} under Plugins.
+          {plugin.manifest.page?.title ?? plugin.manifest.name} under Plugins
+          {own ? ", or give it a workspace area of its own" : ""}.
         </HelpTip>
         <div className="field">
           <label htmlFor={id}>Appears In</label>
@@ -78,6 +81,11 @@ export default function AppearsIn({
               setSaved(false);
             }}
           >
+            {own && (
+              <option value={ownArea}>
+                {`${own}, an Area of Its Own (Suggested by Plugin)`}
+              </option>
+            )}
             {workspaceAreas
               .filter((a) => a !== "Integrations")
               .map((a) => (
@@ -92,7 +100,7 @@ export default function AppearsIn({
           </select>
           <small id={id + "-hint"}>
             {plugin.areaChosen
-              ? `An administrator chose this. The plugin suggests ${suggested === integrations ? "Integrations only" : areaTitle(areaById(suggested))}.`
+              ? `An administrator chose this. The plugin suggests ${suggested === integrations ? "Integrations only" : suggested === ownArea ? "an area of its own" : areaTitle(areaById(suggested))}.`
               : "Following the plugin's suggestion, also after it updates."}
           </small>
         </div>

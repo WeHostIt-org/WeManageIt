@@ -118,6 +118,22 @@ func (c *Client) deviceTask(ctx context.Context, task agentprotocol.Task) agentp
 		data = c.deviceInventory(ctx, time.Now().UTC())
 	case agentprotocol.DeviceAssistStart, agentprotocol.DeviceAssistRead, agentprotocol.DeviceAssistStop:
 		data, err = c.assistDo(ctx, in)
+	case agentprotocol.DeviceUpdatesRead, agentprotocol.DeviceUpdatesWrite:
+		if !c.windows() {
+			return no(agentprotocol.DeviceUnsupported, "command", "Only Windows has this")
+		}
+		if err = c.needHost(); err != nil {
+			return no(agentprotocol.DeviceRefused, "host-root", "The agent may not read the host. Start it with -host-root")
+		}
+		if in.Command == agentprotocol.DeviceUpdatesWrite && !c.config.OSUpdates {
+			return no(agentprotocol.DeviceRefused, "os-updates", "The agent may not install updates. Start it with -os-updates")
+		}
+		data, err = c.windowsUpdates(ctx, in)
+	case agentprotocol.DeviceLiveRead, agentprotocol.DeviceLiveWrite:
+		if !c.windows() {
+			return no(agentprotocol.DeviceUnsupported, "command", "Only Windows has this")
+		}
+		data, err = c.windowsLive(ctx, in)
 	case agentprotocol.DeviceOwnershipWrite:
 		var to agentprotocol.DeviceOwnership
 		if json.Unmarshal(in.Arguments, &to) != nil {
@@ -142,6 +158,9 @@ func (c *Client) deviceTask(ctx context.Context, task agentprotocol.Task) agentp
 
 func (c *Client) deviceCapabilities(ctx context.Context) agentprotocol.DeviceCapabilities {
 	out := agentprotocol.DeviceCapabilities{Schema: agentprotocol.DeviceSchema, OSFamily: runtime.GOOS, Architecture: runtime.GOARCH, Profile: agentprotocol.ProfileServer, Packaging: packageManager(osRelease(c.host())), Personal: c.personal.Load()}
+	if c.windows() {
+		out.OSFamily, out.Packaging = "windows", "Windows Update"
+	}
 	out.Shares = append([]string{}, agentprotocol.Shares...)
 	if c.workstation() {
 		out.Profile, out.Shares = agentprotocol.ProfileWorkstation, append([]string{}, c.config.Shares...)
@@ -156,6 +175,20 @@ func (c *Client) deviceCapabilities(ctx context.Context) agentprotocol.DeviceCap
 	}
 	add(agentprotocol.DeviceInventoryRead, why)
 	add(agentprotocol.DeviceOwnershipWrite, "")
+	if c.windows() {
+		add(agentprotocol.DeviceUpdatesRead, why)
+		if why == "" && !c.config.OSUpdates {
+			why = "The agent may not install updates. Start it with -os-updates"
+		}
+		add(agentprotocol.DeviceUpdatesWrite, why)
+		for command, write := range map[string]bool{agentprotocol.DeviceLiveRead: false, agentprotocol.DeviceLiveWrite: true} {
+			why := ""
+			if no := c.liveRefuses(agentprotocol.LiveServices, write); no != nil {
+				why = no.message
+			}
+			add(command, why)
+		}
+	}
 	why = ""
 	if err := c.assistReady(ctx); err != nil {
 		why = err.Error()
@@ -179,6 +212,10 @@ func (c *Client) deviceInventory(ctx context.Context, now time.Time) agentprotoc
 		if err != nil {
 			out.Errors[section] = capText(err.Error())
 		}
+	}
+	if c.windows() {
+		c.windowsInventory(ctx, &out, fail)
+		return out
 	}
 	root := c.config.HostRoot
 
@@ -296,18 +333,7 @@ func (c *Client) deviceHardware(out *agentprotocol.DeviceInventoryReport, fail f
 		h.Disks = append(h.Disks, agentprotocol.DeviceDisk{Name: capText(d.Name), Model: capText(strings.TrimSpace(d.Vendor + " " + d.Model)), SizeBytes: d.SizeBytes, Removable: d.Removable})
 	}
 	h.Battery = c.battery()
-	vendor := strings.ToLower(id.Vendor + " " + id.Model)
-	chassis := c.readHost("sys", "class", "dmi", "id", "chassis_type")
-	switch {
-	case slices.ContainsFunc([]string{"qemu", "kvm", "vmware", "virtualbox", "innotek", "xen", "bochs", "virtual machine", "openstack", "bhyve", "parallels"}, func(v string) bool { return strings.Contains(vendor, v) }):
-		h.Form = "virtual"
-	case h.Battery != nil || slices.Contains([]string{"8", "9", "10", "14", "30", "31", "32"}, chassis):
-		h.Form = "laptop"
-	case slices.Contains([]string{"17", "23", "25", "28", "29"}, chassis):
-		h.Form = "server"
-	case chassis != "" && chassis != "1" && chassis != "2":
-		h.Form = "desktop"
-	}
+	h.Form = formOf(id.Vendor+" "+id.Model, c.readHost("sys", "class", "dmi", "id", "chassis_type"), h.Battery != nil)
 }
 
 // battery is the computer's own battery, not a mouse's.

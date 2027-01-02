@@ -9,6 +9,7 @@ ARG ALPINE_IMAGE=alpine:3.24@sha256:294b683cb724975bec92580e1e685676bd4b50bda910
 ARG DOCKER_CLI_IMAGE=docker:28-cli@sha256:625d9431a9f54c5a2bc90f24f0e1c3d55b1349fd857dd85035f98c2c9acbdd4d
 ARG GO_IMAGE=golang:1.26.12-alpine@sha256:d34389256c71ba781b9caf896befc399bc5327885fe91de8d3edf449a6c04b2c
 ARG NODE_IMAGE=node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+ARG MSI_IMAGE=debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
 ARG TRIVY_VERSION=0.74.0
 ARG HELM_VERSION=3.19.0
 ARG KUBECTL_VERSION=1.34.1
@@ -65,6 +66,23 @@ RUN for arch in amd64 arm64 arm; do \
       CGO_ENABLED=0 GOOS=linux GOARCH=$arch GOARM=7 go build -trimpath -tags="$AGENT_TAGS" \
         -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
         -o /out/wemanageit-agent-linux-$arch ./cmd/agent || exit 1; \
+    done; \
+    for arch in amd64 arm64; do \
+      CGO_ENABLED=0 GOOS=windows GOARCH=$arch go build -trimpath -tags="$AGENT_TAGS" \
+        -ldflags="-s -w -X wemanageit/internal/version.Version=$VERSION" \
+        -o /out/wemanageit-agent-windows-$arch.exe ./cmd/agent || exit 1; \
+    done
+
+# The Windows installers (MSI) around those agents, with their checksums.
+# msitools comes from Debian; update the tag and the digest together.
+FROM --platform=$BUILDPLATFORM ${MSI_IMAGE} AS msi
+ARG VERSION=dev
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends msitools gcab >/dev/null
+COPY --from=agents /out /out
+COPY scripts/package-agent-msi.sh /src/scripts/
+COPY deploy/windows-agent/ /src/deploy/windows-agent/
+RUN for arch in amd64 arm64; do \
+      sh /src/scripts/package-agent-msi.sh "$VERSION" /out/wemanageit-agent-windows-$arch.exe $arch /out/wemanageit-agent-windows-$arch.msi || exit 1; \
     done \
  && cd /out && sha256sum wemanageit-agent-* >SHA256SUMS
 
@@ -139,7 +157,7 @@ COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-buildx /usr/loca
 COPY --from=server /out/wemanageit /app/wemanageit
 COPY --from=server /out/wmi /usr/local/bin/wmi
 # Agent binaries that the install command from Add environment downloads.
-COPY --from=agents /out /app/agents
+COPY --from=msi /out /app/agents
 COPY --from=web /src/web/dist /app/web
 # The guides, for the MCP docs search tool (wmi_docs_search).
 COPY --from=web /src/docs /app/docs

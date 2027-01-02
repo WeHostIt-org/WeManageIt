@@ -192,12 +192,19 @@ func (m *Module) changed(ctx context.Context, id, scope string) (bool, error) {
 	}
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
+	var images map[string][]imageUse
 	e, err := containers.NewEngine(callCtx, env, credentials, m.Environments.AgentTransport)
-	if err != nil {
-		return false, err
+	if err == nil {
+		defer e.Close()
+		images, err = inventory(callCtx, e, scope)
 	}
-	defer e.Close()
-	images, err := inventory(callCtx, e, scope)
+	if err != nil && m.onWindows(ctx, env.Endpoint) {
+		// Without Docker there, Windows itself is scanned once, and then
+		// by the full scan.
+		var seen bool
+		err = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM vuln_coverage WHERE environment_id::text=$1)`, id).Scan(&seen)
+		return !seen, err
+	}
 	if err != nil {
 		return false, err
 	}

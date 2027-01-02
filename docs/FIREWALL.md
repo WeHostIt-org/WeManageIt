@@ -618,6 +618,24 @@ because containing an attack does not wait. **End Isolation** brings back the ru
 - In WeManageIt's own table, a restart of the Server ends the isolation. A critical alert opens whenever
   the rules of an isolated Server are gone or changed.
 
+### Windows Firewall
+
+A rule set written for **Windows Firewall** becomes a group of Windows rules of its own, named **WeManageIt**. Rules of
+Windows and of other programs are never changed.
+
+- Windows has no order of rules, and a block always wins. WeManageIt therefore narrows each block by what the rules
+  above it allow, so the result is the one the list describes. A block that Windows or another program made still wins
+  over an allow of yours.
+- It can allow or drop, in or out. Windows has no reject, no rules for container networks, and logs per network profile
+  rather than per rule, so the editor does not offer those.
+- The checks keep Remote Desktop open from the management addresses in place of SSH, and SSH too where its server
+  listens on the computer.
+- Templates are written for Windows when it is chosen: Remote Desktop instead of SSH, and no container rules.
+- The rules stay after a restart. A change that is not confirmed is rolled back as on Linux, also when the computer
+  restarted in between.
+- It needs the agent's option **Firewall Rules**, Windows Firewall on, and no Group Policy that ignores local rules. The
+  page says which of them is missing.
+
 ### Drift and Adopting
 
 When the table on a Server differs from what was last applied (someone edited it, or another tool replaced it), the
@@ -630,7 +648,7 @@ set again. A table changed in a way WeManageIt cannot read is replaced whole, an
 
 The agent changes the host firewall only when started with `-firewall-manage` (or `WMI_FIREWALL_MANAGE=true`), which
 Core cannot turn on, with `-host-root`, in the host's network namespace, with `nft` installed. Older agents and Servers
-waiting for approval are refused with a message saying so. See [Agent Setup](AGENT-SETUP.md).
+waiting for approval are refused with a message saying so. On Windows it is the option **Firewall Rules**. See [Agent Setup](AGENT-SETUP.md).
 
 The **Firewall Rule Changes** right lets someone who is not an administrator manage rule sets and apply changes on
 Servers they may run things on.

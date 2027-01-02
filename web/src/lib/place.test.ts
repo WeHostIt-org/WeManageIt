@@ -1,6 +1,7 @@
 import { assert, test } from "../modules/observe/lib/testing";
 import {
   cameFrom,
+  holdsOpen,
   keepPlace,
   opensIn,
   placeOf,
@@ -78,6 +79,10 @@ test("a page's own state stays beside the place", () => {
     "p1",
   );
   assert.equal(placeOf(h.state).area, "Work");
+  assert.equal(holdsOpen(h.state), true);
+  // The sidebar's entry for the page alone has nothing open.
+  h.pushState(null, "", "#Marketplace");
+  assert.equal(holdsOpen(h.state), false);
 });
 
 test("two containers of one server are two pages; nonsense is no place", () => {

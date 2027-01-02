@@ -673,8 +673,8 @@ func (m *Module) saveSettings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var version int
-	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET auto_scan=$1,scope=$2,max_age_hours=$3,auto_refresh=$4,db_repository=$5,full_scan=$7,full_scan_time=$8,full_scan_day=$9,version=version+1 WHERE version=$6 RETURNING version`,
-		in.AutoScan, in.Scope, in.MaxAgeHours, in.AutoRefresh, in.DBRepository, in.Version, in.FullScan, in.FullScanTime, in.FullScanDay).Scan(&version)
+	err := m.DB.QueryRow(r.Context(), `UPDATE vuln_settings SET auto_scan=$1,scope=$2,max_age_hours=$3,auto_refresh=$4,db_repository=$5,full_scan=$7,full_scan_time=$8,full_scan_day=$9,skip_programs=$10,version=version+1 WHERE version=$6 RETURNING version`,
+		in.AutoScan, in.Scope, in.MaxAgeHours, in.AutoRefresh, in.DBRepository, in.Version, in.FullScan, in.FullScanTime, in.FullScanDay, in.SkipPrograms).Scan(&version)
 	if errors.Is(err, pgx.ErrNoRows) {
 		platform.Error(w, 409, "The settings changed; reload them")
 		return

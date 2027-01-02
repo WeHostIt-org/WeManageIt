@@ -14,8 +14,14 @@ const left = (rows: ImportCount[] | null) =>
  * shows now: a choice changed since the check needs another one. */
 export function importReview(job: ImportJob, mapping: ImportMapping): Review {
   const r = job.report;
+  // What an earlier import made is skipped, with all that belongs to it.
+  const old = job.mapping.again ? 0 : (r.existing ?? 0);
   const made: [string, number, string][] = [
-    ["Issues", r.issues, "Created as you, keeping the author in the text"],
+    [
+      "Issues",
+      r.issues - old,
+      "Created as you, keeping the author in the text",
+    ],
     ["Comments", r.comments, "Internal, under your name with the author's"],
     ["Attachments", job.mapping.attachments ? r.attachments : 0, "Copied here"],
     ["Issue links", r.links, ""],
@@ -46,6 +52,22 @@ export function importReview(job: ImportJob, mapping: ImportMapping): Review {
     changes,
     total: changes.length,
     prerequisites: [
+      ...(r.existing
+        ? [
+            old
+              ? {
+                  label: `${old} of ${r.issues} issues are already in Work`,
+                  state: "met",
+                  detail:
+                    "They are skipped, with their comments and files. The other counts include them.",
+                }
+              : {
+                  label: `${r.existing} issues get a second copy`,
+                  state: "warning",
+                  detail: "An earlier import already made them.",
+                },
+          ]
+        : []),
       changed || !job.checked
         ? {
             label: "Checked with these choices",

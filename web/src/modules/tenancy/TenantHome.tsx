@@ -348,6 +348,8 @@ export function TenantShell({
   const favourites = quick.pages.flatMap((k) =>
     pages.filter((p) => p.id === k),
   );
+  // visit draws a page anew when it is chosen again: back to its start.
+  const [visit, setVisit] = useState(0);
   function open(id: string, link?: string) {
     leave(() => {
       // Some pages keep their view in the address; the others have none.
@@ -361,6 +363,7 @@ export function TenantShell({
         // The page itself, chosen again, goes back to its first view.
         dispatchEvent(new PopStateEvent("popstate"));
       }
+      if (!link && id === active) setVisit((v) => v + 1);
       setTab(id);
       setMenu(false);
       // The new page starts at its top, and a screen reader hears its name.
@@ -539,7 +542,7 @@ export function TenantShell({
             />
           )}
           <ErrorBox error={error} />
-          <PageName.Provider value={title}>
+          <PageName.Provider key={visit} value={title}>
             {active === "welcome" && (
               <TenantWelcome
                 current={current}

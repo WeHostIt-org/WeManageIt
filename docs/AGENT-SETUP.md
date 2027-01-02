@@ -87,6 +87,10 @@ Differences from the systemd service:
 - `-terminal` opens shells inside the agent container, not on the host. Use the systemd service for host shells.
 - Host Scripts (`-host-scripts`) are refused in a container, where they would run inside the agent's container. Use the systemd service.
 
+## Windows
+
+**Connect Environment > Windows Server or PC** gives a PowerShell command and an installer (MSI) for Windows 10, 11 and Windows Server 2019 and newer. Both install the agent as a Windows service. See [Windows computers](WINDOWS.md).
+
 ## Linux installation
 
 1. Make Core reachable over HTTPS: directly (Core serves HTTPS by default, see [TLS.md](TLS.md)) or through a reverse proxy. With a proxy, forward `/agent/v1/` unchanged, preserve Host and allow requests of at least 35 seconds. Do not put a browser-only login challenge on agent routes. No inbound port is needed on managed hosts. Both machines need accurate system clocks.
@@ -165,22 +169,17 @@ The service runs as root to control Docker. Socket access grants host-level cont
 | Linux MIPS, MIPS little-endian (routers) | `linux-mips`, `linux-mipsle` | restic, rclone | Yes | Where Docker runs | Yes, with apt, apk, dnf or zypper |
 | Linux MIPS64, MIPS64 little-endian | `linux-mips64`, `linux-mips64le` | restic only: rclone has no build, so rclone and SFTP repositories are unavailable | Yes | Where Docker runs | Yes |
 | macOS Intel, Apple silicon | `darwin-amd64`, `darwin-arm64` | restic, rclone | Yes | Through Docker Desktop's `/var/run/docker.sock` | No |
-| Windows x64 | `windows-amd64` | restic, rclone | Yes | No | No |
-| Windows on ARM | `windows-arm64` | rclone; restic for x64, which Windows 11 runs under emulation (restic has no ARM64 build) | Yes | No | No |
+| Windows x64 | `windows-amd64` | restic, rclone | Yes | [Where Docker runs](WINDOWS.md#docker) | [Yes](WINDOWS.md) |
+| Windows on ARM | `windows-arm64` | rclone; restic for x64, which Windows 11 runs under emulation (restic has no ARM64 build) | Yes | [Where Docker runs](WINDOWS.md#docker) | [Yes](WINDOWS.md) |
 
 The 32-bit MIPS builds use software floating point, so they run on cores without an FPU.
 
 **Limits by platform:**
 
-- **Windows:** the agent keeps its key and identity in `%ProgramData%\WeManageIt`. Docker is reached through a named pipe there, which the agent does not use, so only paths and commands are backed up. Paths are Windows paths (`C:\Data`); restic shows them as `/C/Data`. Files open for writing may be skipped and reported as incomplete; schedule backups when the applications are idle, or back up their own exports. Run it as a scheduled task at startup, as SYSTEM to read every file:
-
-  ```powershell
-  schtasks /Create /TN "WeManageIt agent" /SC ONSTART /RU SYSTEM /TR "\"C:\Program Files\WeManageIt\wemanageit-agent.exe\" -core https://core.example.org -backups"
-  ```
-
+- **Windows:** use **Connect Environment > Windows Server or PC**, which installs the agent as a service: see [Windows computers](WINDOWS.md). An agent that was set up by hand, such as with a scheduled task, keeps working with its files in `%ProgramData%\WeManageIt`; it is not upgraded from WeManageIt.
 - **macOS:** files live in `/Library/Application Support/WeManageIt`. Give the agent **Full Disk Access** (System Settings → Privacy & Security) to back up protected folders. Run it with launchd (a `LaunchDaemon` with `RunAtLoad` and `KeepAlive`).
 - **Small devices (armv7, MIPS):** restic keeps the repository's index in memory: plan on at least 256 MB of free RAM for small repositories, more for many files. Put the restic cache (next to the identity file) on writable storage, not flash that wears.
-- Terminals, image builds and checkouts need a shell and Docker as on Linux; host management, package updates and restarts are Linux only.
+- Terminals, image builds and checkouts need a shell and Docker as on Linux; on macOS, host management, package updates and restarts are not available.
 
 Hardware acceptance (`AGENT-PLATFORM-LIVE`) still needs a run of the archive on a Raspberry Pi (armv7), a MIPS router or NAS, a MIPS64 board, an Intel and an Apple silicon Mac, and a Windows on ARM device: enrolment, a backup with the bundled restic, a restore, and an rclone repository where bundled. Windows x64 is tested: the packaged archive's agent enrolled with Core and backed up with its bundled restic.
 

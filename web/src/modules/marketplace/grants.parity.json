@@ -11,6 +11,7 @@
     "flow-template:safe-update",
     "folder:config:folder at=server/path names=.yaml+.yml",
     "folder:config:write right=power prefix=wemanageit",
+    "frame:url",
     "guarded-default:mode=always",
     "guarded-default:size=1500000",
     "hook:inbound",
@@ -20,11 +21,14 @@
     "host:audit",
     "host:backups.read",
     "host:files",
+    "host:servers.read",
     "mesh",
     "network:dns",
     "network:leases",
     "operation:servers.read",
+    "person-panel",
     "publish",
+    "quiet-times",
     "secret-rotator:api-token",
     "sign-on",
     "site-route",
@@ -49,14 +53,14 @@
     "summary": "Every kind of grant Core and the web both list.",
     "category": "cloud",
     "license": "MIT",
-    "api": 24,
+    "api": 28,
     "tenancy": {
       "mode": "instanced"
     },
     "permissions": {
       "operations": ["servers.read"]
     },
-    "host": ["alerts", "audit", "backups.read", "files"],
+    "host": ["alerts", "audit", "backups.read", "files", "servers.read"],
     "egress": ["{url}", "api.example.com"],
     "hooks": [
       {
@@ -114,6 +118,23 @@
           "host": "{url}",
           "type": "session",
           "login": "login"
+        }
+      ]
+    },
+    "page": {
+      "title": "Parity",
+      "tabs": [
+        {
+          "id": "live",
+          "label": "Live",
+          "sections": [
+            {
+              "type": "frame",
+              "title": "Live",
+              "source": "view",
+              "address": "url"
+            }
+          ]
         }
       ]
     },
@@ -213,6 +234,8 @@
         "apply": "power",
         "remove": "loose"
       },
+      "quietTimes": { "source": "view" },
+      "personPanel": { "label": "Example Roles", "source": "view" },
       "workCustomer": {
         "label": "Billing",
         "source": "view"

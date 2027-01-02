@@ -17,6 +17,7 @@ import (
 	"wemanageit/internal/fileconnector"
 	"wemanageit/internal/selfupgrade"
 	"wemanageit/internal/version"
+	"wemanageit/internal/winagent"
 )
 
 // fatal logs an error and stops the agent, as log.Fatal did.
@@ -34,6 +35,10 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == agent.NativeUpgradeCommand {
 		os.Exit(agent.NativeUpgradeMain(os.Args[2:]))
 	}
+	// Installing the agent as a Windows service, and changing its options.
+	if len(os.Args) > 1 && os.Args[1] == winagent.Command {
+		os.Exit(serviceMain(os.Args[2:]))
+	}
 	// The bar that says the screen is shared runs as the person at it.
 	if len(os.Args) > 1 && os.Args[1] == agent.AssistBarCommand {
 		os.Exit(agent.AssistBarMain(os.Args[2:]))
@@ -45,7 +50,7 @@ func main() {
 	flag.StringVar(&config.Name, "name", hostname, "Unique server name at enrollment")
 	flag.StringVar(&config.KeyFile, "key-file", keyFile, "Enrollment key file; unused after identity is saved")
 	flag.StringVar(&config.StateFile, "identity", identity, "Persistent private identity file")
-	flag.StringVar(&config.Socket, "socket", socket, "Local Docker-compatible Unix socket")
+	flag.StringVar(&config.Socket, "socket", socket, "Local Docker-compatible Unix socket, or named pipe on Windows")
 	flag.StringVar(&config.CAFile, "ca", os.Getenv("WMI_CA"), "Optional private CA PEM for Core HTTPS")
 	flag.StringVar(&config.CAFingerprint, "ca-fingerprint", os.Getenv("WMI_CA_FINGERPRINT"), "SHA-256 fingerprint of Core's certificate authority (Settings → HTTPS Certificate): the agent downloads the authority from Core and trusts it, instead of a -ca file")
 	flag.BoolVar(&config.SystemRoots, "system-roots", os.Getenv("WMI_SYSTEM_ROOTS") == "true", "Also trust the system's certificate authorities for Core when a private authority is pinned (-ca, -ca-fingerprint or the one sent at enrolment), such as while Core moves to a publicly trusted certificate")
@@ -93,6 +98,7 @@ func main() {
 	flag.StringVar(&config.Profile, "profile", cmp.Or(os.Getenv("WMI_PROFILE"), "server"), "What this computer is: server, or workstation for one somebody works on. A workstation checks in now and then, and shows Core only its hardware, system, updates and security state, plus what -share names; its files are never open to Core. Core cannot change this")
 	shares := flag.String("share", cmp.Or(os.Getenv("WMI_SHARE"), strings.Join(agentprotocol.DefaultShares, ",")), "Comma-separated: what a workstation also shows Core: packages, services, sessions (who is signed in), network (addresses), compliance (configuration facts) and containers (Docker), or none. Core cannot add to it")
 	flag.BoolVar(&config.RemoteAssistance, "remote-assistance", os.Getenv("WMI_REMOTE_ASSISTANCE") == "true", "Allow Core to ask the person at this computer to share their screen. They are asked every time, see it while it lasts and can stop it. Needs an X11 desktop, x11vnc, and zenity or kdialog. Core cannot turn this on")
+	flag.Bool(winagent.ServiceFlag, false, "Run under the Windows service manager; the Windows installer sets it")
 	showVersion := flag.Bool("version", false, "Print the version and exit")
 	flag.Parse()
 	if *dropSecretFiles {
@@ -157,6 +163,9 @@ func main() {
 		fmt.Println(version.Version)
 		return
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	ctx, stopped := asService(ctx, config.StateFile)
 	slog.Info("WeManageIt agent", "version", version.Version)
 	if config.Async && (config.CheckinInterval < 30*time.Second || config.CheckinInterval > 24*time.Hour) {
 		fatal("Use a check-in interval between 30s and 24h", "checkin", config.CheckinInterval)
@@ -167,11 +176,12 @@ func main() {
 	}
 	client, err := agent.New(config)
 	if err != nil {
+		stopped()
 		fatal("Agent startup failed", "error", err)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	if err = client.Run(ctx); err != nil {
+	err = client.Run(ctx)
+	stopped()
+	if err != nil {
 		fatal("Agent stopped", "error", err)
 	}
 }

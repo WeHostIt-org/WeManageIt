@@ -48,7 +48,7 @@ func (m *Module) backupState(ctx context.Context, inv invocation, c hostCall, ne
 	if inv.Owner != "" {
 		return nil, errors.New("backupState.read reads every server's backups, which a workspace's connection may not")
 	}
-	if err := backupStateAllowed(inv); err != nil {
+	if err := adminOrBackground(inv, "backupState.read"); err != nil {
 		return nil, err
 	}
 	if c.Fn == "backupState.apps" {
@@ -77,26 +77,27 @@ func (m *Module) backupState(ctx context.Context, inv invocation, c hostCall, ne
 	return m.Host.BackupState(ctx, servers)
 }
 
-// backupStateAllowed says whether a run may read backup coverage: one an
+// adminOrBackground says whether a run may read what only administrators
+// see, such as backup coverage, with the host function fn: one an
 // administrator calls, or background work Core runs with nobody calling
 // (a schedule, a poll, a queued job, or Core's own run for itself). A
 // public hook, a run for nobody, a Work form, an event webhook, a login,
 // and a console or contribution without a person are refused.
-func backupStateAllowed(inv invocation) error {
+func adminOrBackground(inv invocation, fn string) error {
 	switch {
 	case inv.Hook != nil || inv.Nobody || inv.Purpose == "work":
-		return errors.New("backupState.read is not for public requests")
+		return errors.New(fn + " is not for public requests")
 	case inv.Caller != nil:
 		if inv.Caller.Role != "admin" {
-			return fmt.Errorf("backupState.read needs an administrator; this call is for a %s", inv.Caller.Role)
+			return fmt.Errorf("%s needs an administrator; this call is for a %s", fn, inv.Caller.Role)
 		}
 		return nil
 	case inv.Console || inv.Contribution != "" || inv.Login:
-		return errors.New("backupState.read needs an administrator calling")
+		return errors.New(fn + " needs an administrator calling")
 	case inv.ForCore, inv.Background == "schedule", inv.Background == "poll", inv.Background == "job":
 		return nil
 	}
-	return errors.New("backupState.read needs an administrator calling, or a schedule, poll or job")
+	return errors.New(fn + " needs an administrator calling, or a schedule, poll or job")
 }
 
 // InstanceConnections lists a plugin's configured instance connections

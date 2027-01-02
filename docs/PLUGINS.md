@@ -128,6 +128,7 @@ Integrations always lists every installed plugin. A plugin can also appear in on
 - Opening a plugin from there keeps you in that area: the area menu and sidebar stay on it, and the plugin is highlighted. Opened from Integrations, it stays in Integrations, and from a link elsewhere [it opens where you are](WORKSPACE-SWITCHER.md#items-from-other-workspaces).
 - Under Integrations, a plugin placed elsewhere shows that area's icon beside its name. Point at the icon to see "Appears in" and the area.
 - The plugin's manifest may suggest the area (`area`, plugin API 9). Without a suggestion it appears under Integrations only.
+- A plugin of a whole product can have a workspace area of its own ([API 25](#an-area-of-its-own-api-25)). The workspace switcher lists it under **Products**, and its sidebar lists the plugin's tabs. An administrator can still place such a plugin in another area, or under Integrations only.
 - An administrator chooses another with **Appears In**: on the plugin's page with its connection settings open, or on its Marketplace page. The list offers each area, marks the plugin's own choice **(Suggested by Plugin)**, and offers **Integrations Only**. **Save** applies it for everyone; it is recorded in Activity as `plugin.area` with the area before and after.
 - Choosing the plugin's suggestion follows it, so an update that suggests another area moves the plugin. Any other choice stays through updates.
 - A plugin someone may not open is never listed for them, in any area. An area someone cannot open (such as Websites without a site) leaves the plugin under Integrations for them.
@@ -306,13 +307,13 @@ A plugin is a directory with `plugin.json` at its root and the files its handler
 | `version` | `major.minor.patch`. A higher version is offered as an update. |
 | `category` | The Marketplace shelf, one of the ids in [Categories](#categories). `billing` and `support` need API 4; `cloud`, `security` and `access` API 6; `devops`, `events`, `crm`, `marketing`, `commerce`, `forms`, `productivity`, `content`, `data` and `utilities` API 9. `access` is deprecated: use `identity`. |
 | `keywords` | Up to 10 other words people search for, such as `ssl` for a certificate service (API 9). Each is unique, up to 32 characters, lowercase letters and digits with spaces, `.`, `-`, `+` or `&` inside. |
-| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23); `24` for [Single sign-on for apps](#single-sign-on-for-apps-api-24). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
+| `api` | `1`; `2` to use `permissions`, agent fields or `via` egress; `3` for what [Extending WeManageIt](#extending-wemanageit-api-3) describes; `4` for what [Large integrations](#large-integrations-api-4) describes; `5` for what [Richer forms and large directories](#richer-forms-and-large-directories-api-5) describes; `6` for what [Plugins inside Core](#plugins-inside-core-api-6) describes; `7` for [Flow Builder nodes](#flow-builder-nodes-api-7); `8` for [Notifications](#notifications-api-8); `9` for what [Placement, keywords and categories](#placement-keywords-and-categories-api-9) describes; `10` for [Credentials per path and private addresses](#credentials-per-path-and-private-addresses-api-10); `11` for [Guarded actions](#guarded-actions-api-11); `12` for [Live consoles](#live-consoles-api-12); `13` for Work issue panels; `14` for `contributes.publish` and `contributes.mesh` (below); `20` for [Folders on a server and tools](#folders-on-a-server-and-tools-api-20); `21` for [A tour of the plugin's page](#a-tour-of-the-plugins-page-api-21); `22` for [DHCP leases and DNS records](#dhcp-leases-and-dns-records-api-22); `23` for [Rotating provider tokens](#rotating-provider-tokens-api-23); `24` for [Single sign-on for apps](#single-sign-on-for-apps-api-24); `28` for [On a person's page](#on-a-persons-page-api-28). WeManageIt leaves out catalog entries for a newer API than it implements and refuses such an upload, so a plugin targets the oldest API it needs. |
 | `connection` | `fields` for the setup panel, and `test`, a read handler that checks them. |
 | `egress` | Hosts handlers may reach: `api.example.com`, `api.example.com:8443`, or `{url}` for the host of the setup field `url`. API 7 adds `*.domain`, such as `*.amazonaws.com`: every host under the domain, at any depth, for the requests Core sends (declarative nodes and credential types). A handler never reaches a `*.domain` host, and it takes no `pin` or `via`. Add ` via {server}` to reach the host through the agent of the server chosen in the agent field `server` (API 2). |
 | `permissions` | `operations`: the WeManageIt API operations handlers may call, by the names `wmi ops` lists, such as `listEnvironments` (API 2). |
 | `handlers` | Name → `file`, `export`, `mode` (`read`, `write`, or `job` in API 3) and a `label` for write handlers. API 3 adds `timeout` (job seconds, up to 3600) and `stepUp` (require a recent sign-in). |
 | `page` | `title` and `tabs`; each tab has an `id`, a `label` and `sections`. |
-| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe` or `remote-access`. Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
+| `area` | The workspace area whose sidebar also lists the page (API 9; see [Where a plugin appears](#where-a-plugin-appears)): `dashboard`, `overview`, `infrastructure`, `automation`, `backup-recovery`, `security-access`, `integrations`, `websites`, `web-views`, `file-sharing`, `status`, `incidents`, `notifications`, `observe`, `remote-access` or, with `ownArea`, `own` (API 25). Needs a `page`. Leave it out for Integrations only; an administrator may choose another area. |
 
 Unknown fields are refused, so typos are caught by `wmi plugin check`.
 
@@ -461,7 +462,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | Field | |
 | --- | --- |
 | `connection.multiple` | Several named connections, such as one per organization. The page gets a connection picker; handlers get the chosen one as `ctx.connection` and `ctx.connectionId`; schedules, start-up handlers and hooks run per connection. |
-| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`; API 20 adds `files`. |
+| `host` | Host functions the plugin may use beyond its storage: `alerts`, `audit`, `exposure`, `identity.read`, `identity.roles`, `containers`, `backups.restore` and `legacy` (official plugins only); API 6 adds `search`, `logs` and `metrics`; API 17 adds `backups.read`; API 20 adds `files`; API 27 adds `servers.read`. |
 | `schedules` | `[{ "handler", "every" }]`: run a read or job handler every 1 minute to 24 hours, per connection. One instance claims each run. |
 | `startup` | A handler run when Core starts, per connection, such as one marking interrupted work. |
 | `install` | A handler run after each install or update, before there is a connection, as part of the install's Execution. Its `{ "message" }` is logged; a failure is reported and the plugin stays installed. |
@@ -475,6 +476,7 @@ With `"api": 3`, a plugin can keep its own state, run in the background, receive
 | `alerts` | Alert types `plugin:<id>:<type>`, with their `label` | Raised through `ctx.alerts` |
 | `containerPanel` | A panel on every container, under its `label` | `source` (view), given `{ environmentId, container, project, service }` |
 | `identityTab` | A tab under Identity & Access | `source` (view) |
+| `personPanel` (API 28) | A panel on a person's page under Identity & Access; see [On a person's page](#on-a-persons-page-api-28) | `source` (view), given `{ userId }` |
 | `procedureSteps` | Procedure steps `plugin:<id>:<step>` | `targets` (read, returns `[{ id, name }]`) and `run` (job, given `{ target }`) |
 | `syncKinds` | Resource Sync tables, such as `[[pangolin_blueprint]]` | `plan` (read), `apply` (job) and `release` (write) |
 | `exposure` | Ingress evidence for vulnerability priorities and [Network Paths](NETWORK-PATHS.md) | `source` (read, returns `{ workloads, incomplete }`; a workload may add `target`, the address the proxy sends to, and `tunnel: true` when the proxy reaches it through a tunnel agent) |
@@ -1115,7 +1117,8 @@ JSON.
 log treat them as built-in kinds. `group` sorts them in Add Channel (`chat`, `incident`, `push`, `sms`, `email`,
 `automation` or `other`); the first of `formats` is the format Notifications renders templates in for them. The write
 handler `send` gets `{message: {title, body, format, severity, event, key, links}, fields}` and should throw when the
-service refuses the message, so the delivery is retried.
+service refuses the message, so the delivery is retried. `key` names the alert or event and is the same when it is
+sent again or resolved, so tell those apart by `event`. It is empty for a test message, which is never a repeat.
 
 **Templates** are default templates for the plugin's event types, one per event type and format. Each is added once;
 someone may change it, and one moved to Trash is not added again.
@@ -1682,6 +1685,101 @@ It runs on the plugin's own connection or its first configured instance connecti
 plugin to **Plugins with Customer Context** in Work Settings, and only in projects whose plugin panel switch is on.
 Installing the plugin asks for consent with `work-customer`.
 
+## An area of its own (API 25)
+
+A plugin of a whole product, with several pages people keep open, can be a workspace area of its own instead of a page under Integrations:
+
+```json
+"api": 25,
+"area": "own",
+"ownArea": { "title": "Streaming", "line": "Events, live screens and installs" },
+"icon": "lucide:clapperboard",
+"page": { "title": "Streaming", "tabs": [ { "id": "overview", "label": "Overview", "icon": "lucide:layout-dashboard", "sections": [] } ] }
+```
+
+- `title` (up to 24 characters) and `line` (up to 60) are what the workspace switcher says. The title may not be the name of one of WeManageIt's own areas or places, such as Security & Access or Marketplace. The area is listed under **Products**, after WeManageIt's own, and cannot be pinned.
+- The sidebar lists the page's tabs, each with its `icon`, and the page itself has no row of tabs. Tabs with `requires` are listed once the connection has said what it offers.
+- Icons are `lucide:` and one of `activity`, `building`, `calendar`, `calendar-clock`, `clapperboard`, `film`, `gauge`, `key-round`, `layout-dashboard`, `list-tree`, `mic`, `moon`, `package`, `radio`, `server`, `settings`, `shield`, `terminal` or `users`. Another name shows a puzzle piece.
+- A plugin with `sources` also has its events there, as **Event Log**.
+- Integrations still lists the plugin, and an administrator may place it elsewhere with **Appears In**. It asks for no consent, since it reaches nothing new.
+- Like every plugin's page, the area is for the people who may open plugins. Inside a tenant the plugin stays under **Plugins**.
+
+## Pages of the service in a frame (API 25)
+
+A `frame` section shows a page of the connected service itself, such as a live view that a table cannot replace:
+
+```json
+{ "type": "frame", "title": "Control Room", "source": "controlRoom", "address": "url" }
+```
+
+- `address` names a url field of the connection. `source`, a read handler, answers which page: `{ page: "/events/wr27/control-room?embed=1", open: "/events/wr27/control-room" }`. Both are paths: Core puts them on the connection's own address and shows nothing that would leave it. `open` is what **Open In** *plugin name* opens in a new tab; without it, that is `page`.
+- With nothing to show, answer `{ note: "Live screens are turned off there.", open: "/settings" }`.
+- It takes a tab's width: a frame may be in a tab, or in a detail with `page`, whose bound values the handler gets. It needs a `title`.
+- A detail with `page` may have up to 20 sections (10 before API 25).
+- **The person signs in there as themselves.** Core passes nothing to the page and reads nothing from it: no session, no secret of the connection and no address of the page around it (`referrerpolicy="no-referrer"`). The service must allow WeManageIt's address to frame it (`frame-ancestors`), and most need both under one domain, since browsers keep sign-in cookies from the frames of other sites.
+- The frame is sandboxed: the page runs its own scripts and forms and opens links in new tabs, but cannot move the page around it, download or open dialogs. A page on WeManageIt's own host is never framed, on any port, since it could act as the person here; nor is an http:// page while WeManageIt is served over https://. Both keep the button to open them. The check is on the address asked for: where the service sends the frame next is not known to WeManageIt.
+- An administrator enters the address: the field takes no `default`.
+- Installing asks for consent with `frame:<field>`, listed in the review as **Pages of the Service**. The embed policy of Web Views does not apply: the address is the one an administrator typed into the connection.
+- Inside a tenant a frame shows only on a connection whose address the person may read.
+
+## Quiet times (API 26)
+
+A service with moments when nothing may be disturbed, such as an event that is live, can say so with `contributes.quietTimes`. WeManageIt then holds changes to the Servers back, with [freeze windows](CHANGE-CALENDAR.md#quiet-times-from-plugins).
+
+```json
+"contributes": { "quietTimes": { "source": "quietTimes" } }
+```
+
+`source`, a read handler, answers a list. Core asks each connection every five minutes:
+
+```ts
+return [{ id: "wr27", title: "Winter Relay 2027", from: "2027-04-09T18:00:00Z", to: "2027-04-11T20:00:00Z", now: false }];
+```
+
+- `id` (up to 100 characters) stays the same while the times move. Leaving a time out ends it. Up to 50 times, each up to 31 days long and starting within a year. An answer that breaks a rule is refused as a whole and changes nothing.
+- `now: true` says that it is on whatever the times say, such as an event that runs late. It then lasts until an answer says otherwise.
+- **The plugin names no Server.** An administrator turns quiet times on for each connection and chooses the Servers, how long before it starts, and what it holds back, on a section of type `quiet`. The page needs one: `{ "type": "quiet" }`. Core draws it, with the times and the planned changes that wait.
+- Only the instance's own connections have quiet times, not a workspace's. Tenants never see the section.
+- Installing asks for consent with `quiet-times`.
+
+### How these Servers are doing (API 27)
+
+With host `servers.read`, `ctx.servers.state()` answers how the Servers are doing that an administrator chose there, so that a service can show it to its own people. It takes no names, and gives at most 50:
+
+```ts
+[{ id, name, at, cpu, memoryUsed, memoryTotal, diskUsed, diskTotal, alerts: [{ level, title, since }], backup: { status, lastCopy, lastVerified }, quiet: { title, until } }]
+```
+
+- `at` is null, and the figures are 0, when there are none of the last 10 minutes. `alerts` are the open warnings and critical ones about the Server itself: its load, its memory, its disk and that it cannot be reached. Alerts about what runs on it, about updates or about security are left out. `backup` is about the Server's own files and null when it is not known.
+- Servers count as chosen while they are ticked, also when quiet times are turned off.
+- Only an administrator's call, a schedule, a poll or a job may ask, on the instance's own connections.
+
+## On a person's page (API 28)
+
+`contributes.personPanel` shows what a connected service knows about a person on their page under **Identity & Access → Users → (the person)**, such as the roles they have there, so an administrator sees all of someone's access in one place.
+
+```json
+"contributes": { "personPanel": { "label": "WeStreamIt Roles", "source": "person" } }
+```
+
+`source`, a read handler, gets `{ userId }`, the person's WeManageIt ID, and answers [blocks](#blocks) like an identity tab:
+
+```ts
+export async function person({ userId }: { userId: string }, ctx: Ctx) {
+  const roles = await rolesOf(userId, ctx);
+  if (roles.length === 0) return { blocks: [] };
+  return { blocks: [{ type: "badges", items: roles.map((r) => ({ text: r.name })) }] };
+}
+```
+
+- **Without blocks nothing shows** for that person. A handler that fails shows its error, so missing access is never mistaken for none.
+- `label` is up to 40 characters. A plugin with several connections is asked once for each, and the connection's name is added to the label.
+- Only the instance's own connections are asked, not a workspace's.
+- Only administrators see it, and only WeManageIt runs `source`: the call route refuses it, and it cannot have a `tenantRole`. No other contribution may name that handler, such as a container panel, which viewers can open. For another place, or a section of the plugin's own page, declare a second handler; both may name the same export.
+- The handler gets the ID only. To find the person by a name or an identity provider's subject, use `ctx.identity.users()` with host `identity.read`.
+- Actions in the blocks are ordinary handler calls, with the checks those have.
+- Installing asks for consent with `person-panel`.
+
 ## Plugins Inside Tenants (API 24)
 
 A plugin is the platform's only, unless its manifest says how [tenants](TENANTS.md#plugins) use it and an administrator
@@ -1767,6 +1865,7 @@ tenant keeps its connections and storage and runs nothing; removing the plugin d
 | `GET /api/plugins/contributions` | What installed plugins add outside their pages |
 | `GET /api/plugins/tools`, `POST /api/plugins/{id}/tools/{tool}` | Read-only tools plugins offer, and running one (API 20; `{ args, connection }`) |
 | `POST /api/environments/{id}/plugin-panels/{plugin}`, `POST /api/plugins/{id}/identity-tab` | A container panel's or identity tab's blocks |
+| `POST /api/plugins/{id}/person-panel` | A person panel's blocks (API 28; `{ connection, userId }`; administrators) |
 | `POST /api/work/issues/{issue}/plugin-panels/{plugin}` | A Work issue panel's blocks (API 13; browse permission on the issue) |
 | `POST /api/work/issues/{issue}/customer/{plugin}` | What a plugin knows about a request's customer (API 24; edit permission on the issue) |
 | `POST /api/work/projects/{project}/card-badges`, `POST /api/work/dashboards/{id}/gadgets/{gadget}/plugin` | Work card badges and a plugin gadget's blocks (API 16) |

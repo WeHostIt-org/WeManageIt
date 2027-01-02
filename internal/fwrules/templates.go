@@ -1,6 +1,9 @@
 package fwrules
 
-import "errors"
+import (
+	"errors"
+	"strings"
+)
 
 // TemplateInfo describes a rule template.
 type TemplateInfo struct {
@@ -63,4 +66,22 @@ func Template(id string, sources []string, ports PortRange) (Ruleset, error) {
 		return rs, errors.New("Unknown template")
 	}
 	return Normalize(rs)
+}
+
+// ForWindows is a template's rule set for Windows Firewall: Remote Desktop
+// in place of SSH, and no rules for Linux's container networks. Windows
+// itself drops incoming traffic that nothing allows.
+func ForWindows(rs Ruleset) (Ruleset, error) {
+	out := Ruleset{Engine: Windows, InputPolicy: Accept}
+	for _, r := range rs.Rules {
+		if r.Interface != "" {
+			continue
+		}
+		if len(r.Ports) == 1 && r.Ports[0] == (PortRange{22, 22}) {
+			r.ID, r.Ports = strings.Replace(r.ID, "ssh", "rdp", 1), []PortRange{{3389, 3389}}
+			r.Comment = strings.Replace(r.Comment, "SSH", "Remote Desktop", 1)
+		}
+		out.Rules = append(out.Rules, r)
+	}
+	return Normalize(out)
 }

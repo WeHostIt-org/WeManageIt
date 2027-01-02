@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
 )
 
@@ -35,6 +36,8 @@ type agentOption struct {
 	// Docker is the flag for a container's compose.yaml; empty when the
 	// option needs the systemd service.
 	Docker string
+	// Windows is set for an option only the Windows service has.
+	Windows bool
 }
 
 // agentOptions are in the order the command names them.
@@ -62,18 +65,20 @@ var agentOptions = []agentOption{
 	// The person at the computer is asked every time (docs/DEVICES.md).
 	{ID: "remote-assistance", Arg: "--remote-assistance"},
 	{ID: "system-roots", Arg: "--system-roots", Docker: "-system-roots"},
+	// On Linux it is set by hand (docs/FIREWALL.md).
+	{ID: "firewall-manage", Arg: "--firewall-rules", Windows: true},
 	{ID: "docker-restricted", Arg: "--docker-restricted", Off: "--no-docker-restricted", Docker: "-docker-restricted"},
 }
 
 // installMethod is how a server's agent is installed, as far as Core can
-// tell: systemd (the installer's service), docker (a container), kubernetes,
+// tell: systemd (the installer's service), windows (the Windows service), docker (a container), kubernetes,
 // or unknown (installed by hand, or an agent from before it reported).
 func installMethod(kind, install, container string) string {
 	switch {
 	case kind == "kubernetes":
 		return "kubernetes"
-	case install == "systemd":
-		return "systemd"
+	case install == agentprotocol.InstallSystemd || install == agentprotocol.InstallWindows:
+		return install
 	case container != "" && container != "none":
 		return "docker"
 	}
@@ -117,6 +122,19 @@ func optionArgs(want, current []string) []string {
 		}
 	}
 	return args
+}
+
+// linuxOptions separates the options install.sh has from the others.
+func linuxOptions(want []string) (have, unavailable []string) {
+	have, unavailable = []string{}, []string{}
+	for _, id := range want {
+		if slices.ContainsFunc(agentOptions, func(o agentOption) bool { return o.ID == id && o.Windows }) {
+			unavailable = append(unavailable, id)
+		} else {
+			have = append(have, id)
+		}
+	}
+	return have, unavailable
 }
 
 // dockerFlags is the compose.yaml flags for want, and the options in it
@@ -235,6 +253,10 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 		if echo != "" {
 			out.Flags = append(out.Flags, "-network-echo-port="+echo)
 		}
+	case methodWindows:
+		want, out.Unavailable = windowsOptions(want)
+		jump = slices.Contains(want, "jump")
+		out.Flags = []string{}
 	default:
 		out.Flags = manualFlags(want)
 		if jump && ports != "" {
@@ -247,7 +269,15 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 			out.Flags = append(out.Flags, "-network-echo-port "+echo)
 		}
 	}
+	if out.Method == "systemd" {
+		want, out.Unavailable = linuxOptions(want)
+	}
 	args := optionArgs(want, current)
+	if out.Method == methodWindows {
+		if i := slices.Index(args, "--ssh-certificates"); i >= 0 {
+			args[i] = "--remote-desktop"
+		}
+	}
 	if jump && ports != "" {
 		args = append(args, "--jump-ports "+ports)
 	}
@@ -257,7 +287,7 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 	if echo != "" {
 		args = append(args, "--network-echo-port "+echo)
 	}
-	if out.Method == "systemd" || out.Method == "unknown" {
+	if out.Method == "systemd" || out.Method == "unknown" || out.Method == methodWindows {
 		var public string
 		_ = m.DB.QueryRow(r.Context(), `SELECT public_url FROM auth_settings`).Scan(&public)
 		core := strings.TrimRight(public, "/")
@@ -268,7 +298,11 @@ func (m *Module) optionsCommand(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 400, "Agents connect to Core over HTTPS: set Core's public HTTPS address in Settings or open Core over HTTPS")
 			return
 		}
-		out.Command, out.PinnedAuthority = m.updateCommand(r.Context(), core, args)
+		if out.Method == methodWindows {
+			out.Command, out.PinnedAuthority = m.windowsCommand(core, m.pinnedCA(r.Context(), core), "", strings.Fields(strings.Join(args, " ")))
+		} else {
+			out.Command, out.PinnedAuthority = m.updateCommand(r.Context(), core, args)
+		}
 	}
 	platform.Audit(m.DB, r, "agent.options.command", id+" "+strings.Join(want, ","), "success")
 	platform.JSON(w, 200, out)

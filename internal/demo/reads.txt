@@ -332,6 +332,7 @@ allow  /api/changes/freezes/{id}
 refuse /api/changes/ical-token
 refuse /api/changes/ical-tokens
 allow  /api/changes/overrides
+allow  /api/changes/quiet
 allow  /api/changes/related
 allow  /api/changes/requests
 allow  /api/changes/timeline
@@ -490,6 +491,8 @@ allow  /api/devices/patch-runs/{id}
 allow  /api/devices/policies
 allow  /api/devices/policies/{id}
 refuse /api/devices/settings
+refuse /api/devices/windows/{id}/live/{what}
+refuse /api/devices/windows/{id}/updates
 allow  /api/devices/{id}
 allow  /api/docs/attachments/{id}
 allow  /api/docs/imports
@@ -1541,6 +1544,7 @@ allow  /api/work/customers
 allow  /api/work/dashboards
 allow  /api/work/dashboards/{id}
 allow  /api/work/dashboards/{id}/gadgets/{gadget}
+allow  /api/work/duplicates
 allow  /api/work/fields
 allow  /api/work/filters
 allow  /api/work/filters/{id}
@@ -1603,6 +1607,7 @@ allow  /api/work/projects/{project}/hooks
 allow  /api/work/projects/{project}/kb-feedback
 allow  /api/work/projects/{project}/notice-texts
 allow  /api/work/projects/{project}/notifications
+allow  /api/work/projects/{project}/outline
 refuse /api/work/projects/{project}/plugin-panels
 allow  /api/work/projects/{project}/queues
 allow  /api/work/projects/{project}/request-types

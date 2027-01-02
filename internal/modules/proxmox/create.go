@@ -105,6 +105,9 @@ type CreateInput struct {
 	// ConsoleLogin gives the guest a random password for its console, kept
 	// as its break-glass password (consolelogin.go).
 	ConsoleLogin bool `json:"consoleLogin,omitempty"`
+	// InstallAgent installs the WeManageIt agent in a guest from a Windows
+	// template (windowsguest.go); a Linux gets it from its profile.
+	InstallAgent bool `json:"installAgent,omitempty"`
 	DryRun       bool `json:"dryRun"`
 	// Confirm repeats the guest's name, as the plan gives it.
 	Confirm string `json:"confirm"`
@@ -175,6 +178,9 @@ func sealPlan(in CreateInput, p *CreatePlan) {
 		"Gateway: " + none(p.Gateway), fmt.Sprintf("SSH keys: %d, overrides: %d, extra cloud-init: %s", len(in.SSHKeys), len(in.Overrides), cloudInit),
 		"Backup job: " + none(in.BackupJob), "Console login: " + yes[in.ConsoleLogin],
 	}
+	if in.InstallAgent {
+		p.Summary = append(p.Summary, "WeManageIt agent: yes")
+	}
 	h := sha256.New()
 	for _, l := range append(slices.Clone(p.Summary), p.Actions...) {
 		h.Write([]byte(l))
@@ -242,6 +248,7 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 	if in.Bridge == "" {
 		in.Bridge = "vmbr0"
 	}
+	windows := false
 	p := CreatePlan{Kind: in.Kind, Node: in.Node, Actions: []string{}, Warnings: []string{}, Steps: []DryRunStep{}, Missing: []string{}}
 	if in.Kind == "qemu" {
 		tmpl := -1
@@ -253,6 +260,7 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 		if tmpl < 0 || !inv.Guests[tmpl].Template {
 			return bad("Choose a virtual machine template")
 		}
+		windows = m.windowsTemplate(ctx, cluster, inv.Guests[tmpl].Node, in.Template)
 		p.Actions = append(p.Actions, fmt.Sprintf("Clone template %s (%d) on %s to a full copy on %s", inv.Guests[tmpl].Name, in.Template, inv.Guests[tmpl].Node, in.Storage))
 	} else {
 		p.Actions = append(p.Actions, "Create a container from "+in.OSTemplate+" on "+in.Node)
@@ -324,6 +332,14 @@ func (m *Module) plan(ctx context.Context, cluster string, in *CreateInput) (Cre
 	p.Actions = append(p.Actions, fmt.Sprintf("Set %d cores, %d MiB memory, network %s%s, address %s", in.Cores, in.MemoryMiB, in.Bridge, map[bool]string{true: fmt.Sprintf(" VLAN %d", in.VLAN), false: ""}[in.VLAN > 0], p.Address))
 	if in.DiskGiB > 0 {
 		p.Actions = append(p.Actions, fmt.Sprintf("Grow the disk to %d GiB", in.DiskGiB))
+	}
+	if in.InstallAgent && !windows {
+		return bad("Only a Windows template takes the agent like this. For Linux, choose a profile with the WeManageIt agent step")
+	}
+	if windows {
+		if msg := m.checkWindows(*in, name, &p); msg != "" {
+			return bad(msg)
+		}
 	}
 	if in.Profile != "" {
 		vars := GuestVars{Name: name, IP: in.Address, Node: in.Node, Role: in.Kind, Cluster: cluster}
@@ -844,6 +860,16 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			bindProfile()
 		}
 	}
+	// Made first, so that an agent that cannot be installed leaves no guest.
+	install := ""
+	if in.InstallAgent {
+		if m.WindowsInstall == nil {
+			return errors.New("Agents are not available")
+		}
+		if install, err = m.WindowsInstall(ctx, platform.User{Username: requestedBy, Role: "admin"}, in.Name); err != nil {
+			return errors.New("Could not make the agent's install command: " + err.Error())
+		}
+	}
 	created := vmid
 	vmid = 0
 	// Kept before the guest has it, so it can never be on a guest and lost.
@@ -884,6 +910,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			dns, search = n.DNS, n.SearchDomain
 		}
 	}
+	var windows *windowsGuest
 	if in.Kind == "qemu" {
 		var tmplNode string
 		inv, _ := m.Inventory(ctx, cluster)
@@ -906,6 +933,28 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		vmid = created
 		made()
 		config := url.Values{"cores": {strconv.Itoa(in.Cores)}, "memory": {strconv.Itoa(in.MemoryMiB)}, "net0": {"virtio," + netdev}, "ipconfig0": {ipconfig}, "agent": {"1"}, "serial0": {"socket"}}
+		disk := "scsi0"
+		if g, err := c.guestConfig(ctx, in.Node, vmid); err == nil && g.windows() {
+			// Windows has its template's hardware, and no cloud-init.
+			if msg := m.checkWindows(in, in.Name, &CreatePlan{}); msg != "" {
+				return errors.New(msg)
+			}
+			disk = g.disk()
+			config = url.Values{"cores": {strconv.Itoa(in.Cores)}, "memory": {strconv.Itoa(in.MemoryMiB)}, "net0": {g.card() + "," + netdev}, "agent": {"1"}}
+			windows = &windowsGuest{Name: in.Name, DNS: dns, Search: search}
+			if in.IPMode != "dhcp" {
+				windows.Address, windows.Prefix, windows.Gateway, windows.Family = in.Address, prefixLen(in.CIDR), in.Gateway, "IPv4"
+				if strings.Contains(in.Address, ":") {
+					windows.Family = "IPv6"
+				}
+			}
+			if console != nil {
+				windows.Password, consoleAccount = console.password, "Administrator"
+				if err = m.setConsoleAccount(ctx, console, cluster, vmid, consoleAccount); err != nil {
+					return err
+				}
+			}
+		}
 		if keys != "" {
 			// Proxmox expects the keys URL-encoded inside the form value.
 			config.Set("sshkeys", strings.ReplaceAll(url.QueryEscape(keys), "+", "%20"))
@@ -913,10 +962,10 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		if len(in.Tags) > 0 {
 			config.Set("tags", strings.Join(in.Tags, ";"))
 		}
-		if len(dns) > 0 {
+		if len(dns) > 0 && windows == nil {
 			config.Set("nameserver", strings.Join(dns, " "))
 		}
-		if search != "" {
+		if search != "" && windows == nil {
 			config.Set("searchdomain", search)
 		}
 		if userData != "" {
@@ -933,7 +982,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 			_, _ = m.DB.Exec(ctx, `UPDATE proxmox_provisions SET snippet=$2,snippet_server=$3 WHERE id::text=$1`, j.Provision, dir+"/"+file, server)
 			note("Cloud-init user-data written to %s:snippets/%s; it runs the bootstrap on first boot.", settings.SnippetStorage, file)
 			fetch = ""
-		} else if console != nil {
+		} else if console != nil && windows == nil {
 			// Without user-data of its own, Proxmox's cloud-init sets the
 			// password for the template's user.
 			var current struct {
@@ -960,7 +1009,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		consoleSet = true
 		note("Configured %d cores, %d MiB, %s, %s.", in.Cores, in.MemoryMiB, netdev, ipconfig)
 		if in.DiskGiB > 0 {
-			if err = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {"scsi0"}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
+			if err = c.change(ctx, "PUT", fmt.Sprintf("/nodes/%s/qemu/%d/resize", url.PathEscape(in.Node), vmid), url.Values{"disk": {disk}, "size": {strconv.Itoa(in.DiskGiB) + "G"}}, nil); err != nil {
 				note("Could not grow the disk: %v (it keeps the template's size).", err)
 			} else {
 				note("Disk grown to %d GiB.", in.DiskGiB)
@@ -996,7 +1045,7 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		made()
 		consoleSet = true
 	}
-	if console != nil {
+	if console != nil && windows == nil {
 		note("Console login set for %s; reveal its password on the guest's Onboarding tab.", firstNonEmpty(consoleAccount, "the image's own user"))
 	}
 	if in.Start || in.Profile != "" {
@@ -1017,6 +1066,22 @@ func (m *Module) runProvision(ctx context.Context, raw json.RawMessage, out io.W
 		} else {
 			note("%s", msg)
 		}
+	}
+	if windows != nil {
+		if !in.Start {
+			return nil
+		}
+		windows.Install = install
+		noPassword, err := m.setUpWindows(ctx, c, in.Node, vmid, *windows, poll, note)
+		if console != nil && noPassword {
+			m.dropConsoleLogin(context.WithoutCancel(ctx), console, cluster, created)
+		} else if console != nil {
+			note("Console login set for %s; reveal its password on the guest's Onboarding tab.", consoleAccount)
+		}
+		if err == nil && !noPassword && in.InstallAgent {
+			note("Once its agent connects, approve the guest in Servers.")
+		}
+		return err
 	}
 	if fetch == "" {
 		if in.Profile != "" {

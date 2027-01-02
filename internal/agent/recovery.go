@@ -345,7 +345,11 @@ func (c *Client) restore(ctx context.Context, spec agentprotocol.Backup, raw io.
 			if kind != "dir" {
 				dir, include = path.Dir(p), []string{"/" + path.Base(p)}
 			}
-			target, m, err := c.translate(dir)
+			place := dir
+			if c.windows() {
+				place = windowsPath(dir)
+			}
+			target, m, err := c.translate(place)
 			if err != nil {
 				return finish(err.Error())
 			}

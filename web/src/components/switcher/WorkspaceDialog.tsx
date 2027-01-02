@@ -26,6 +26,7 @@ import {
   PersonStanding,
   UserRound,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import type { User } from "../../lib/api";
 import { shownVisits } from "../../lib/recent";
@@ -58,6 +59,7 @@ import {
   nextStop,
   shownGroups,
   togglePin,
+  type PluginArea,
 } from "./areas";
 import { factSignals, useSignals, type Facts, type Signal } from "./signals";
 import "./switcher.css";
@@ -66,6 +68,8 @@ export type WorkspaceDialogProps = {
   area: WorkspaceArea;
   // The workspaces this person can open.
   available: WorkspaceArea[];
+  // The areas plugins bring.
+  own: PluginArea[];
   onArea: (a: WorkspaceArea) => void;
   user: User;
   // Where they are signed in: the tenant, else the instance's name.
@@ -85,8 +89,10 @@ export type WorkspaceDialogProps = {
 };
 
 export default function WorkspaceDialog(props: WorkspaceDialogProps) {
-  const { area, available, onArea, user, place, open, opened, onClose, needs } =
+  const { available, own, onArea, user, place, open, opened, onClose, needs } =
     props;
+  // In a plugin's own area, none of the others is where they are.
+  const area = own.some((a) => a.here) ? undefined : props.area;
   const pages = props.search.pages;
   const dialog = useRef<HTMLDialogElement>(null),
     left = useRef<HTMLDivElement>(null);
@@ -99,26 +105,44 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
     (mode: string, term: string) => {
       const found =
         mode === "all" || mode === "pages" ? matchAreas(term, available) : [];
-      return found.length
+      const words = term.toLowerCase().split(/\s+/).filter(Boolean),
+        plugins =
+          words.length && (mode === "all" || mode === "pages")
+            ? own.filter((a) =>
+                words.every((w) =>
+                  (a.title + " " + a.line).toLowerCase().includes(w),
+                ),
+              )
+            : [];
+      return found.length || plugins.length
         ? [
             {
               label: "Workspaces",
-              options: found.map((a) => {
-                const Icon = areaIcons[a];
-                return {
-                  key: "area-" + areaIds[a],
-                  label: areaTitle(a),
-                  sub: areaLines[a],
-                  glyph: <Icon size={16} aria-hidden="true" />,
-                  choose: () => leave(() => onArea(a)),
-                };
-              }),
+              options: [
+                ...found.map((a) => {
+                  const Icon = areaIcons[a];
+                  return {
+                    key: "area-" + areaIds[a],
+                    label: areaTitle(a),
+                    sub: areaLines[a],
+                    glyph: <Icon size={16} aria-hidden="true" />,
+                    choose: () => leave(() => onArea(a)),
+                  };
+                }),
+                ...plugins.map((a) => ({
+                  key: "area-plugin-" + a.id,
+                  label: a.title,
+                  sub: a.line,
+                  glyph: <a.Icon size={16} aria-hidden="true" />,
+                  choose: () => leave(a.open),
+                })),
+              ],
             },
           ]
         : [];
     },
     // The rest are this render's own functions.
-    [available.join("|")],
+    [available.join("|"), own.map((a) => a.id + a.title).join("|")],
   );
   const search = useSearch({
     ...props.search,
@@ -278,7 +302,9 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
                       {g.areas.map((a) => (
                         <Tile
                           key={a}
-                          area={a}
+                          Icon={areaIcons[a]}
+                          title={areaTitle(a)}
+                          line={areaLines[a]}
                           here={a === area}
                           signal={signals[a]}
                           pinned={pinned.includes(areaIds[a])}
@@ -294,6 +320,34 @@ export default function WorkspaceDialog(props: WorkspaceDialogProps) {
                     </div>
                   </section>
                 ))}
+                {own.length > 0 && (
+                  <section className="area-group">
+                    <h3>
+                      Products <span>From your plugins</span>
+                    </h3>
+                    <div
+                      className="area-tiles"
+                      style={
+                        {
+                          "--of-2": columnsFor(own.length, 2),
+                          "--of-3": columnsFor(own.length, 3),
+                          "--of-4": columnsFor(own.length, 4),
+                        } as CSSProperties
+                      }
+                    >
+                      {own.map((a) => (
+                        <Tile
+                          key={a.id}
+                          Icon={a.Icon}
+                          title={a.title}
+                          line={a.line}
+                          here={a.here}
+                          onOpen={() => leave(a.open)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                )}
               </nav>
             </div>
             <aside className="area-side" aria-label="Right Now">
@@ -392,23 +446,26 @@ function LinkButton({
 }
 
 function Tile({
-  area,
+  Icon,
+  title,
+  line,
   here,
   signal,
-  pinned,
+  pinned = false,
   onOpen,
   onPin,
 }: {
-  area: WorkspaceArea;
+  Icon: LucideIcon;
+  title: string;
+  line: string;
   here: boolean;
   signal?: Signal;
-  pinned: boolean;
+  pinned?: boolean;
   onOpen: () => void;
-  onPin: () => void;
+  // Without it, the tile cannot be pinned.
+  onPin?: () => void;
 }) {
-  const Icon = areaIcons[area],
-    title = areaTitle(area),
-    pin = `${pinned ? "Unpin" : "Pin"} ${title}`;
+  const pin = `${pinned ? "Unpin" : "Pin"} ${title}`;
   return (
     <div className="area-cell">
       <button
@@ -425,7 +482,7 @@ function Tile({
           <strong>
             {title} {here && <em>You Are Here</em>}
           </strong>
-          <small>{areaLines[area]}</small>
+          <small>{line}</small>
           {signal &&
             (signal.tone === "quiet" ? (
               <span className="area-signal">{signal.text}</span>
@@ -434,16 +491,18 @@ function Tile({
             ))}
         </span>
       </button>
-      <button
-        type="button"
-        className="area-pin"
-        aria-pressed={pinned}
-        aria-label={pin}
-        title={pin}
-        onClick={onPin}
-      >
-        <Pin size={16} aria-hidden="true" />
-      </button>
+      {onPin && (
+        <button
+          type="button"
+          className="area-pin"
+          aria-pressed={pinned}
+          aria-label={pin}
+          title={pin}
+          onClick={onPin}
+        >
+          <Pin size={16} aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }

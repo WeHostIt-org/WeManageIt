@@ -37,6 +37,9 @@ func (c *Client) exposureListen(ctx context.Context, task agentprotocol.Task) ag
 	if c.config.HostRoot == "" {
 		return emptyListen(agentprotocol.ExposureUnavailable, "Start the agent with -host-root to read what the host listens on")
 	}
+	if c.windows() {
+		return c.windowsExposure(ctx, in.MaxSockets)
+	}
 	if same, known := c.sameNetns(); known && !same {
 		return emptyListen(agentprotocol.ExposureUnavailable, "The agent does not share the host's network namespace; run it with network_mode: host and pid: host, or as the native agent, to read the host's listening ports")
 	}

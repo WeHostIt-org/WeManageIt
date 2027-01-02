@@ -183,12 +183,15 @@ import NavMap, { type NavMapGroup } from "./components/NavMap";
 import AppHeader, {
   type Crumb as HeaderCrumb,
 } from "./components/header/AppHeader";
-import { switcherOf } from "./components/switcher/areas";
+import { switcherOf, type PluginArea } from "./components/switcher/areas";
+import { tabIcon } from "./lib/tabicons";
+import { ownPages } from "./modules/marketplace/types";
 import {
   areaIds,
   areaCopies,
   areaOfHash,
   areaTitle,
+  ownArea,
   copiedIn,
   copyHash,
   copyTitle,
@@ -255,10 +258,12 @@ import {
   quickAccess,
   setQuickAccess,
   type QuickAccessEntry,
+  openHref,
 } from "./lib/quickaccess";
 import FavouritesBlock from "./components/FavouritesBlock";
 import { useLive } from "./lib/live";
-import { stackOf, stacksHash } from "./modules/stacks/address";
+import { forgetScroll } from "./lib/remember";
+import { stacksHash } from "./modules/stacks/address";
 import { forgetBrowser, refreshDevice } from "./lib/push";
 import GlobalSearch from "./modules/resources/GlobalSearch";
 // Overview is the default landing page, so it ships with the shell.
@@ -357,7 +362,7 @@ import {
   visible,
   type SectionView,
 } from "./lib/sections";
-import { cameFrom, opensIn, placeOf, setHere } from "./lib/place";
+import { cameFrom, holdsOpen, opensIn, placeOf, setHere } from "./lib/place";
 import { GuestBar } from "./components/GuestBar";
 import { isProjectPage, routeEvent } from "./lib/workroute";
 import { WorkCreateButton, WorkNav } from "./modules/work/WorkNav";
@@ -882,6 +887,8 @@ export default function App() {
     // Installed plugins add pages to Integrations; pluginRoute is the open one.
     [plugins, setPlugins] = useState<InstalledPlugin[]>([]),
     [pluginRoute, setPluginRoute] = useState(pluginFromLocation),
+    // The tabs the open plugin's connection offers, for its own area.
+    [tabsOffered, setTabsOffered] = useState<{ id: string; tabs: string[] }>(),
     [setup, setSetup] = useState(false),
     // Set only by a read-only demo or the sample data view (docs/DEMO.md).
     [demo, setDemo] = useState<DemoStatus | null>(null),
@@ -1030,6 +1037,22 @@ export default function App() {
   const retryNow = useRef<() => void>(() => {});
   // Scroll positions of list pages, restored when a resource page closes.
   const scrolls = useRef<Partial<Record<Page, number>>>({});
+  // The sidebar opens a page at its main screen, also the page on screen:
+  // visit draws that one anew, and afresh says the next address is such a
+  // choice.
+  const [visit, setVisit] = useState(0),
+    afresh = useRef(false);
+  function restart(p: Page) {
+    delete scrolls.current[p];
+    forgetScroll();
+    setVisit((v) => v + 1);
+  }
+  useEffect(() => {
+    if (!visit) return;
+    // The page that went kept its scroll position on the way out.
+    forgetScroll();
+    window.scrollTo(0, 0);
+  }, [visit]);
   const pageRef = useRef(page);
   pageRef.current = page;
   // What hash navigation needs to place a plugin's page in an area (App's
@@ -1106,7 +1129,9 @@ export default function App() {
       // Back, Forward or a link away from a Settings category with unsaved
       // changes asks first; staying puts the address back.
       const next = location.hash,
-        back = shownHash.current;
+        back = shownHash.current,
+        fresh = afresh.current;
+      afresh.current = false;
       // Elsewhere, a page holding unsaved input (lib/leave-guard) asks before
       // another page opens; moves within the page are its own to ask about.
       const leavesPage =
@@ -1120,15 +1145,15 @@ export default function App() {
         return leave(
           () => {
             shownHash.current = next;
-            apply();
+            apply(fresh);
           },
           () => history.pushState(null, "", back),
         );
       shownHash.current = next;
-      apply();
+      apply(fresh);
       setHere(next);
     };
-    const apply = () => {
+    const apply = (fresh: boolean) => {
       setSettingsLink(location.hash);
       const w = wikiFromLocation();
       setWiki(w);
@@ -1148,6 +1173,7 @@ export default function App() {
         return;
       }
       const next = pageFromLocation();
+      if (fresh && next === pageRef.current) restart(next);
       setMissing(missingRoute());
       setDetail((open) => {
         if (open && next === pageRef.current) {
@@ -1744,6 +1770,23 @@ export default function App() {
   ) {
     guarded(() => openPluginNow(id, tab, inArea, connection));
   }
+  // The sidebar opens a plugin's page, or a tab of its area, from its start.
+  function pluginFromNav(
+    id: string,
+    tab: string,
+    inArea: WorkspaceArea,
+    connection?: string,
+  ) {
+    guarded(() => {
+      if (
+        page === "Plugin" &&
+        pluginRoute?.id === id &&
+        (!tab || tab === ownTab?.id)
+      )
+        restart("Plugin");
+      openPluginNow(id, tab, inArea, connection);
+    });
+  }
   // placeHere is the area the address on screen shows in: the one its
   // history entry keeps, else where the person is (lib/place.ts). It writes
   // the answer to the entry, with the way back, so Back finds it.
@@ -1792,17 +1835,33 @@ export default function App() {
   function goTo(p: Page, to?: WorkspaceArea) {
     openPage(p, to ?? homeOf(p));
   }
-  function openPage(p: Page, moveTo?: WorkspaceArea) {
+  function openPage(p: Page, moveTo?: WorkspaceArea, fresh = false) {
     if (p === "Settings") return openSettings();
     // A standalone app's home stands in for the Overview it does not have.
     const to =
       p === "Overview" && !pageServed(edition, p) ? homeRef.current : p;
     if (to === "Settings") return openSettings();
-    guarded(() => goNow(to, moveTo && (to === p ? moveTo : homeOf(to))));
+    guarded(() => goNow(to, moveTo && (to === p ? moveTo : homeOf(to)), fresh));
   }
   // Create Issue in Work's sidebar: the project it starts in, or closed.
   const [workCreate, setWorkCreate] = useState<string | null>(null);
-  function goNow(p: Exclude<Page, "Settings">, moveTo?: WorkspaceArea) {
+  function goNow(
+    p: Exclude<Page, "Settings">,
+    moveTo?: WorkspaceArea,
+    fresh = false,
+  ) {
+    if (fresh) {
+      // Nothing another page handed this one, nor what was open on it.
+      setContainerQuery("");
+      setFindingFocus(undefined);
+      setBackupServer(undefined);
+      setBackupTab(undefined);
+      setHomeFolder(undefined);
+      setOpenAction("");
+      setOpenSession("");
+      setContentFile("");
+      if (p === page) restart(p);
+    }
     setWiki(null);
     setDetail(null);
     setMissing(null);
@@ -1815,6 +1874,7 @@ export default function App() {
       moves = !!moveTo && moveTo !== area;
     if (
       moves ||
+      (fresh && (location.hash !== hash || holdsOpen(history.state))) ||
       location.hash.split("?")[0] !== hash.split("?")[0] ||
       (copiedIn(area, p) && areaOfHash(location.hash) !== areaOfHash(hash))
     )
@@ -2929,10 +2989,33 @@ export default function App() {
                 pluginTitle ?? (tabArea ? copyTitle(page) : pageTitle(page)),
             },
           ];
+  // Plugins whose page is a workspace area of its own (plugin API 25): the
+  // sidebar lists the open one's tabs in place of an area's pages.
+  const ownPlugins = plugins.filter(
+      (p) => p.area === ownArea && p.manifest.ownArea && p.manifest.page,
+    ),
+    inOwn =
+      page === "Plugin" && !detail && !wiki && !missing
+        ? ownPlugins.find((p) => p.id === pluginRoute?.id)
+        : undefined;
+  const ownAreas: PluginArea[] = ownPlugins.map((p) => ({
+    id: p.id,
+    title: p.manifest.ownArea!.title,
+    line: p.manifest.ownArea!.line,
+    Icon: tabIcon(p.manifest.icon),
+    here: p === inOwn,
+    open: () => openPlugin(p.id, "", area),
+  }));
+  const ownTabs = ownPages(
+      inOwn?.manifest,
+      tabsOffered?.id === inOwn?.id ? tabsOffered?.tabs : undefined,
+    ),
+    ownTab = ownTabs.find((t) => t.id === pluginRoute?.tab) ?? ownTabs[0];
+  if (inOwn && ownTab) crumbs.splice(0, crumbs.length, { label: ownTab.label });
   // What is on screen may live in another workspace than the one it is open
   // in: a bar leads back, and to its own workspace.
   const livesAt: WorkspaceArea | undefined =
-    wiki || missing || trimmed || hiddenByAdmin
+    inOwn || wiki || missing || trimmed || hiddenByAdmin
       ? undefined
       : detail
         ? "Infrastructure"
@@ -2955,16 +3038,22 @@ export default function App() {
       area === "Integrations"
         ? []
         : pagePlugins.filter((p) => pluginArea(p, available) === area);
-  // The sidebar opens a page afresh, without what another page handed it.
+  // The sidebar opens a page at its main screen, also when it is the one
+  // on screen with something open in it.
   function openFromNav(p: Page, inArea?: WorkspaceArea) {
-    // With a Stack open beside it, that is the list alone.
-    if (p === "Compose stacks" && stackOf(location.hash))
-      history.pushState(null, "", pageHash(p));
-    setContainerQuery("");
-    setFindingFocus(undefined);
-    setBackupServer(undefined);
-    setBackupTab(undefined);
-    goTo(p, inArea);
+    openPage(p, inArea ?? homeOf(p), true);
+  }
+  // openAt is openFromNav for an address: a star, or a Work project.
+  function openAt(href: string) {
+    if (href.startsWith("#") && location.hash !== href) afresh.current = true;
+    else if (location.hash === href)
+      return guarded(() => {
+        if (holdsOpen(history.state)) history.pushState(null, "", href);
+        restart(page);
+        setWiki(null);
+        setMobile(false);
+      });
+    openHref(href);
   }
   // An area's own tabs of pages that live in another (areaCopies): those
   // the person may open and has not hidden there.
@@ -2974,42 +3063,58 @@ export default function App() {
       .filter((p) => visible(sectionView, copySection(a, p)))
       .flatMap((p) => servedNav.filter(([x]) => x === p));
   // Every workspace with its pages and plugins, for the sidebar's map.
-  const navMap: NavMapGroup[] = available.map((a) => ({
-    key: areaIds[a],
-    title: areaTitle(a),
-    icon: areaIcons[a],
-    here: a === navArea,
-    pages: [
-      ...allNav
-        .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
-        .map(([p, icon]) => ({
-          key: p,
-          title: navTitle(p),
+  const navMap: NavMapGroup[] = [
+    ...available.map((a) => ({
+      key: areaIds[a],
+      title: areaTitle(a),
+      icon: areaIcons[a],
+      here: a === navArea && !inOwn,
+      pages: [
+        ...allNav
+          .filter(([p]) => p !== "Settings" && pageAreas[p] === a)
+          .map(([p, icon]) => ({
+            key: p,
+            title: navTitle(p),
+            words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
+            icon,
+            current: page === p && a === navArea,
+            open: () => openFromNav(p),
+          })),
+        ...copiesIn(a).map(([p, icon]) => ({
+          key: "copy-" + p,
+          title: copyTitle(p),
           words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
           icon,
           current: page === p && a === navArea,
-          open: () => openFromNav(p),
+          open: () => openFromNav(p, a),
         })),
-      ...copiesIn(a).map(([p, icon]) => ({
-        key: "copy-" + p,
-        title: copyTitle(p),
-        words: [pageTitle(p), ...(pageKeywords[p] ?? [])],
-        icon,
-        current: page === p && a === navArea,
-        open: () => openFromNav(p, a),
+        ...pagePlugins
+          .filter((p) => pluginArea(p, available) === a)
+          .map((p) => ({
+            key: "plugin-" + p.id,
+            title: p.manifest.page!.title,
+            words: [p.manifest.name, "plugin"],
+            icon: Puzzle,
+            current: page === "Plugin" && pluginRoute?.id === p.id,
+            open: () => pluginFromNav(p.id, "", a),
+          })),
+      ],
+    })),
+    ...ownPlugins.map((p) => ({
+      key: "own-" + p.id,
+      title: p.manifest.ownArea!.title,
+      icon: tabIcon(p.manifest.icon),
+      here: p === inOwn,
+      pages: ownPages(p.manifest).map((t) => ({
+        key: "own-" + p.id + "-" + t.id,
+        title: t.label,
+        words: [p.manifest.name, "plugin"],
+        icon: tabIcon(t.icon),
+        current: p === inOwn && t.id === ownTab?.id,
+        open: () => pluginFromNav(p.id, t.id, area),
       })),
-      ...pagePlugins
-        .filter((p) => pluginArea(p, available) === a)
-        .map((p) => ({
-          key: "plugin-" + p.id,
-          title: p.manifest.page!.title,
-          words: [p.manifest.name, "plugin"],
-          icon: Puzzle,
-          current: page === "Plugin" && pluginRoute?.id === p.id,
-          open: () => openPlugin(p.id, "", a),
-        })),
-    ],
-  }));
+    })),
+  ];
   const areaCopied = copiesIn(navArea);
   // Tabs this workspace could also have, that they did not turn on.
   const moreTabs = servedNav.some(([p]) => {
@@ -3039,6 +3144,7 @@ export default function App() {
     wiki,
     pluginRoute,
     searchRoute,
+    visit,
   ]);
   const width = routeWidth({
     page,
@@ -3071,6 +3177,7 @@ export default function App() {
           place={tenancy?.current?.name ?? settings.instanceName}
           area={navArea}
           available={available}
+          own={ownAreas}
           onArea={changeArea}
           areaMenu={switcher === "menu"}
           crumbs={crumbs}
@@ -3135,6 +3242,7 @@ export default function App() {
           <X />
         </button>
         <FavouritesBlock
+          onOpen={openAt}
           area={navArea}
           collapsed={collapsed}
           iconOf={(p) => servedNav.find(([x]) => x === p)?.[1]}
@@ -3148,8 +3256,10 @@ export default function App() {
                 !pinnedEntry(quickAccess(), location.hash)
           }
         />
-        <div className="nav-label">{areaTitle(navArea)}</div>
-        {area === "Automation" && automation.length > 0 && (
+        <div className="nav-label">
+          {inOwn ? inOwn.manifest.ownArea!.title : areaTitle(navArea)}
+        </div>
+        {!inOwn && area === "Automation" && automation.length > 0 && (
           <label className="workspace-select">
             <span>Automation workspace</span>
             <select
@@ -3168,7 +3278,7 @@ export default function App() {
             </select>
           </label>
         )}
-        {area === "Websites" && sites.length > 0 && (
+        {!inOwn && area === "Websites" && sites.length > 0 && (
           <label className="workspace-select">
             <span>Website</span>
             <select
@@ -3184,14 +3294,36 @@ export default function App() {
             </select>
           </label>
         )}
-        {area === "Work" ? (
+        {inOwn ? (
+          <nav aria-label="Main navigation">
+            {ownTabs.map((t) => {
+              const Icon = tabIcon(t.icon),
+                current = t === ownTab;
+              return (
+                <button
+                  key={t.id}
+                  title={collapsed ? t.label : undefined}
+                  aria-current={current ? "page" : undefined}
+                  className={current ? "active" : ""}
+                  onClick={() =>
+                    pluginFromNav(inOwn.id, t.id, area, pluginRoute?.connection)
+                  }
+                >
+                  <Icon size={19} aria-hidden />
+                  <span className="nav-text">{t.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+        ) : area === "Work" ? (
           <WorkNav
             pages={areaNav}
             page={page}
             collapsed={collapsed}
             createHere={classicHeader}
             approvals={search.pages.includes("Approvals")}
-            go={go}
+            go={(p) => openPage(p, undefined, true)}
+            openAt={openAt}
             onCreate={(project) => {
               setMobile(false);
               setWorkCreate(project);
@@ -3230,19 +3362,20 @@ export default function App() {
               pagePlugins.map((p) => {
                 const current = page === "Plugin" && pluginRoute?.id === p.id,
                   placed = pluginArea(p, available),
-                  PlacedIcon = areaIcons[placed],
-                  where = "Appears in " + areaTitle(placed);
+                  own = ownAreas.find((a) => a.id === p.id),
+                  PlacedIcon = own?.Icon ?? areaIcons[placed],
+                  where = "Appears in " + (own?.title ?? areaTitle(placed));
                 return (
                   <button
                     key={p.id}
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
                     title={collapsed ? p.manifest.page!.title : undefined}
-                    onClick={() => openPlugin(p.id, "", "Integrations")}
+                    onClick={() => pluginFromNav(p.id, "", "Integrations")}
                   >
                     <Puzzle size={19} aria-hidden />
                     <span className="nav-text">{p.manifest.page!.title}</span>
-                    {placed !== "Integrations" && (
+                    {(own || placed !== "Integrations") && (
                       <span
                         className="nav-area"
                         role="img"
@@ -3257,7 +3390,7 @@ export default function App() {
               })}
           </nav>
         )}
-        {areaCopied.length > 0 && (
+        {!inOwn && areaCopied.length > 0 && (
           <>
             <div className="nav-label lower">Related Activity</div>
             <nav aria-label="Related Activity">
@@ -3289,7 +3422,7 @@ export default function App() {
             </nav>
           </>
         )}
-        {areaPlugins.length > 0 && (
+        {!inOwn && areaPlugins.length > 0 && (
           <>
             <div className="nav-label lower">Plugins</div>
             <nav aria-label="Plugins">
@@ -3301,7 +3434,7 @@ export default function App() {
                     aria-current={current ? "page" : undefined}
                     className={current ? "active" : ""}
                     title={collapsed ? p.manifest.page!.title : undefined}
-                    onClick={() => openPlugin(p.id, "", area)}
+                    onClick={() => pluginFromNav(p.id, "", area)}
                   >
                     <Puzzle size={19} aria-hidden />
                     <span className="nav-text">{p.manifest.page!.title}</span>
@@ -3386,6 +3519,7 @@ export default function App() {
             <WorkspaceSwitcher
               area={navArea}
               available={available}
+              own={ownAreas}
               onChange={changeArea}
             />
             <GlobalSearch {...search} />
@@ -3542,6 +3676,7 @@ export default function App() {
               {/* Pages load on first use (see named above); a page the
                   edition leaves out says so in its place. */}
               <PageSuspense
+                key={visit}
                 instead={
                   pageTrimmed ? (
                     notIncluded(page === "Plugin" ? "Plugins" : pageTitle(page))
@@ -4127,6 +4262,10 @@ export default function App() {
                     detail={pluginRoute.detail}
                     connection={pluginRoute.connection}
                     area={area}
+                    own={inOwn?.manifest.ownArea?.title}
+                    onTabs={(tabs) =>
+                      setTabsOffered({ id: pluginRoute.id, tabs })
+                    }
                     onTab={(tab) => {
                       history.replaceState(
                         history.state,

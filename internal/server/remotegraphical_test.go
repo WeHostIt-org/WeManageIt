@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -194,6 +195,38 @@ func TestRemoteAccessGraphical(t *testing.T) {
 		t.Fatal("guacd did not reach the desktop through the relay")
 	}
 
+	// A server's own desktop goes through its agent's tunnel, not a jump, and
+	// its Credential allows it by the server's name.
+	f.app.Remote.Tunnel = func(ctx context.Context, agentID string, port int) (net.Conn, error) {
+		return f.app.Remote.Jump(ctx, agentID, "itself", port)
+	}
+	own := map[string]any{"name": "Own Desktop", "environmentId": agentEnv, "protocol": "rdp", "workspace": ws, "credential": sshCred}
+	f.call(f.admin, "POST", "/api/remote/connections", own, 400)
+	own["credential"] = cred
+	var ownConn map[string]any
+	f.decode(f.call(f.admin, "POST", "/api/remote/connections", own, 201), &ownConn)
+	ownLaunch := map[string]any{"connectionId": ownConn["id"], "environmentId": agentEnv, "target": "server", "width": 1280, "height": 720}
+	if out := f.call(f.admin, "POST", "/api/terminals", ownLaunch, 502); !strings.Contains(string(out), "edge-03:3389") {
+		t.Fatalf("another host's Credential: %s", out)
+	}
+	ownCred := idOf(f.call(f.admin, "POST", "/api/connection-resources", map[string]any{"workspaceId": ws, "name": "edge-desktop", "type": "remote_desktop",
+		"value": map[string]any{"user": "ops", "password": password, "allowedHosts": "edge-03"}}, 200))
+	own["credential"], own["name"] = ownCred, "Own Desktop 2"
+	f.decode(f.call(f.admin, "POST", "/api/remote/connections", own, 201), &ownConn)
+	ownLaunch["connectionId"] = ownConn["id"]
+	var ownTerm map[string]any
+	f.decode(f.call(f.admin, "POST", "/api/terminals", ownLaunch, 201), &ownTerm)
+	<-values
+	select {
+	case d := <-desktops:
+		if d != "itself:3389 RDP hello" {
+			t.Fatalf("own desktop got %q", d)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("guacd did not reach the server's own desktop")
+	}
+	f.call(f.admin, "DELETE", "/api/terminals/"+ownTerm["id"].(string), nil, 200)
+
 	// The browser.
 	wsURL := "ws" + strings.TrimPrefix(f.srv.URL, "http") + "/api/terminals/" + termID + "/attach"
 	dial := func() (*websocket.Conn, *http.Response, error) {
@@ -329,6 +362,7 @@ func TestRemoteAccessGraphical(t *testing.T) {
 	deadline = time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
 		f.decode(f.call(f.admin, "GET", "/api/remote/recordings", nil, 200), &recs)
+		recs = slices.DeleteFunc(recs, func(x map[string]any) bool { return x["connectionId"] != conn["id"] })
 		if len(recs) > 0 && recs[0]["state"] != "recording" {
 			break
 		}

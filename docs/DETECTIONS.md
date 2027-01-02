@@ -88,6 +88,12 @@ change. They run only once you enable them, and your changes to them are kept.
 | Administrator Sign-in From a New Country or Network | Audit trail | New value of country and network per administrator (needs GeoIP) |
 | Sudo or Su Failures | Logs | Three failures in 10 minutes |
 | Container Started with Privileged Flags | Logs | A logged docker, podman or nerdctl command line with privileged or host flags |
+| Windows Brute Force | Logs | Ten failed sign-ins from one address on a Windows server in 10 minutes |
+| Windows Sign-in After Failures | Logs | A sign-in after five failures from the same address in 15 minutes |
+| New Windows Account | Logs | An account created |
+| New Windows Administrator | Logs | A new member of Administrators, Remote Desktop Users, Domain Admins or a similar group |
+| Windows Security Log Cleared | Logs | The Security log cleared |
+| New Windows Service | Logs | A service installed (needs log collection set to everything) |
 | Docker Socket Access | Logs | A log line naming `docker.sock`, such as an audit rule watching it |
 | New Listening Port Receiving Traffic | Traffic | New value of port and protocol for incoming traffic |
 | Outbound Traffic to a New Country | Traffic | New value of country for outgoing traffic (needs GeoIP) |

@@ -15,7 +15,8 @@ import {
 } from "lucide-react";
 import { useViewChoice } from "../../lib/viewChoices";
 import EnvironmentTable from "./EnvironmentTable";
-import { environmentRow } from "./rows";
+import { environmentRow, withoutDocker } from "./rows";
+import { deviceHash } from "../devices/model";
 import { SecurityRestrictions, restrictionSummary } from "./Restrictions";
 import { viewEnvironment } from "./open";
 import EnvironmentSetup from "./EnvironmentSetup";
@@ -71,7 +72,13 @@ type ContextInfo = {
 };
 
 type ConnectType =
-  "agent" | "docker" | "kubernetes" | "kubeconfig" | "cloud" | "socket";
+  | "agent"
+  | "windows"
+  | "docker"
+  | "kubernetes"
+  | "kubeconfig"
+  | "cloud"
+  | "socket";
 
 // connections are what can be connected, and how each communicates.
 const connections: { type: ConnectType; name: string; about: string }[] = [
@@ -79,6 +86,12 @@ const connections: { type: ConnectType; name: string; about: string }[] = [
     type: "agent",
     name: "Linux Server (Install Script)",
     about: "An agent on the Server connects out over HTTPS. Suggested.",
+  },
+  {
+    type: "windows",
+    name: "Windows Server or PC",
+    about:
+      "Windows 10, 11, or Server 2019 and newer. An agent on it connects out over HTTPS.",
   },
   {
     type: "docker",
@@ -267,12 +280,12 @@ export function EnvironmentForm({
     if (next === "docker") setEndpoint("unix:///var/run/docker.sock");
     if (next === "kubernetes") setEndpoint("");
   }
-  const steps =
-    type === "agent"
-      ? ["What to Connect", "Connection", "Capabilities", "Review"]
-      : type === "socket"
-        ? ["What to Connect"]
-        : ["What to Connect", "Connection", "Review"];
+  const byAgent = type === "agent" || type === "windows";
+  const steps = byAgent
+    ? ["What to Connect", "Connection", "Capabilities", "Review"]
+    : type === "socket"
+      ? ["What to Connect"]
+      : ["What to Connect", "Connection", "Review"];
   const choice = step === 0 && (
     <>
       <StepHeading>What to Connect</StepHeading>
@@ -319,13 +332,15 @@ export function EnvironmentForm({
     </>
   );
   const title = existing ? "Edit Environment" : "Connect an Environment";
-  if (type === "agent")
+  if (byAgent)
     return (
       <Modal closeOnBackdrop={false} title={title} onClose={onClose} medium>
         {!generated && <StepList steps={steps} current={step} />}
         <div className="modal-scroll">
           {choice}
           <AgentInstall
+            key={type}
+            windows={type === "windows"}
             step={step}
             onStep={setStep}
             onClose={onClose}
@@ -749,123 +764,147 @@ export default function Environments({
       )}
       {environments.length > 0 && !asTable && (
         <div className="card-grid">
-          {environments.map((e) => (
-            <article className="environment-card" key={e.id}>
-              <div className="card-body">
-                <div className="card-top">
-                  <span className="tile-icon">
-                    <Server size={21} />
-                  </span>
-                  <Badge
-                    tone={
-                      failures[e.id] ? "bad" : health[e.id] ? "good" : "neutral"
-                    }
-                  >
-                    {failures[e.id]
-                      ? "Unreachable"
-                      : health[e.id]
-                        ? "Connected"
-                        : "Checking"}
-                  </Badge>
-                </div>
-                <div className="title-with-star">
-                  <h3>{e.name}</h3>
-                  {e.kind !== "kubernetes" && (
-                    <ItemStar item={serverItem(e.id)} name={e.name} />
-                  )}
-                </div>
-                <p className="mono endpoint">{e.endpoint}</p>
-                <p className="environment-kind">
-                  {e.kind === "kubernetes"
-                    ? "Kubernetes cluster"
-                    : health[e.id]?.engine === "Podman"
-                      ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
-                      : "Docker engine"}
-                  {e.connection &&
-                    (e.connection.mode === "async"
-                      ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`
-                      : " · Standard agent")}
-                </p>
-                {e.connection?.mode === "async" && e.connection.asleep && (
-                  <p className="muted small">
-                    Asleep. Showing the snapshot from{" "}
-                    {e.connection.snapshotAt
-                      ? formatTime(e.connection.snapshotAt)
-                      : "its next check-in"}
-                    .
-                  </p>
-                )}
-                {restrictionSummary(e.security) && (
-                  <p className="restriction-summary">
-                    <ShieldCheck size={16} aria-hidden="true" />
-                    <span>
-                      Refuses {restrictionSummary(e.security).toLowerCase()}
+          {environments.map((e) => {
+            const noDocker = withoutDocker(e, failures[e.id]);
+            return (
+              <article className="environment-card" key={e.id}>
+                <div className="card-body">
+                  <div className="card-top">
+                    <span className="tile-icon">
+                      <Server size={21} />
                     </span>
-                  </p>
-                )}
-                <div className="tags">
-                  {e.tags.map((t) => (
-                    <span key={t}>{t}</span>
-                  ))}
-                </div>
-                <Details
-                  resource={details[e.id]}
-                  hide={["tags"]}
-                  onEdit={
-                    admin && details[e.id]
-                      ? () => setDescribing(details[e.id])
-                      : undefined
-                  }
-                />
-                {!serves(
-                  edition,
-                  e.kind === "kubernetes" ? "kubernetes" : "containers",
-                ) || !health[e.id] ? null : (
-                  <div className="env-facts">
-                    <span>
-                      <b>{health[e.id].running}</b>{" "}
-                      {e.kind === "kubernetes" ? "pods running" : "running"}
-                    </span>
-                    <span>
-                      <b>{health[e.id].cpus}</b> CPUs
-                    </span>
-                    <span>
-                      <b>{Math.round(health[e.id].memory / 1073741824)}</b> GB
-                      RAM
-                    </span>
+                    <Badge
+                      tone={
+                        noDocker
+                          ? "good"
+                          : failures[e.id]
+                            ? "bad"
+                            : health[e.id]
+                              ? "good"
+                              : "neutral"
+                      }
+                    >
+                      {noDocker
+                        ? "Online"
+                        : failures[e.id]
+                          ? "Unreachable"
+                          : health[e.id]
+                            ? "Connected"
+                            : "Checking"}
+                    </Badge>
                   </div>
-                )}
-                {serves(
-                  edition,
-                  e.kind === "kubernetes" ? "kubernetes" : "containers",
-                ) &&
-                  (failures[e.id] || !health[e.id]) && (
-                    <p className="connection-error">
-                      {failures[e.id] ||
-                        (e.kind === "kubernetes"
-                          ? "Contacting cluster…"
-                          : "Contacting Docker engine…")}
-                      {health[e.id] && checks[e.id]?.healthAt && (
-                        <>
-                          {" · "}
-                          <Ago
-                            at={checks[e.id].healthAt!}
-                            prefix="figures as of "
-                          />
-                        </>
-                      )}
+                  <div className="title-with-star">
+                    <h3>{e.name}</h3>
+                    {e.kind !== "kubernetes" && (
+                      <ItemStar item={serverItem(e.id)} name={e.name} />
+                    )}
+                  </div>
+                  <p className="mono endpoint">{e.endpoint}</p>
+                  <p className="environment-kind">
+                    {noDocker
+                      ? "Windows, without Docker"
+                      : e.kind === "kubernetes"
+                        ? "Kubernetes cluster"
+                        : health[e.id]?.engine === "Podman"
+                          ? `Podman ${health[e.id].version} (Docker API ${health[e.id].apiVersion})`
+                          : "Docker engine"}
+                    {e.connection &&
+                      (e.connection.mode === "async"
+                        ? ` · Async agent, checks in every ${every(e.connection.checkinSeconds)}`
+                        : " · Standard agent")}
+                  </p>
+                  {e.connection?.mode === "async" && e.connection.asleep && (
+                    <p className="muted small">
+                      Asleep. Showing the snapshot from{" "}
+                      {e.connection.snapshotAt
+                        ? formatTime(e.connection.snapshotAt)
+                        : "its next check-in"}
+                      .
                     </p>
                   )}
-              </div>
-              <div className="card-bottom">
-                <button onClick={() => viewEnvironment(e, onSelect, onCluster)}>
-                  {e.kind === "kubernetes" ? "View Cluster" : "View Containers"}
-                  <ArrowUpRight size={16} />
-                </button>
-                {admin && actions(e)}
-              </div>
-            </article>
-          ))}
+                  {restrictionSummary(e.security) && (
+                    <p className="restriction-summary">
+                      <ShieldCheck size={16} aria-hidden="true" />
+                      <span>
+                        Refuses {restrictionSummary(e.security).toLowerCase()}
+                      </span>
+                    </p>
+                  )}
+                  <div className="tags">
+                    {e.tags.map((t) => (
+                      <span key={t}>{t}</span>
+                    ))}
+                  </div>
+                  <Details
+                    resource={details[e.id]}
+                    hide={["tags"]}
+                    onEdit={
+                      admin && details[e.id]
+                        ? () => setDescribing(details[e.id])
+                        : undefined
+                    }
+                  />
+                  {!serves(
+                    edition,
+                    e.kind === "kubernetes" ? "kubernetes" : "containers",
+                  ) || !health[e.id] ? null : (
+                    <div className="env-facts">
+                      <span>
+                        <b>{health[e.id].running}</b>{" "}
+                        {e.kind === "kubernetes" ? "pods running" : "running"}
+                      </span>
+                      <span>
+                        <b>{health[e.id].cpus}</b> CPUs
+                      </span>
+                      <span>
+                        <b>{Math.round(health[e.id].memory / 1073741824)}</b> GB
+                        RAM
+                      </span>
+                    </div>
+                  )}
+                  {serves(
+                    edition,
+                    e.kind === "kubernetes" ? "kubernetes" : "containers",
+                  ) &&
+                    !noDocker &&
+                    (failures[e.id] || !health[e.id]) && (
+                      <p className="connection-error">
+                        {failures[e.id] ||
+                          (e.kind === "kubernetes"
+                            ? "Contacting cluster…"
+                            : "Contacting Docker engine…")}
+                        {health[e.id] && checks[e.id]?.healthAt && (
+                          <>
+                            {" · "}
+                            <Ago
+                              at={checks[e.id].healthAt!}
+                              prefix="figures as of "
+                            />
+                          </>
+                        )}
+                      </p>
+                    )}
+                </div>
+                <div className="card-bottom">
+                  <button
+                    onClick={() =>
+                      noDocker
+                        ? (location.hash = deviceHash(e.id))
+                        : viewEnvironment(e, onSelect, onCluster)
+                    }
+                  >
+                    {noDocker
+                      ? "View Device"
+                      : e.kind === "kubernetes"
+                        ? "View Cluster"
+                        : "View Containers"}
+                    <ArrowUpRight size={16} />
+                  </button>
+                  {admin && actions(e)}
+                </div>
+              </article>
+            );
+          })}
         </div>
       )}
       {known.phase !== "loaded" && (
