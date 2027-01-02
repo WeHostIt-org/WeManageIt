@@ -26787,6 +26787,48 @@ impl Client {
         self.call("GET", &crate::path("/api/work/issues/{issue}/duplicates", &[("issue", issue)]), query, None).await
     }
 
+    /// Find duplicate issues.
+    ///
+    /// Groups of issues that look like the same one, among those the caller may browse in projects that are not archived; project (ID or key) keeps the groups with an issue of that project. kind is source (imported from the same issue), title (open issues with the same title) or text (open issues with close titles or descriptions); no AI model is used. keepId is the copy suggested to keep. At most 300 groups of a kind, and 20,000 issues compared by text (truncated). 20 a minute per person (429).
+    ///
+    /// `GET /api/work/duplicates` · requires any role.
+    pub async fn find_duplicate_issues(&self, query: &[(&str, &str)]) -> Result<Value> {
+        self.call("GET", "/api/work/duplicates", query, None).await
+    }
+
+    /// Clean up duplicates of an issue.
+    ///
+    /// Keeps keepId and takes up to 19 extraIds away: how is trash (Delete Issues; they can be restored) or close (through the workflow to a done status, with the resolution Duplicate and a Duplicates link). Their child issues move to the kept one. copy first brings over comments (as internal), files, links, related items and watchers that only the extra copy has. Each copy is cleaned up whole or not at all, as the caller, and failures are listed. ids undo it. Not for AI clients.
+    ///
+    /// `POST /api/work/duplicates/clean` · requires any role.
+    ///
+    /// Body schema: `WorkCleanDuplicatesInput` in the OpenAPI contract.
+    pub async fn clean_up_duplicates_of_issue<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/duplicates/clean", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Undo a clean-up of duplicates.
+    ///
+    /// ids are clean-ups the caller made, at most 19. The extra copies come back, with their child issues, and what was brought over leaves the kept issue; problems says what could not be undone. Not for AI clients.
+    ///
+    /// `POST /api/work/duplicates/undo` · requires any role.
+    ///
+    /// Body schema: `WorkUndoCleanupInput` in the OpenAPI contract.
+    pub async fn undo_clean_up_of_duplicates<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/duplicates/undo", &[], Some(serde_json::to_value(body)?)).await
+    }
+
+    /// Say that issues are not duplicates.
+    ///
+    /// Edit Issues permission on each of the 2 to 20 issueIds. They are no longer grouped with each other, for anyone; undo takes it back.
+    ///
+    /// `POST /api/work/duplicates/not` · requires any role.
+    ///
+    /// Body schema: `WorkNotDuplicatesInput` in the OpenAPI contract.
+    pub async fn say_that_issues_are_not_duplicates<B: Serialize + ?Sized>(&self, body: &B) -> Result<Value> {
+        self.call("POST", "/api/work/duplicates/not", &[], Some(serde_json::to_value(body)?)).await
+    }
+
     /// List the AI helpers allowed on an issue.
     ///
     /// Browse permission on the issue. The helpers the caller may run there (summary, suggest, reply, explain): their issue rights and the AI permission engine both allow them. No model is called; empty when AI is off or inside tenants.
@@ -28201,7 +28243,7 @@ impl Client {
 
     /// Check an import (dry run).
     ///
-    /// Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+    /// Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers, attachments and again), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Items another import made that are still in Work are counted (existing) and skipped, unless again is set. Creates nothing.
     ///
     /// `POST /api/work/imports/{id}/check` · requires any role.
     ///
