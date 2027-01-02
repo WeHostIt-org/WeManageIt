@@ -168,11 +168,15 @@ func (m *Module) addColumns(ctx context.Context, v Viewer, items []IssueRow, col
 		at[items[i].ID], ids[i] = &items[i], items[i].ID
 	}
 	if slices.ContainsFunc(columns, func(c string) bool { return slices.Contains(extraColumns, c) }) {
+		kin, err := m.kin(ctx, v)
+		if err != nil {
+			return err
+		}
 		rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.reporter_name,
  COALESCE((SELECT string_agg(c.name,', ' ORDER BY c.name) FROM work_components c WHERE c.tenant_id=i.tenant_id AND c.id=ANY(i.component_ids)),''),
  COALESCE((SELECT string_agg(x.name,', ' ORDER BY x.name) FROM work_versions x WHERE x.tenant_id=i.tenant_id AND x.id=ANY(i.fix_version_ids)),''),
  COALESCE((SELECT s.name FROM work_sprints s WHERE s.tenant_id=i.tenant_id AND s.id=i.sprint_id),''),
- COALESCE((SELECT p.key FROM work_issues p WHERE p.tenant_id=i.tenant_id AND p.id=i.parent_id AND p.deleted_at IS NULL AND `+v.sees("p")+`),''),
+ COALESCE((SELECT p.key FROM work_issues p WHERE p.tenant_id=i.tenant_id AND p.id=i.parent_id AND p.deleted_at IS NULL AND `+kin("p")+`),''),
  COALESCE(to_char(i.start_date,'YYYY-MM-DD'),''),i.original_estimate,i.time_spent,i.resolved_at
  FROM work_issues i WHERE i.tenant_id=$1 AND i.id=ANY($2::uuid[])`, t, ids)
 		if err != nil {

@@ -212,7 +212,7 @@ An issue has a summary, a type, a status, a priority (highest to lowest), an ass
 
 **Keys.** Issue numbers come from the project in order and are never reused, even for issues in the trash.
 
-**Hierarchy.** Each issue type has a level: sub-tasks (level -1) sit under standard issues (level 0), standard issues under epics (level 1), and epics under higher levels such as Initiative (level 2) up to the highest level the settings allow. A parent is always one level above, in the same project.
+**Hierarchy.** Each issue type has a level: sub-tasks (level -1) sit under standard issues (level 0), standard issues under epics (level 1), and epics under higher levels such as Initiative (level 2) up to the highest level the settings allow. A parent is always one level above. Sub-tasks and standard issues have a parent in their own project; an epic may be in an initiative of any project you may browse, and keeps its own project, key, workflow and rights.
 
 **Statuses.** Every status belongs to a category: to do, in progress or done. Moving an issue to a done status asks for a resolution (Done, Won't Do, Duplicate or Cannot Reproduce) and records when it was resolved; moving it back clears both. Which status may follow which is set by the project's workflow; see [Workflows](#workflows).
 
@@ -382,6 +382,18 @@ A new board has a column per status of the project's workflows. **Board Settings
 - **Card Fields**: what each card shows besides its key and summary. A card's epic and labels stand under its summary, above its key.
 - **Estimation**: story points, time, T-shirt sizes or issue count. It is the unit of sprint totals and reports.
 - **Issue Types**: the types whose issues are cards; none chosen is every type but epics (and levels above) and sub-tasks. Choose those too for a board of epics, or for a team that moves each sub-task by itself.
+
+<a id="initiative-boards"></a>**Initiatives and epics beside the board.** An outline left of the board lists the initiatives of the project with their epics. Choose one to see its board, in the columns of the board you are on:
+
+- **All Issues** is the board itself, as described here.
+- **All Initiatives** has a card for each initiative. **Open Epic Board** on a card, or its name in the outline, shows its epics as cards, and **Open Issue Board** on an epic shows its issues. The path over the board leads back up.
+- **No Initiative** shows the epics that are in none.
+
+Each card and name says how much of what it holds is done. Drag an epic onto an initiative in the outline to put it there, or onto **No Initiative** to take it out; an epic card's menu does the same (**Put in**). This needs **Edit Issues** in the epic's project. **Create** in a column makes an initiative, an epic in the open initiative, or an issue in the open epic. Moving a card changes that card alone: an initiative does not finish with its last epic.
+
+An initiative may hold epics of other projects, marked with their project's key. Each person sees, and has counted, only the epics of projects they may browse. An epic of another project moves by its own workflow: a status that no column names stands in the first column with statuses of its category (the last one, for done). The other project's outline lists the initiative too.
+
+These boards show what the outline holds whatever the board's filter, limits and sprint, which are about its issues. Done initiatives, and done epics in none, leave after the days done cards stay. The outline opens by itself when the project uses an issue type above epics and the window has room; the **Initiatives and Epics** button over the board shows or hides it.
 
 <a id="board-epics"></a>**Epics and sub-tasks.** Only stories, tasks, bugs and other standard issues are cards. An epic holds work in several columns at once, so it groups cards instead, and column limits and the board's reports do not count it:
 

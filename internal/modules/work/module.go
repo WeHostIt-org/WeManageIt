@@ -1782,6 +1782,7 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/work/dashboards/{id}", m.updateDashboard)
 	mux.HandleFunc("DELETE /api/work/dashboards/{id}", m.deleteDashboard)
 	mux.HandleFunc("GET /api/work/dashboards/{id}/gadgets/{gadget}", m.gadget)
+	mux.HandleFunc("GET /api/work/projects/{project}/outline", m.outline)
 	mux.HandleFunc("GET /api/work/boards", m.listBoards)
 	mux.HandleFunc("POST /api/work/boards", m.createBoard)
 	mux.HandleFunc("GET /api/work/boards/{id}", m.getBoard)

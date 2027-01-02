@@ -397,7 +397,12 @@ func (m *Module) listIssues(w http.ResponseWriter, r *http.Request) {
 		add("i.priority=?", pr)
 	}
 	if p := q.Get("parent"); p != "" {
-		add("i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND (x.key=upper(?) OR x.id::text=?) AND "+v.sees("x")+")", p)
+		kin, err := m.kin(ctx, v)
+		if err != nil {
+			fail(w, err, "Issues")
+			return
+		}
+		add("i.parent_id IN (SELECT x.id FROM work_issues x WHERE x.tenant_id=$1 AND (x.key=upper(?) OR x.id::text=?) AND "+kin("x")+")", p)
 	}
 	if q.Get("watching") == "true" {
 		add("EXISTS(SELECT 1 FROM work_watchers wt WHERE wt.tenant_id=$1 AND wt.issue_id=i.id AND wt.user_id=?)", v.UserID)
@@ -516,12 +521,17 @@ func (m *Module) load(ctx context.Context, v Viewer, x issueRef, p projectRow, c
 			is.Fields[id] = val
 		}
 	}
+	// An epic and its initiative may be of two projects.
+	kin, err := m.kin(ctx, v)
+	if err != nil {
+		return is, err
+	}
 	if is.ParentID != "" {
-		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i"), t, is.ParentID)); err == nil {
+		if par, err := scanRow(m.DB.QueryRow(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.id::text=$2 AND i.deleted_at IS NULL AND `+kin("i"), t, is.ParentID)); err == nil {
 			is.Parent = &par
 		}
 	}
-	if is.Children, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.parent_id::text=$2 AND i.deleted_at IS NULL AND `+v.sees("i")+` ORDER BY i.number LIMIT 500`, t, x.id)); err != nil {
+	if is.Children, err = collectRows(m.DB.Query(ctx, `SELECT `+rowColumns+rowJoins+` WHERE i.tenant_id=$1 AND i.parent_id::text=$2 AND i.deleted_at IS NULL AND `+kin("i")+` ORDER BY i.project_id<>$3::uuid,i.project_id,i.number LIMIT 500`, t, x.id, x.projectID)); err != nil {
 		return is, err
 	}
 	_ = m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM work_watchers WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3),EXISTS(SELECT 1 FROM work_votes WHERE tenant_id=$1 AND issue_id::text=$2 AND user_id=$3)`,
@@ -586,14 +596,25 @@ func (m *Module) checkType(ctx context.Context, p projectRow, typeID string) (Is
 
 // checkParent checks a parent for an issue at level: in the same project,
 // not in the trash, one level above (a sub-task's parent is a standard
-// issue). It answers the parent's ID.
-func (m *Module) checkParent(ctx context.Context, p projectRow, ref string, level int, self string) (string, error) {
+// issue). An epic's parent, or a higher one's, may be of another project
+// that v may browse. It answers the parent's ID.
+func (m *Module) checkParent(ctx context.Context, v Viewer, p projectRow, ref string, level int, self string) (string, error) {
 	var id, project string
 	var plevel int
 	var deleted *time.Time
 	err := m.DB.QueryRow(ctx, `SELECT i.id::text,i.project_id::text,t.level,i.deleted_at FROM work_issues i JOIN work_issue_types t ON t.id=i.type_id AND t.tenant_id=i.tenant_id
  WHERE i.tenant_id=$1 AND (i.id::text=$2 OR i.key=upper($2))`, tenantOf(ctx), strings.TrimSpace(ref)).Scan(&id, &project, &plevel, &deleted)
-	if err != nil || project != p.ID || deleted != nil {
+	if err == nil && project != p.ID && level >= 1 {
+		if x, home, _, e := m.issue(ctx, v, id); e != nil {
+			err = e
+		} else if home.ArchivedAt != nil || x.archived {
+			return "", refuse(409, "The parent is archived; choose another one")
+		}
+	}
+	if err != nil || deleted != nil || project != p.ID && level < 1 {
+		if level >= 1 {
+			return "", refuse(400, "The parent must be an issue you may see")
+		}
 		return "", refuse(400, "The parent must be an issue of the same project")
 	}
 	if id == self {
@@ -794,7 +815,7 @@ func (m *Module) createIssue(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 409, "The project is archived; restore it first")
 		return
 	}
-	c, err := m.checkCreate(ctx, p, can, in)
+	c, err := m.checkCreate(ctx, v, p, can, in)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
@@ -942,7 +963,7 @@ func (m *Module) insertIssue(ctx context.Context, r *http.Request, v Viewer, p p
 	return id, key, nil
 }
 
-func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in IssueInput) (checked, error) {
+func (m *Module) checkCreate(ctx context.Context, v Viewer, p projectRow, can Can, in IssueInput) (checked, error) {
 	var c checked
 	var err error
 	ty, err := m.checkType(ctx, p, in.TypeID)
@@ -1007,7 +1028,7 @@ func (m *Module) checkCreate(ctx context.Context, p projectRow, can Can, in Issu
 		c.storyPoints = &n
 	}
 	if in.ParentID != "" {
-		id, err := m.checkParent(ctx, p, in.ParentID, c.level, "")
+		id, err := m.checkParent(ctx, v, p, in.ParentID, c.level, "")
 		if err != nil {
 			return c, err
 		}
@@ -1293,7 +1314,7 @@ func (m *Module) updateIssue(w http.ResponseWriter, r *http.Request) {
 	if in.ParentID != nil {
 		var parent *string
 		if *in.ParentID != "" {
-			id, err := m.checkParent(ctx, p, *in.ParentID, level, x.id)
+			id, err := m.checkParent(ctx, v, p, *in.ParentID, level, x.id)
 			if err != nil {
 				fail(w, err, "Issue")
 				return
