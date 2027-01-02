@@ -1351,7 +1351,7 @@ func (m *Module) importParent(ctx context.Context, p projectRow, pl *importPlan,
 	if current != nil {
 		return nil
 	}
-	id, err := m.checkParent(ctx, p, parent, pl.level[typeID], child)
+	id, err := m.checkParent(ctx, Viewer{}, p, parent, pl.level[typeID], child)
 	if err != nil {
 		return err
 	}

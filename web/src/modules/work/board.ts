@@ -6,6 +6,7 @@ import {
   type BoardConfig,
   type Card,
   type Epic,
+  type OutlineItem,
   type QuickFilter,
 } from "./model";
 
@@ -170,3 +171,28 @@ export function blockedColumns(
       : [i],
   );
 }
+
+/** OutlineNode is an initiative or epic with what it holds. */
+export type OutlineNode = { item: OutlineItem; children: OutlineNode[] };
+
+/** outlineTree nests a project's initiatives and epics, in the order given;
+ * loose are the epics in no initiative. */
+export function outlineTree(items: OutlineItem[]) {
+  const nodes = new Map<string, OutlineNode>();
+  for (const item of items) nodes.set(item.id, { item, children: [] });
+  const top: OutlineNode[] = [],
+    loose: OutlineNode[] = [];
+  for (const n of nodes.values()) {
+    const up = nodes.get(n.item.parentId);
+    (up ? up.children : n.item.level > 1 ? top : loose).push(n);
+  }
+  return { top, loose };
+}
+
+/** dragLevel is the kind of data that says at what level a dragged issue is:
+ * while it is held, a page may read the kinds but not the data. */
+export const dragLevel = (level: number) => `text/x-work-level${level}`;
+
+/** levelIn says whether what is held is an issue of a level. */
+export const levelIn = (kinds: readonly string[], level: number) =>
+  kinds.includes(dragLevel(level));

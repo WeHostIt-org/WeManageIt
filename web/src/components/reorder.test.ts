@@ -13,6 +13,9 @@ const others: Record<string, RegExp> = {
   "NodeDetails.tsx": /onKeyDown/,
   // A node is dropped on the canvas; choosing it adds it.
   "NodePalette.tsx": /onClick/,
+  // An epic is dropped on an initiative; "Put in" in its card's menu on the
+  // epic board does the same, checked below.
+  "Outline.tsx": /onParent/,
 };
 const moves =
   /Move (Up|Down|Left|Right|Earlier|Later|To)\b|aria-label=\{`Move /i;
@@ -37,4 +40,10 @@ test("whatever is dragged also moves without dragging", () => {
     const need = others[path.basename(f)] ?? moves;
     assert(need.test(fs.readFileSync(f, "utf8")), `${f} only drags`);
   }
+  assert(
+    /label: `Put in /.test(
+      fs.readFileSync("src/modules/work/Boards.tsx", "utf8"),
+    ),
+    "an epic changes initiative from its card's menu",
+  );
 });

@@ -129,7 +129,12 @@ func (m *Module) cloneIssue(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, err := m.cloneOne(ctx, r, v, p, can, is, is.ParentID, in, links)
+	parent := is.ParentID
+	if is.TypeLevel >= 1 && is.Parent == nil {
+		// An initiative of another project the person may not see.
+		parent = ""
+	}
+	id, err := m.cloneOne(ctx, r, v, p, can, is, parent, in, links)
 	if err != nil {
 		fail(w, err, "Issue")
 		return
@@ -137,7 +142,8 @@ func (m *Module) cloneIssue(w http.ResponseWriter, r *http.Request) {
 	if in.Children {
 		for _, c := range is.Children {
 			cx, cp, ccan, err := m.issue(ctx, v, c.ID)
-			if err != nil {
+			// An initiative's epics in other projects are not copied here.
+			if err != nil || cp.ID != p.ID {
 				continue
 			}
 			child, err := m.load(ctx, v, cx, cp, ccan)
@@ -170,7 +176,7 @@ func (m *Module) cloneOne(ctx context.Context, r *http.Request, v Viewer, p proj
 		}
 		return out
 	}
-	c, err := m.checkCreate(ctx, p, can, IssueInput{TypeID: is.TypeID, Summary: is.Summary, Description: is.Description, Priority: is.Priority, AssigneeID: assignee, Labels: is.Labels,
+	c, err := m.checkCreate(ctx, v, p, can, IssueInput{TypeID: is.TypeID, Summary: is.Summary, Description: is.Description, Priority: is.Priority, AssigneeID: assignee, Labels: is.Labels,
 		ComponentIDs: current("work_components", is.ComponentIDs), FixVersionIDs: current("work_versions", is.FixVersionIDs), AffectedVersionIDs: current("work_versions", is.AffectedVersionIDs),
 		DueDate: is.DueDate, OriginalEstimate: is.OriginalEstimate, ParentID: parentID})
 	if err != nil {
@@ -452,7 +458,8 @@ func (m *Module) planMove(ctx context.Context, r *http.Request, v Viewer, x issu
 	if is.SprintID != "" {
 		mv.plan.Lost = append(mv.plan.Lost, "Sprint")
 	}
-	if is.ParentID != "" {
+	// An epic keeps its initiative, which may be of another project.
+	if is.ParentID != "" && is.TypeLevel < 1 {
 		mv.plan.Lost = append(mv.plan.Lost, "Parent")
 	}
 	mv.assigneeID, mv.assigneeName = is.AssigneeID, is.AssigneeName
@@ -597,8 +604,8 @@ func (m *Module) moveIssue(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		newKey = key
-		if _, err := tx.Exec(ctx, `UPDATE work_issues SET component_ids=$3,fix_version_ids=$4,affected_version_ids=$5,assignee_id=$6,assignee_name=$7,parent_id=NULL WHERE tenant_id=$1 AND id::text=$2`,
-			t, x.id, mv.components, mv.fixVersions, mv.affectedVersions, mv.assigneeID, mv.assigneeName); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE work_issues SET component_ids=$3,fix_version_ids=$4,affected_version_ids=$5,assignee_id=$6,assignee_name=$7,parent_id=CASE WHEN $8 THEN parent_id END WHERE tenant_id=$1 AND id::text=$2`,
+			t, x.id, mv.components, mv.fixVersions, mv.affectedVersions, mv.assigneeID, mv.assigneeName, mv.issue.TypeLevel >= 1); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `DELETE FROM work_field_values WHERE tenant_id=$1 AND issue_id::text=$2`, t, x.id); err != nil {

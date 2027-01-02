@@ -531,10 +531,14 @@ func finishFields(list []Field) {
 // calculate works out calculated fields for issues: by issue, then field.
 func (m *Module) calculate(ctx context.Context, v Viewer, fields []Field, want func(Field) bool, ids []string) (map[string]map[string]json.RawMessage, error) {
 	out := map[string]map[string]json.RawMessage{}
+	kin, err := m.kin(ctx, v)
+	if err != nil {
+		return nil, err
+	}
 	cols, of := []string{"i.id::text", "i.project_id::text", "i.type_id::text"}, []Field{}
 	for _, f := range fields {
 		if f.Type == "calculated" && !f.Archived && want(f) {
-			cols, of = append(cols, calcSQL(f, fields, v.sees)), append(of, f)
+			cols, of = append(cols, calcSQL(f, fields, kin)), append(of, f)
 		}
 	}
 	if len(of) == 0 {
