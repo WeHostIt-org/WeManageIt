@@ -52,6 +52,7 @@ import "./changes.css";
 import { formatDate, formatDateTime, formatTime } from "../../lib/datetime";
 import { HelpTip } from "../../components/HelpTip";
 import { SubscribeButton } from "./Subscribe";
+import { pluginHash } from "../../lib/workspaces";
 
 type Named = { id: string; name: string; environmentId?: string };
 
@@ -596,33 +597,37 @@ function Freezes({
                     )}
                   </td>
                   <td>
-                    {admin && (
-                      <RowMenu
-                        label={"Actions for " + f.title}
-                        actions={
-                          f.archivedAt
-                            ? [
-                                {
-                                  label: "Restore",
-                                  onSelect: () => act(f, "restore"),
-                                },
-                              ]
-                            : [
-                                {
-                                  label: "Edit",
-                                  onSelect: () => setEditing(f),
-                                },
-                                {
-                                  label: f.enabled ? "Turn Off" : "Turn On",
-                                  onSelect: () => toggle(f),
-                                },
-                                {
-                                  label: "Archive",
-                                  onSelect: () => act(f, "archive"),
-                                },
-                              ]
-                        }
-                      />
+                    {f.quiet ? (
+                      <a href={pluginHash(f.quiet.plugin)}>Open Plugin</a>
+                    ) : (
+                      admin && (
+                        <RowMenu
+                          label={"Actions for " + f.title}
+                          actions={
+                            f.archivedAt
+                              ? [
+                                  {
+                                    label: "Restore",
+                                    onSelect: () => act(f, "restore"),
+                                  },
+                                ]
+                              : [
+                                  {
+                                    label: "Edit",
+                                    onSelect: () => setEditing(f),
+                                  },
+                                  {
+                                    label: f.enabled ? "Turn Off" : "Turn On",
+                                    onSelect: () => toggle(f),
+                                  },
+                                  {
+                                    label: "Archive",
+                                    onSelect: () => act(f, "archive"),
+                                  },
+                                ]
+                          }
+                        />
+                      )
                     )}
                   </td>
                 </tr>

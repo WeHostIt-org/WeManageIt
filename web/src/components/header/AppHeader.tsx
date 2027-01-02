@@ -85,6 +85,7 @@ import ErrorBoundary from "../ErrorBoundary";
 import NotificationInbox from "../NotificationInbox";
 import { Brand } from "../ui";
 import WorkspaceSwitcher, { areaIcons } from "../WorkspaceSwitcher";
+import type { PluginArea } from "../switcher/areas";
 import type { Facts } from "../switcher/signals";
 import { HeaderMenu } from "./HeaderMenu";
 import { initials } from "./initials";
@@ -104,6 +105,8 @@ export type AppHeaderProps = {
   area: WorkspaceArea;
   // The workspaces this person can open.
   available: WorkspaceArea[];
+  // The areas plugins bring.
+  own: PluginArea[];
   onArea: (a: WorkspaceArea) => void;
   // areaMenu puts the classic workspace menu in place of the switcher's
   // button.
@@ -180,8 +183,10 @@ export default function AppHeader(props: AppHeaderProps) {
     else show(query);
   });
   const needs = useNeeds(search.pages, props.refreshSeconds);
-  const Icon = areaIcons[area];
-  const name = `Workspace area: ${areaTitle(area)}`;
+  const here = props.own.find((a) => a.here);
+  const Icon = here?.Icon ?? areaIcons[area];
+  const title = here?.title ?? areaTitle(area);
+  const name = `Workspace area: ${title}`;
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   return (
     <header className="app-header" ref={setHeader} inert={props.inert}>
@@ -220,6 +225,7 @@ export default function AppHeader(props: AppHeaderProps) {
           <WorkspaceSwitcher
             area={area}
             available={props.available}
+            own={props.own}
             onChange={props.onArea}
           />
         ) : (
@@ -235,7 +241,7 @@ export default function AppHeader(props: AppHeaderProps) {
             onClick={() => show()}
           >
             <Icon size={18} aria-hidden="true" />
-            <span>{areaTitle(area)}</span>
+            <span>{title}</span>
             <Maximize2 size={16} aria-hidden="true" />
           </button>
         )}
@@ -328,6 +334,7 @@ export default function AppHeader(props: AppHeaderProps) {
               <WorkspaceDialog
                 area={area}
                 available={props.available}
+                own={props.own}
                 onArea={props.onArea}
                 user={user}
                 place={props.place}

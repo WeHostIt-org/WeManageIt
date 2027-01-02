@@ -66,7 +66,7 @@ Every hour that the chain grew, Core signs its head with an Ed25519 key derived 
 - `q` — text anywhere, including the details;
 - `from` and `to` — RFC 3339 times or dates (`to` includes the whole day).
 
-`GET /api/audit/export` returns the entries matching the same filters, oldest first, up to 100,000, as JSON lines (`format=jsonl`) or CSV (`format=csv`), with sequence numbers and digests. CSV values that a spreadsheet would run as formulas are prefixed with `'`. Exports and verifications are themselves audited.
+`GET /api/audit/export` returns the entries matching the same filters, oldest first, up to 100,000, as JSON lines (`format=jsonl`, in the [format shared across products](#one-format-across-products)) or CSV (`format=csv`), with sequence numbers and digests. CSV values that a spreadsheet would run as formulas are prefixed with `'`. Exports and verifications are themselves audited.
 
 ## Forwarding to syslog and SIEM
 
@@ -83,6 +83,27 @@ Destinations receive new entries within seconds:
 - A new destination starts at the newest entry, or with the whole history when **Also send the existing history** is chosen.
 - Delivery is **at least once**: a destination's position moves only after it accepts a batch of up to 500. A destination that fails is retried with backoff (up to 15 minutes) and catches up when it returns; its last error and how far behind it is are shown.
 - **Send Test** sends one `audit.destination.test` entry and shows the destination's error.
+
+### One format across products
+
+WeManageIt and WeStreamIt write audit entries as JSON with the same field names, so one search in a SIEM covers both. It applies to forwarded entries in the `rfc5424`, `json` and `splunk` formats (for Splunk, inside `event`) and to the JSON lines export. CEF and CSV keep their own columns.
+
+| Field | What |
+| --- | --- |
+| `schema` | The format and its version, always `wemanageit.audit/1` |
+| `product` | The product that wrote the entry, here always `WeManageIt` |
+| `id`, `seq` | The entry's number, and its place in that product's chain |
+| `at` | When, in RFC 3339 |
+| `category` | One of the [categories](#what-is-recorded) |
+| `actor`, `actorId`, `address` | Who, their ID, and the address they connected from |
+| `action`, `resource`, `outcome` | What was done, to what, and how it ended |
+| `details` | More about it, as JSON |
+| `digest` | The entry's digest in the chain |
+
+- Within version 1 a field is only ever added, never renamed, removed or given another meaning. Ignore fields you do not know.
+- Forwarded entries also have `source`, always `audit`, and leave out fields that are empty. An export has every field in the table, with `null` for a `seq` or `details` there is none of.
+- `id`, `seq` and `digest` belong to one product's trail. Tell entries of two products, or two installations, apart by `product` and the sending host.
+- Core and worker logs sent to the same destination have `source` `service` and no `schema` or `product`: they are not audit entries.
 
 ## Retention
 

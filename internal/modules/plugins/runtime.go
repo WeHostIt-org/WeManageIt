@@ -238,6 +238,9 @@ function makeContext(call) {
       state: (servers) => host("backupState.read", servers ?? []),
       apps: () => host("backupState.apps"),
     },
+    servers: {
+      state: () => host("servers.state"),
+    },
     files: {
       list: (folder) => host("files.list", folder),
       read: (folder, name = "") => host("files.read", folder, name),

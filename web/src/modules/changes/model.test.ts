@@ -12,6 +12,7 @@ import {
   range,
   step,
   type Calendar,
+  quietBars,
 } from "./model";
 
 test("views start on Monday", () => {
@@ -150,4 +151,31 @@ test("isChangeRefusal tells freeze refusals from other errors", () => {
   );
   assert.equal(isChangeRefusal(409, { code: "conflict" }), false);
   assert.equal(isChangeRefusal(423, { code: "frozen" }), false);
+});
+
+test("quiet times are placed in the days shown", () => {
+  const time = (starts: string, ends: string, servers = ["a"]) =>
+      ({
+        scope: { servers },
+        schedule: { starts, ends },
+      }) as unknown as import("./model").Freeze,
+    from = new Date("2027-04-01T00:00:00Z"),
+    bars = (...t: import("./model").Freeze[]) =>
+      quietBars(t, "a", from, 10).map((b) => [b.left, b.width]);
+  assert.deepEqual(bars(time("2027-04-02T00:00:00Z", "2027-04-04T00:00:00Z")), [
+    [10, 20],
+  ]);
+  // Cut at both ends of the line.
+  assert.deepEqual(bars(time("2027-03-01T00:00:00Z", "2027-05-04T00:00:00Z")), [
+    [0, 100],
+  ]);
+  // Past, later, and of another Server.
+  assert.deepEqual(
+    bars(
+      time("2027-03-01T00:00:00Z", "2027-03-02T00:00:00Z"),
+      time("2027-05-01T00:00:00Z", "2027-05-02T00:00:00Z"),
+      time("2027-04-02T00:00:00Z", "2027-04-04T00:00:00Z", ["b"]),
+    ),
+    [],
+  );
 });

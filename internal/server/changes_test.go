@@ -1,14 +1,17 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/cookiejar"
 	"strings"
 	"testing"
 	"time"
 
+	"wemanageit/internal/modules/backuppolicies"
 	"wemanageit/internal/modules/changes"
 	"wemanageit/internal/modules/runbooks"
 	"wemanageit/internal/platform"
@@ -239,4 +242,238 @@ func saveFreeze(f *incidentFixture, fr changes.Freeze, change map[string]any) ch
 	var out changes.Freeze
 	f.decode(f.call(f.admin, "PUT", "/api/changes/freezes/"+fr.ID, body, 200), &out)
 	return out
+}
+
+// TestQuietTimes: what a plugin asks for becomes freeze windows on the
+// Servers an administrator chose, which follow its answers and nobody edits.
+func TestQuietTimes(t *testing.T) {
+	f := newIncidentFixture(t)
+	m, ctx := f.app.Changes, f.ctx
+	now := time.Now().UTC().Truncate(time.Second)
+	day := func(id, title string, from, to time.Duration, on bool) map[string]any {
+		return map[string]any{"id": id, "title": title, "from": now.Add(from), "to": now.Add(to), "now": on}
+	}
+	answer, failure := []any{day("wr27", "Winter Relay", time.Hour, 5*time.Hour, false)}, error(nil)
+	sources := []changes.QuietSource{{Plugin: "dev.example.events", Name: "Events"}}
+	m.QuietSources = func(context.Context) ([]changes.QuietSource, error) { return sources, nil }
+	m.QuietTimes = func(_ context.Context, plugin, connection string) (json.RawMessage, error) {
+		raw, _ := json.Marshal(answer)
+		return raw, failure
+	}
+	again := func() {
+		t.Helper()
+		if _, err := m.DB.Exec(ctx, `UPDATE change_quiet_rules SET tried_at=NULL`); err != nil {
+			t.Fatal(err)
+		}
+		if err := m.SyncQuiet(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() (out changes.QuietState) {
+		t.Helper()
+		f.decode(f.call(f.admin, "GET", "/api/changes/quiet?plugin=dev.example.events&connection=", nil, 200), &out)
+		return out
+	}
+	frozen := func() bool {
+		t.Helper()
+		var check changes.Decision
+		f.decode(f.call(f.admin, "POST", "/api/changes/check", map[string]any{"class": "updates", "servers": []string{f.env}}, 200), &check)
+		return check.Outcome == changes.Block
+	}
+
+	// Nothing is held back until an administrator says so.
+	f.call(f.admin, "GET", "/api/changes/quiet?plugin=dev.example.other&connection=", nil, 404)
+	again()
+	s := read()
+	if s.Rule.Enabled || s.Rule.Version != 0 || len(s.Times) != 0 || !s.CanChange || frozen() {
+		t.Fatalf("%+v", s)
+	}
+	rule := s.Rule
+	rule.Enabled = true
+	f.call(f.admin, "PUT", "/api/changes/quiet", rule, 400)
+	rule.Servers = []string{f.env}
+	f.call(f.operator, "PUT", "/api/changes/quiet", rule, 403)
+	f.decode(f.call(f.admin, "PUT", "/api/changes/quiet", rule, 200), &s)
+	// It starts two hours before, so it is on.
+	if len(s.Times) != 1 || !s.Times[0].On || s.Times[0].Quiet == nil || s.ReadAt == nil || !frozen() {
+		t.Fatalf("%+v", s)
+	}
+	id := s.Times[0].ID
+	f.call(f.admin, "PUT", "/api/changes/quiet", rule, 409)
+
+	// Nobody edits or archives it by hand.
+	f.call(f.admin, "PUT", "/api/changes/freezes/"+id, s.Times[0], 409)
+	f.call(f.admin, "POST", "/api/changes/freezes/"+id+"/archive", nil, 409)
+
+	// It follows the plugin: a new time keeps the window, and a failure or a
+	// wrong answer changes nothing.
+	answer = []any{day("wr27", "Winter Relay 2027", 6*time.Hour, 9*time.Hour, false)}
+	again()
+	if s = read(); len(s.Times) != 1 || s.Times[0].ID != id || s.Times[0].On || s.Times[0].Title != "Winter Relay 2027" || frozen() {
+		t.Fatalf("%+v", s.Times)
+	}
+	version := s.Times[0].Version
+	again()
+	if s = read(); s.Times[0].Version != version {
+		t.Fatal("the same answer changed the window")
+	}
+	failure = errors.New("no route to the service")
+	again()
+	if s = read(); len(s.Times) != 1 || s.Problem != "no route to the service" {
+		t.Fatalf("%+v", s)
+	}
+	failure, answer = nil, []any{day("", "No Name", 0, time.Hour, true)}
+	again()
+	if s = read(); len(s.Times) != 1 || s.Problem == "" {
+		t.Fatalf("%+v", s)
+	}
+	// An event that runs late, then one that is over.
+	answer = []any{day("wr27", "Winter Relay 2027", -9*time.Hour, -time.Hour, true)}
+	again()
+	if s = read(); len(s.Times) != 1 || !s.Times[0].On || s.Problem != "" || !frozen() {
+		t.Fatalf("%+v", s)
+	}
+	answer = []any{}
+	again()
+	if s = read(); len(s.Times) != 0 || frozen() {
+		t.Fatalf("%+v", s.Times)
+	}
+	// The same id comes back as the same window; without its plugin it ends.
+	answer = []any{day("wr27", "Winter Relay", -time.Hour, time.Hour, false)}
+	again()
+	if s = read(); len(s.Times) != 1 || s.Times[0].ID != id || !frozen() {
+		t.Fatalf("%+v", s.Times)
+	}
+	sources = nil
+	again()
+	if frozen() {
+		t.Fatal("a quiet time outlives its plugin")
+	}
+	// Turned off, it holds nothing back.
+	sources = []changes.QuietSource{{Plugin: "dev.example.events", Name: "Events"}}
+	again()
+	if s = read(); !frozen() {
+		t.Fatal("not back")
+	}
+
+	// What the plugin may be told of the chosen Server, and of no other.
+	other := platform.ID()
+	for _, q := range []string{
+		`INSERT INTO environments(id,name,endpoint) VALUES('` + other + `','other','unix:///none')`,
+		`INSERT INTO host_metrics(environment_id,at,cpu,memory_used,memory_total,disk_used,disk_total) SELECT id,now()-interval '1 minute',41,58,100,30,90 FROM environments`,
+		`INSERT INTO alerts(key,type,level,environment_id,title) SELECT 'q1-'||id,'server_usage_disk','warning',id,'Disk usage is high' FROM environments`,
+		`INSERT INTO alerts(key,type,level,environment_id,title) SELECT 'q2-'||id,'server_usage_cpu','info',id,'Processor' FROM environments`,
+		`INSERT INTO alerts(key,type,level,environment_id,title) SELECT 'q3-'||id,'security_detection','critical',id,'Detection: a shell in a container' FROM environments`,
+		`INSERT INTO alerts(key,type,level,environment_id,title) SELECT 'q4-'||id,'container_state','critical',id,'Container shop stopped' FROM environments`,
+	} {
+		if _, err := m.DB.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	copied := now.Add(-time.Hour)
+	told, err := quietServers(ctx, m.DB, m, "dev.example.events", "", func(_ context.Context, ids []string) (backuppolicies.PluginCoverage, error) {
+		return backuppolicies.PluginCoverage{Servers: []backuppolicies.PluginServerCoverage{{ID: ids[0], Resources: []backuppolicies.PluginCoveredResource{
+			{Kind: "container", Status: "stale"}, {Kind: "host", Status: "protected", LastCopy: &copied}}}}}, nil
+	})
+	if err != nil || len(told) != 1 || told[0].ID != f.env || told[0].At == nil || told[0].CPU != 41 || told[0].DiskTotal != 90 || len(told[0].Alerts) != 1 ||
+		told[0].Alerts[0].Title != "Disk usage is high" || told[0].Backup == nil || told[0].Backup.Status != "protected" || told[0].Quiet == nil || told[0].Quiet.Title != "Winter Relay" {
+		t.Fatalf("%+v %v", told, err)
+	}
+	failed := func(context.Context, []string) (backuppolicies.PluginCoverage, error) {
+		return backuppolicies.PluginCoverage{}, errors.New("no")
+	}
+	if told, err = quietServers(ctx, m.DB, m, "dev.example.events", "", failed); err != nil || len(told) != 1 || told[0].Backup != nil {
+		t.Fatalf("%+v %v", told, err)
+	}
+	if told, err = quietServers(ctx, m.DB, m, "dev.example.other", "", failed); err != nil || len(told) != 0 {
+		t.Fatalf("%+v %v", told, err)
+	}
+	s.Rule.Enabled = false
+	f.call(f.admin, "PUT", "/api/changes/quiet", s.Rule, 200)
+	if frozen() {
+		t.Fatal("turned off, it still holds changes back")
+	}
+
+	// Uninstalled, it leaves neither a quiet time nor its Servers behind.
+	s = read()
+	s.Rule.Enabled = true
+	f.call(f.admin, "PUT", "/api/changes/quiet", s.Rule, 200)
+	if !frozen() {
+		t.Fatal("not on again")
+	}
+	if err := f.app.Plugins.Host.DropQuietTimes(ctx, "dev.example.events"); err != nil {
+		t.Fatal(err)
+	}
+	if s = read(); frozen() || s.Rule.Enabled || len(s.Rule.Servers) != 0 || len(s.Times) != 0 {
+		t.Fatalf("%+v", s)
+	}
+}
+
+// TestQuietTimesWithoutAnAnswer: what an administrator changes counts at once,
+// also while the service is down or hangs and the administrator leaves.
+func TestQuietTimesWithoutAnAnswer(t *testing.T) {
+	f := newIncidentFixture(t)
+	m, ctx := f.app.Changes, f.ctx
+	now := time.Now().UTC()
+	hang, failure := false, error(nil)
+	m.QuietSources = func(context.Context) ([]changes.QuietSource, error) {
+		return []changes.QuietSource{{Plugin: "dev.example.events", Name: "Events"}}, nil
+	}
+	m.QuietTimes = func(c context.Context, _, _ string) (json.RawMessage, error) {
+		if hang {
+			<-c.Done()
+			return nil, c.Err()
+		}
+		raw, _ := json.Marshal([]any{map[string]any{"id": "a", "title": "Relay", "from": now.Add(-time.Hour), "to": now.Add(700 * time.Hour), "now": true}})
+		return raw, failure
+	}
+	const q = "/api/changes/quiet?plugin=dev.example.events&connection="
+	read := func() (s changes.QuietState) { f.decode(f.call(f.admin, "GET", q, nil, 200), &s); return }
+	check := func() (d changes.Decision) {
+		f.decode(f.call(f.admin, "POST", "/api/changes/check", map[string]any{"kind": "compose.restart", "servers": []string{f.env}}, 200), &d)
+		return
+	}
+	r := read().Rule
+	r.Enabled, r.Servers, r.AllowOverride = true, []string{f.env}, false
+	var s changes.QuietState
+	f.decode(f.call(f.admin, "PUT", "/api/changes/quiet", r, 200), &s)
+	if d := check(); d.Outcome != "block" || d.CanOverride {
+		t.Fatalf("%+v", d)
+	}
+
+	// 1. The service is down; the administrator loosens the rule.
+	failure = errors.New("service down")
+	r = s.Rule
+	r.AllowOverride, r.AppliesTo = true, "automatic"
+	f.decode(f.call(f.admin, "PUT", "/api/changes/quiet", r, 200), &s)
+	if d := check(); d.Outcome == "block" || len(s.Times) != 1 || s.Times[0].AppliesTo != "automatic" || !s.Times[0].Override.Allowed {
+		t.Fatalf("%+v %+v", d, s)
+	}
+
+	// 2. The service hangs; the administrator turns it off and leaves.
+	hang = true
+	r = s.Rule
+	r.Enabled = false
+	body, _ := json.Marshal(r)
+	c, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(c, "PUT", f.srv.URL+"/api/changes/quiet", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-WMI-Request", "1")
+	if resp, err := f.admin.Do(req); err == nil {
+		resp.Body.Close()
+	}
+	if s = read(); s.Rule.Enabled || len(s.Times) != 0 || check().Outcome == "block" {
+		t.Fatalf("%+v", s)
+	}
+	// A window left behind while the rule is off is ended by the ticker.
+	if _, err := m.DB.Exec(ctx, `UPDATE change_freezes SET archived_at=NULL WHERE quiet_plugin<>''`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.SyncQuiet(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if s = read(); len(s.Times) != 0 {
+		t.Fatalf("%+v", s)
+	}
 }

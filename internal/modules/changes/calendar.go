@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"wemanageit/internal/modules/alerts"
@@ -370,11 +371,35 @@ func (m *Module) Start(ctx context.Context) {
 	if interval <= 0 {
 		interval = time.Minute
 	}
+	// Services that are slow to answer hold up nothing else.
+	var quiet sync.WaitGroup
+	quiet.Add(1)
+	go func() {
+		defer quiet.Done()
+		m.followQuiet(ctx, interval)
+	}()
+	defer quiet.Wait()
 	t := time.NewTicker(interval)
 	defer t.Stop()
 	for {
 		if err := m.Tick(ctx); err != nil && ctx.Err() == nil {
 			slog.ErrorContext(ctx, "Change calendar tick failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// followQuiet keeps the quiet times up to date until ctx ends.
+func (m *Module) followQuiet(ctx context.Context, interval time.Duration) {
+	t := time.NewTicker(interval)
+	defer t.Stop()
+	for {
+		if err := m.SyncQuiet(ctx); err != nil && ctx.Err() == nil {
+			slog.ErrorContext(ctx, "Quiet times could not be brought up to date", "error", err)
 		}
 		select {
 		case <-ctx.Done():

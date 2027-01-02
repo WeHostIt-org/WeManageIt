@@ -3,6 +3,7 @@ import {
   areaById,
   areaCopies,
   areaIds,
+  ownArea,
   areaOfHash,
   copyHash,
   withWorkspace,
@@ -32,7 +33,7 @@ test("area ids are the ones Core accepts", () => {
     spec.components.schemas.PluginAreaInput.properties.area.enum;
   assert.deepEqual(
     [...core].sort(),
-    workspaceAreas.map((a) => areaIds[a]).sort(),
+    [...workspaceAreas.map((a) => areaIds[a]), ownArea].sort(),
   );
   assert.equal(new Set(Object.values(areaIds)).size, workspaceAreas.length);
 });

@@ -276,6 +276,46 @@ export function IdentityTab({
   );
 }
 
+// PersonPanels draws what each plugin adds to one person's page (plugin API
+// 28), once per connection, for administrators. A plugin that has nothing
+// about the person shows nothing.
+export function PersonPanels({ userId }: { userId: string }) {
+  const { list } = useContributions("personPanel");
+  if (!list) return null;
+  return (
+    <>
+      {list.flatMap((c) =>
+        c.connections.map((conn) => (
+          <ViewBlocks
+            key={c.plugin + "/" + conn.id}
+            hideEmpty
+            title={
+              c.connections.length > 1 ? `${c.label} · ${conn.name}` : c.label
+            }
+            load={() =>
+              api<{ result?: unknown; error?: string }>(
+                `/plugins/${encodeURIComponent(c.plugin)}/person-panel`,
+                "POST",
+                { connection: conn.id, userId },
+              ).then((r) => {
+                if (r.error) throw new Error(r.error);
+                return r.result;
+              })
+            }
+            run={(handler, args) => call(c.plugin, handler, args, conn.id)}
+            options={(handler, input) =>
+              call(c.plugin, handler, input, conn.id) as Promise<
+                { value: string; label: string }[]
+              >
+            }
+            deps={[userId, c.plugin, conn.id]}
+          />
+        )),
+      )}
+    </>
+  );
+}
+
 // ContainmentSpec is what a mitigation stores: the plugin restricting
 // access, its connection and the values its fields asked for.
 export type ContainmentSpec = {

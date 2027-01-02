@@ -2228,3 +2228,30 @@ div.plugin-pager {
   padding: 0;
   border: 0;
 }
+
+/* A page of the connected service in a frame (plugin API 25). It takes the
+   height of the window below the page's heading. */
+.plugin-frame {
+  position: relative;
+  height: max(32rem, calc(100dvh - 16rem));
+}
+.plugin-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: var(--canvas);
+}
+.plugin-frame-veil {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  color: var(--secondary);
+}
+.plugin-frame-note {
+  margin: 0;
+  padding: var(--space-16);
+}

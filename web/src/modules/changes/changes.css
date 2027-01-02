@@ -294,3 +294,49 @@
     display: none;
   }
 }
+
+/* Quiet times of a plugin: a line per Server, and the rules. */
+.quiet-line {
+  display: grid;
+  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
+  gap: var(--space-8) var(--space-16);
+  align-items: center;
+  margin-bottom: var(--space-16);
+}
+.quiet-days {
+  display: flex;
+  justify-content: space-between;
+  color: var(--secondary);
+}
+.quiet-server {
+  overflow-wrap: anywhere;
+}
+.quiet-track {
+  position: relative;
+  height: var(--space-16);
+  border-bottom: 1px solid var(--line);
+}
+.quiet-track i {
+  position: absolute;
+  inset-block: 0;
+  min-width: 3px;
+  background: var(--secondary);
+}
+.quiet-track i.on {
+  background: var(--status-warn);
+}
+.quiet-problem {
+  margin: 0 0 var(--space-16);
+}
+.quiet-rules {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: grid;
+  gap: var(--space-16);
+  justify-items: start;
+}
+.quiet-rules .form-grid {
+  width: 100%;
+}
