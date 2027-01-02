@@ -52,6 +52,9 @@ export const areaIds: Record<WorkspaceArea, string> = {
   Advertising: "advertising",
   Business: "business",
 };
+/** The id of a plugin's page that is a workspace area of its own (plugin API
+ * 25). It is not one of workspaceAreas: the plugin says what it is called. */
+export const ownArea = "own";
 /** The area an id names; Integrations for an id this web does not know. */
 export const areaById = (id: string | undefined): WorkspaceArea =>
   workspaceAreas.find((a) => areaIds[a] === id) ?? "Integrations";

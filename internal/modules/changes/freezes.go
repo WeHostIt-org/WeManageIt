@@ -228,6 +228,9 @@ func summary(f Freeze) map[string]any {
 	return map[string]any{"title": f.Title, "mode": f.Mode, "appliesTo": f.AppliesTo, "classes": f.Classes, "scope": f.Scope, "strategy": f.Schedule.Strategy, "enabled": f.Enabled}
 }
 
+// quietRefusal answers someone who changes a quiet time as if it were theirs.
+const quietRefusal = "This freeze window is a quiet time a plugin asked for; change its quiet times instead, or override it"
+
 func (m *Module) saveFreeze(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -237,6 +240,10 @@ func (m *Module) saveFreeze(w http.ResponseWriter, r *http.Request) {
 	before, err := scanFreeze(m.DB.QueryRow(ctx, `SELECT `+freezeColumns+` FROM change_freezes WHERE id::text=$1`, id))
 	if err != nil {
 		platform.Error(w, 404, "Freeze window not found")
+		return
+	}
+	if before.Quiet != nil {
+		platform.Error(w, 409, quietRefusal)
 		return
 	}
 	in := FreezeInput{Freeze: before}
@@ -296,6 +303,10 @@ func (m *Module) archive(w http.ResponseWriter, r *http.Request, archive bool) {
 	ctx := r.Context()
 	u := platform.CurrentUser(r)
 	id := r.PathValue("id")
+	if f, err := scanFreeze(m.DB.QueryRow(ctx, `SELECT `+freezeColumns+` FROM change_freezes WHERE id::text=$1`, id)); err == nil && f.Quiet != nil {
+		platform.Error(w, 409, quietRefusal)
+		return
+	}
 	action, q := "change.freeze.restore", `UPDATE change_freezes SET archived_at=NULL,archived_by='',updated_by=$2,updated_at=now(),version=version+1 WHERE id::text=$1 AND archived_at IS NOT NULL`
 	if archive {
 		action, q = "change.freeze.archive", `UPDATE change_freezes SET archived_at=now(),archived_by=$2,updated_by=$2,updated_at=now(),version=version+1 WHERE id::text=$1 AND archived_at IS NULL`

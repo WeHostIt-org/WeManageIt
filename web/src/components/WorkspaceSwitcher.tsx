@@ -31,6 +31,7 @@ import {
   type WorkspaceArea,
 } from "../lib/workspaces";
 import { HelpTip } from "./HelpTip";
+import type { PluginArea } from "./switcher/areas";
 // Keyed by area, so an area added to workspaceAreas without an icon or a
 // description fails the type check instead of rendering an undefined icon,
 // which blanked the page when the list was positional.
@@ -86,10 +87,13 @@ const descriptions: Record<WorkspaceArea, string> = {
 export default function WorkspaceSwitcher({
   area,
   available,
+  own = [],
   onChange,
 }: {
   area: WorkspaceArea;
   available: WorkspaceArea[];
+  // The areas plugins bring.
+  own?: PluginArea[];
   onChange: (area: WorkspaceArea) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -102,7 +106,9 @@ export default function WorkspaceSwitcher({
     document.addEventListener("pointerdown", dismiss);
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
-  const Icon = areaIcons[area];
+  const here = own.find((a) => a.here),
+    Icon = here?.Icon ?? areaIcons[area],
+    title = here?.title ?? areaTitle(area);
   return (
     <div
       className="workspace-switcher"
@@ -144,15 +150,15 @@ export default function WorkspaceSwitcher({
       <button
         ref={trigger}
         className="workspace-trigger"
-        aria-label={`Workspace area: ${areaTitle(area)}`}
+        aria-label={`Workspace area: ${title}`}
         // The name may be cut short or hidden in a narrow top bar.
-        title={`Workspace area: ${areaTitle(area)}`}
+        title={`Workspace area: ${title}`}
         aria-expanded={open}
         aria-controls="workspace-options"
         onClick={() => setOpen(!open)}
       >
         <Icon size={19} />
-        <span>{areaTitle(area)}</span>
+        <span>{title}</span>
         <ChevronDown size={16} />
       </button>
       {open && (
@@ -169,7 +175,7 @@ export default function WorkspaceSwitcher({
               return (
                 <button
                   key={name}
-                  aria-current={name === area ? "true" : undefined}
+                  aria-current={name === area && !here ? "true" : undefined}
                   onClick={() => {
                     onChange(name);
                     setOpen(false);
@@ -181,10 +187,28 @@ export default function WorkspaceSwitcher({
                     <strong>{areaTitle(name)}</strong>
                     <HelpTip as="small">{descriptions[name]}</HelpTip>
                   </span>
-                  {name === area && <Check size={18} />}
+                  {name === area && !here && <Check size={18} />}
                 </button>
               );
             })}
+          {own.map((a) => (
+            <button
+              key={a.id}
+              aria-current={a.here ? "true" : undefined}
+              onClick={() => {
+                a.open();
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            >
+              <a.Icon size={21} />
+              <span>
+                <strong>{a.title}</strong>
+                <HelpTip as="small">{a.line}</HelpTip>
+              </span>
+              {a.here && <Check size={18} />}
+            </button>
+          ))}
         </nav>
       )}
     </div>

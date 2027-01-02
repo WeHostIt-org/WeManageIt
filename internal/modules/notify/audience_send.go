@@ -332,7 +332,8 @@ func digestOf(last alerts.Notification, all func(func(alerts.Notification) bool)
 	}
 	d := last
 	d.Event = "open"
-	d.Key = ""
+	// A key of its own: the last event's ID must not pass for an alert's.
+	d.Key = fmt.Sprintf("wmi-digest-%d", last.Alert.ID)
 	d.Title = fmt.Sprintf("%d notifications", count)
 	d.Body = strings.Join(lines, "\n")
 	d.Alert.Title, d.Alert.Message, d.Alert.Level, d.Alert.Type = d.Title, d.Body, level, "notify.digest"

@@ -585,7 +585,7 @@ func (m *Module) PluginKinds() []*alerts.Kind {
 				hosts, secrets := reach(prov.Fields, f)
 				_, err := m.Plugins.RunNotify(ctx, PluginRun{Plugin: plugin, Handler: prov.Send, Hosts: hosts, Secrets: secrets, Args: map[string]any{
 					"message": map[string]any{"title": title, "body": body, "format": format, "severity": n.Alert.Level, "event": n.Event,
-						"key": n.Key, "links": n.Links},
+						"key": n.ProviderKey(), "links": n.Links},
 					"fields": typedSettings(prov.Fields, f),
 				}})
 				return err

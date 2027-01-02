@@ -45,6 +45,7 @@ import {
 } from "../../components/workspace";
 import {
   adds,
+  frames,
   categoryLabel,
   kindOf,
   railGroups,
@@ -90,7 +91,7 @@ import AppearsIn from "./AppearsIn";
 import { consoleReach } from "./consoleState";
 import { categoryIcon } from "./categoryIcons";
 import { lucideIcon } from "../flows/builder/icons";
-import { areaById, areaIds, areaTitle } from "../../lib/workspaces";
+import { areaById, areaIds, areaTitle, ownArea } from "../../lib/workspaces";
 import "./marketplace.css";
 import { HelpTip } from "../../components/HelpTip";
 
@@ -179,6 +180,7 @@ function PluginIcon({
 // plugin, or the one its manifest suggests; "" for Integrations only.
 function appearsIn(e: Entry) {
   const id = e.installed?.area ?? e.manifest.area;
+  if (id === ownArea) return e.manifest.ownArea?.title ?? "";
   return id && id !== areaIds.Integrations ? areaTitle(areaById(id)) : "";
 }
 
@@ -1370,6 +1372,29 @@ function AccessList({
           </Status>
         </li>
       )}
+      {frames(m).length > 0 && (
+        <li>
+          <div>
+            <strong>Pages of the Service</strong>
+            <span>
+              {`Shows pages of ${frameNames(m)} inside WeManageIt, in a closed frame. The plugin chooses which page. They run that service's own code, and people sign in there as themselves.`}
+            </span>
+          </div>
+          <Status tone="warn">Wider access</Status>
+        </li>
+      )}
+      {grants(m).includes("quiet-times") && (
+        <li>
+          <div>
+            <strong>Quiet Times</strong>
+            <span>
+              Says when Servers are to be left alone, so changes to them wait.
+              An administrator turns this on and chooses the Servers.
+            </span>
+          </div>
+          <Status tone="warn">Wider access</Status>
+        </li>
+      )}
       <li>
         <div>
           <strong>Secrets</strong>
@@ -1547,7 +1572,11 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
     <div className="adds-groups">
       {m.page && (
         <Panel
-          title={`Integrations › ${m.page.title}`}
+          title={
+            m.ownArea
+              ? `${m.ownArea.title}, an Area of Its Own`
+              : `Integrations › ${m.page.title}`
+          }
           meta={`${m.page.tabs.length} tabs`}
         >
           <ul className="adds-items">
@@ -1596,6 +1625,17 @@ function AddsPanel({ manifest: m }: { manifest: Manifest }) {
     </div>
   );
 }
+
+// frameNames says whose pages a plugin's frames show.
+const frameNames = (m: Manifest) =>
+  frames(m)
+    .map(
+      (id) =>
+        "the " +
+        ((m.connection.fields ?? []).find((f) => f.id === id)?.label ?? id) +
+        " you enter in setup",
+    )
+    .join(" and ");
 
 // changes lists what an update adds to what an administrator already
 // allowed: WeManageIt operations, hosts, actions and setup fields.
@@ -1651,6 +1691,8 @@ function changes(
         if (!(was.ports ?? []).includes(p))
           out.push(`Console ${c.label} may now reach port ${p} of other hosts`);
   }
+  if (frames(next).some((f) => !frames(prev).includes(f)))
+    out.push(`Shows pages of ${frameNames(next)} inside WeManageIt`);
   const host = new Set(prev.host ?? []);
   for (const h of next.host ?? [])
     if (!host.has(h)) out.push(`May now: ${hostLabels[h] ?? h}`);
@@ -1830,7 +1872,7 @@ function Review({
           <h3 id="review-adds">It Adds</h3>
           <p>
             {m.page
-              ? `A page at Integrations › ${m.page.title} with ${m.page.tabs.map((t) => t.label).join(", ")}.`
+              ? `${m.ownArea ? `A workspace area of its own, ${m.ownArea.title},` : `A page at Integrations › ${m.page.title}`} with ${m.page.tabs.map((t) => t.label).join(", ")}.`
               : "No page of its own."}{" "}
             {writes(m)
               ? `${writes(m)} action${writes(m) === 1 ? "" : "s"} that can change things in the systems it reaches.`

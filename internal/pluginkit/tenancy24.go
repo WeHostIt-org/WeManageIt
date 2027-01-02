@@ -173,6 +173,10 @@ func (m *Manifest) ForTenant(role string) Manifest {
 	sections = func(list []View) []View {
 		kept := []View{}
 		for _, v := range list {
+			// Quiet times are about the platform's Servers.
+			if v.Type == "quiet" {
+				continue
+			}
 			if c, _ := m.ConsoleOf(v.Console); v.Console != "" && !m.TenantWatches(c, role) || !can(v.Source) || !can(v.Handler) || !can(v.Values) {
 				continue
 			}

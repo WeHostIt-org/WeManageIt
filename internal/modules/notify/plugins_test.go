@@ -236,3 +236,26 @@ func TestPluginSources(t *testing.T) {
 		t.Fatalf("missing plugin: %q", s.LastError)
 	}
 }
+
+// TestPluginChannelKey: a plugin's Channel gets an alert's own key also when
+// the alert reaches it by the Channel's rules, without a route.
+func TestPluginChannelKey(t *testing.T) {
+	f := &fakePlugins{list: []Plugin{examplePlugin(t)}, reply: func(PluginRun) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }}
+	kinds := (&Module{Plugins: f}).PluginKinds()
+	if len(kinds) == 0 {
+		t.Fatal("no kinds")
+	}
+	for want, n := range map[string]alerts.Notification{
+		"wmi-7":       {Event: "open", Alert: alerts.Alert{ID: 7, Title: "Disk full"}},
+		"wmi-8":       {Event: "open", Alert: alerts.Alert{ID: 8, Title: "Disk full"}},
+		"wmi-event-3": {Event: "open", Alert: alerts.Alert{ID: 3, Title: "Disk full"}, Key: "wmi-event-3"},
+		"":            {Event: "test", Alert: alerts.Alert{Title: "Test"}},
+	} {
+		if err := kinds[0].Send(context.Background(), nil, map[string]string{}, n); err != nil {
+			t.Fatal(err)
+		}
+		if got := f.last().Args["message"].(map[string]any)["key"]; got != want {
+			t.Errorf("key %q, want %q", got, want)
+		}
+	}
+}

@@ -238,6 +238,9 @@ type Host struct {
 	// BackupState reads backup coverage for the given servers (all when
 	// none), for host backups.read (API 17).
 	BackupState func(ctx context.Context, servers []string) (any, error)
+	// ServerState says how the Servers chosen for a connection are doing,
+	// for host servers.read (API 27).
+	ServerState func(ctx context.Context, plugin, connection string) ([]ServerState, error)
 	// AppBackups reads the backup state of the containers that run the
 	// given apps, with their volumes (API 24, contributes.apps).
 	AppBackups func(ctx context.Context, apps []pluginkit.App) (any, error)
@@ -249,6 +252,9 @@ type Host struct {
 	// skipped; DropFlowTemplates archives them when it is uninstalled.
 	FlowTemplates     func(ctx context.Context, plugin, pluginName, actor string, files map[string][]byte) []string
 	DropFlowTemplates func(ctx context.Context, plugin, actor string) error
+	// DropQuietTimes forgets which Servers were chosen for the quiet times
+	// of a plugin that is uninstalled (API 26).
+	DropQuietTimes func(ctx context.Context, plugin string) error
 }
 
 // hostCall is one request from a handler.
@@ -591,6 +597,8 @@ func (m *Module) serveHost(ctx context.Context, inv invocation, c hostCall, logs
 		return nil, fmt.Errorf("%s is unavailable", c.Fn)
 	case "backupState.read", "backupState.apps":
 		return m.backupState(ctx, inv, c, need)
+	case "servers.state":
+		return m.serverState(ctx, inv, need)
 	case "files.list", "files.read", "files.write":
 		return m.folderFiles(ctx, inv, c, need)
 	case "legacy.tables", "legacy.rows", "legacy.unseal", "legacy.connection":

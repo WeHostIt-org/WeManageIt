@@ -18,6 +18,15 @@ func (n Notification) key() string {
 	return fmt.Sprintf("wmi-%d", n.Alert.ID)
 }
 
+// ProviderKey is key for providers outside this module, empty for a test
+// send: it belongs to no alert, and a second one is no repeat.
+func (n Notification) ProviderKey() string {
+	if n.Key == "" && n.Alert.ID == 0 {
+		return ""
+	}
+	return n.key()
+}
+
 // EventDelivery is a Notifications route sending an event to a Channel
 // (Alerter), or to a subscriber's contact method. The notification is stored with the delivery (rendered), so
 // retries send exactly what the route decided, whatever happens to the

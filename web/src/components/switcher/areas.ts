@@ -6,7 +6,19 @@ import {
   workspaceAreas,
   type WorkspaceArea,
 } from "../../lib/workspaces";
+import type { LucideIcon } from "lucide-react";
 import type { SectionView } from "../../lib/sections";
+
+/** A plugin's page that is a workspace area of its own (plugin API 25), for
+ * the switcher and its classic menu. It cannot be pinned. */
+export type PluginArea = {
+  id: string;
+  title: string;
+  line: string;
+  Icon: LucideIcon;
+  here: boolean;
+  open: () => void;
+};
 
 export type AreaGroup = {
   title: string;

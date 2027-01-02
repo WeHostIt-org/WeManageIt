@@ -65352,6 +65352,8 @@ pub struct Freeze {
     pub on: bool,
     #[serde(rename = "override")]
     pub r#override: FreezeOverride,
+    #[serde(rename = "quiet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet: ::std::option::Option<FreezeQuiet>,
     #[serde(rename = "schedule")]
     pub schedule: FreezeSchedule,
     #[serde(rename = "scope")]
@@ -65428,6 +65430,8 @@ pub struct FreezeInput {
     pub on: ::std::option::Option<bool>,
     #[serde(rename = "override", skip_serializing_if = "::std::option::Option::is_none")]
     pub r#override: ::std::option::Option<FreezeInputOverride>,
+    #[serde(rename = "quiet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet: ::std::option::Option<FreezeInputQuiet>,
     #[serde(rename = "schedule")]
     pub schedule: FreezeInputSchedule,
     #[serde(rename = "scope")]
@@ -65486,6 +65490,15 @@ pub struct FreezeInputOverride {
     pub max_minutes: ::std::option::Option<i64>,
     #[serde(rename = "requireIncident", skip_serializing_if = "::std::option::Option::is_none")]
     pub require_incident: ::std::option::Option<bool>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FreezeInputQuiet {
+    #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "plugin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin: ::std::option::Option<::std::string::String>,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -65550,6 +65563,15 @@ pub struct FreezeOverride {
     pub max_minutes: i64,
     #[serde(rename = "requireIncident")]
     pub require_incident: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct FreezeQuiet {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -79435,6 +79457,8 @@ pub struct MarketplaceInstalledItemManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<MarketplaceInstalledItemManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<MarketplaceInstalledItemManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -79750,12 +79774,16 @@ pub struct MarketplaceInstalledItemManifestContributes {
     pub network: ::std::option::Option<MarketplaceInstalledItemManifestContributesNetwork>,
     #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
     pub notify: ::std::option::Option<MarketplaceInstalledItemManifestContributesNotify>,
+    #[serde(rename = "personPanel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub person_panel: ::std::option::Option<MarketplaceInstalledItemManifestContributesPersonPanel>,
     #[serde(rename = "procedureSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub procedure_steps: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesProcedureStepsItem>>,
     #[serde(rename = "provisioners", skip_serializing_if = "::std::option::Option::is_none")]
     pub provisioners: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesProvisionersItem>>,
     #[serde(rename = "publish", skip_serializing_if = "::std::option::Option::is_none")]
     pub publish: ::std::option::Option<MarketplaceInstalledItemManifestContributesPublish>,
+    #[serde(rename = "quietTimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_times: ::std::option::Option<MarketplaceInstalledItemManifestContributesQuietTimes>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestContributesSearchItem>>,
     #[serde(rename = "secretRotators", skip_serializing_if = "::std::option::Option::is_none")]
@@ -80258,6 +80286,15 @@ pub struct MarketplaceInstalledItemManifestContributesNotifyTemplatesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesPersonPanel {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestContributesProcedureStepsItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
@@ -80301,6 +80338,13 @@ pub struct MarketplaceInstalledItemManifestContributesPublish {
     pub right: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceInstalledItemManifestContributesQuietTimes {
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -81150,6 +81194,15 @@ pub struct MarketplaceInstalledItemManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceInstalledItemManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceInstalledItemManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -81166,6 +81219,8 @@ pub struct MarketplaceInstalledItemManifestPage {
 pub struct MarketplaceInstalledItemManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -81183,6 +81238,8 @@ pub struct MarketplaceInstalledItemManifestPageTabsItem {
 pub struct MarketplaceInstalledItemManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<MarketplaceInstalledItemManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -81546,6 +81603,8 @@ pub struct MarketplaceOffersItemManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<MarketplaceOffersItemManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<MarketplaceOffersItemManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -81861,12 +81920,16 @@ pub struct MarketplaceOffersItemManifestContributes {
     pub network: ::std::option::Option<MarketplaceOffersItemManifestContributesNetwork>,
     #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
     pub notify: ::std::option::Option<MarketplaceOffersItemManifestContributesNotify>,
+    #[serde(rename = "personPanel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub person_panel: ::std::option::Option<MarketplaceOffersItemManifestContributesPersonPanel>,
     #[serde(rename = "procedureSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub procedure_steps: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesProcedureStepsItem>>,
     #[serde(rename = "provisioners", skip_serializing_if = "::std::option::Option::is_none")]
     pub provisioners: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesProvisionersItem>>,
     #[serde(rename = "publish", skip_serializing_if = "::std::option::Option::is_none")]
     pub publish: ::std::option::Option<MarketplaceOffersItemManifestContributesPublish>,
+    #[serde(rename = "quietTimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_times: ::std::option::Option<MarketplaceOffersItemManifestContributesQuietTimes>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestContributesSearchItem>>,
     #[serde(rename = "secretRotators", skip_serializing_if = "::std::option::Option::is_none")]
@@ -82369,6 +82432,15 @@ pub struct MarketplaceOffersItemManifestContributesNotifyTemplatesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesPersonPanel {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestContributesProcedureStepsItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
@@ -82412,6 +82484,13 @@ pub struct MarketplaceOffersItemManifestContributesPublish {
     pub right: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct MarketplaceOffersItemManifestContributesQuietTimes {
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -83261,6 +83340,15 @@ pub struct MarketplaceOffersItemManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct MarketplaceOffersItemManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct MarketplaceOffersItemManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -83277,6 +83365,8 @@ pub struct MarketplaceOffersItemManifestPage {
 pub struct MarketplaceOffersItemManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -83294,6 +83384,8 @@ pub struct MarketplaceOffersItemManifestPageTabsItem {
 pub struct MarketplaceOffersItemManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<MarketplaceOffersItemManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96251,6 +96343,8 @@ pub struct PluginManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<PluginManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<PluginManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<PluginManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -96566,12 +96660,16 @@ pub struct PluginManifestContributes {
     pub network: ::std::option::Option<PluginManifestContributesNetwork>,
     #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
     pub notify: ::std::option::Option<PluginManifestContributesNotify>,
+    #[serde(rename = "personPanel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub person_panel: ::std::option::Option<PluginManifestContributesPersonPanel>,
     #[serde(rename = "procedureSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub procedure_steps: ::std::option::Option<::std::vec::Vec<PluginManifestContributesProcedureStepsItem>>,
     #[serde(rename = "provisioners", skip_serializing_if = "::std::option::Option::is_none")]
     pub provisioners: ::std::option::Option<::std::vec::Vec<PluginManifestContributesProvisionersItem>>,
     #[serde(rename = "publish", skip_serializing_if = "::std::option::Option::is_none")]
     pub publish: ::std::option::Option<PluginManifestContributesPublish>,
+    #[serde(rename = "quietTimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_times: ::std::option::Option<PluginManifestContributesQuietTimes>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<PluginManifestContributesSearchItem>>,
     #[serde(rename = "secretRotators", skip_serializing_if = "::std::option::Option::is_none")]
@@ -97074,6 +97172,15 @@ pub struct PluginManifestContributesNotifyTemplatesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestContributesPersonPanel {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestContributesProcedureStepsItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
@@ -97117,6 +97224,13 @@ pub struct PluginManifestContributesPublish {
     pub right: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginManifestContributesQuietTimes {
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -97966,6 +98080,15 @@ pub struct PluginManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -97982,6 +98105,8 @@ pub struct PluginManifestPage {
 pub struct PluginManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -97999,6 +98124,8 @@ pub struct PluginManifestPageTabsItem {
 pub struct PluginManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<PluginManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -98364,6 +98491,16 @@ pub struct PluginPanelInput {
     pub connection: ::std::option::Option<::std::string::String>,
 }
 
+/// `PluginPersonPanelInput` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginPersonPanelInput {
+    #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "userId", skip_serializing_if = "::std::option::Option::is_none")]
+    pub user_id: ::std::option::Option<::std::string::String>,
+}
+
 /// `PluginProvisionInput` in the OpenAPI contract.
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
@@ -98719,6 +98856,8 @@ pub struct PluginUploadManifest {
     pub name: ::std::string::String,
     #[serde(rename = "nodes", skip_serializing_if = "::std::option::Option::is_none")]
     pub nodes: ::std::option::Option<::std::vec::Vec<PluginUploadManifestNodesItem>>,
+    #[serde(rename = "ownArea", skip_serializing_if = "::std::option::Option::is_none")]
+    pub own_area: ::std::option::Option<PluginUploadManifestOwnArea>,
     #[serde(rename = "page", skip_serializing_if = "::std::option::Option::is_none")]
     pub page: ::std::option::Option<PluginUploadManifestPage>,
     #[serde(rename = "permissions", skip_serializing_if = "::std::option::Option::is_none")]
@@ -99034,12 +99173,16 @@ pub struct PluginUploadManifestContributes {
     pub network: ::std::option::Option<PluginUploadManifestContributesNetwork>,
     #[serde(rename = "notify", skip_serializing_if = "::std::option::Option::is_none")]
     pub notify: ::std::option::Option<PluginUploadManifestContributesNotify>,
+    #[serde(rename = "personPanel", skip_serializing_if = "::std::option::Option::is_none")]
+    pub person_panel: ::std::option::Option<PluginUploadManifestContributesPersonPanel>,
     #[serde(rename = "procedureSteps", skip_serializing_if = "::std::option::Option::is_none")]
     pub procedure_steps: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesProcedureStepsItem>>,
     #[serde(rename = "provisioners", skip_serializing_if = "::std::option::Option::is_none")]
     pub provisioners: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesProvisionersItem>>,
     #[serde(rename = "publish", skip_serializing_if = "::std::option::Option::is_none")]
     pub publish: ::std::option::Option<PluginUploadManifestContributesPublish>,
+    #[serde(rename = "quietTimes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet_times: ::std::option::Option<PluginUploadManifestContributesQuietTimes>,
     #[serde(rename = "search", skip_serializing_if = "::std::option::Option::is_none")]
     pub search: ::std::option::Option<::std::vec::Vec<PluginUploadManifestContributesSearchItem>>,
     #[serde(rename = "secretRotators", skip_serializing_if = "::std::option::Option::is_none")]
@@ -99542,6 +99685,15 @@ pub struct PluginUploadManifestContributesNotifyTemplatesItem {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestContributesPersonPanel {
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestContributesProcedureStepsItem {
     #[serde(rename = "id")]
     pub id: ::std::string::String,
@@ -99585,6 +99737,13 @@ pub struct PluginUploadManifestContributesPublish {
     pub right: ::std::string::String,
     #[serde(rename = "status")]
     pub status: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct PluginUploadManifestContributesQuietTimes {
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
 }
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
@@ -100434,6 +100593,15 @@ pub struct PluginUploadManifestNodesItemTriggerWebhook {
 
 #[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
 #[serde(default)]
+pub struct PluginUploadManifestOwnArea {
+    #[serde(rename = "line")]
+    pub line: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
 pub struct PluginUploadManifestPage {
     #[serde(rename = "capabilities")]
     pub capabilities: ::std::string::String,
@@ -100450,6 +100618,8 @@ pub struct PluginUploadManifestPage {
 pub struct PluginUploadManifestPageTabsItem {
     #[serde(rename = "connections")]
     pub connections: ::std::string::String,
+    #[serde(rename = "icon")]
+    pub icon: ::std::string::String,
     #[serde(rename = "id")]
     pub id: ::std::string::String,
     #[serde(rename = "label")]
@@ -100467,6 +100637,8 @@ pub struct PluginUploadManifestPageTabsItem {
 pub struct PluginUploadManifestPageTabsItemSectionsItem {
     #[serde(rename = "actions", skip_serializing_if = "::std::option::Option::is_none")]
     pub actions: ::std::option::Option<::std::vec::Vec<PluginUploadManifestPageTabsItemSectionsItemActionsItem>>,
+    #[serde(rename = "address")]
+    pub address: ::std::string::String,
     #[serde(rename = "args", skip_serializing_if = "::std::option::Option::is_none")]
     pub args: ::std::option::Option<::serde_json::Map<::std::string::String, ::serde_json::Value>>,
     #[serde(rename = "card", skip_serializing_if = "::std::option::Option::is_none")]
@@ -107039,6 +107211,265 @@ pub struct QuickAccessSaveItemsItem {
     pub label: ::std::option::Option<::std::string::String>,
     #[serde(rename = "pageKey", skip_serializing_if = "::std::option::Option::is_none")]
     pub page_key: ::std::option::Option<::std::string::String>,
+}
+
+/// `QuietRule` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietRule {
+    #[serde(rename = "allowOverride", skip_serializing_if = "::std::option::Option::is_none")]
+    pub allow_override: ::std::option::Option<bool>,
+    #[serde(rename = "appliesTo", skip_serializing_if = "::std::option::Option::is_none")]
+    pub applies_to: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "connection", skip_serializing_if = "::std::option::Option::is_none")]
+    pub connection: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "enabled", skip_serializing_if = "::std::option::Option::is_none")]
+    pub enabled: ::std::option::Option<bool>,
+    #[serde(rename = "holdHours", skip_serializing_if = "::std::option::Option::is_none")]
+    pub hold_hours: ::std::option::Option<i64>,
+    #[serde(rename = "leadMinutes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub lead_minutes: ::std::option::Option<i64>,
+    #[serde(rename = "plugin", skip_serializing_if = "::std::option::Option::is_none")]
+    pub plugin: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version", skip_serializing_if = "::std::option::Option::is_none")]
+    pub version: ::std::option::Option<i64>,
+}
+
+/// `QuietState` in the OpenAPI contract.
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietState {
+    #[serde(rename = "canChange")]
+    pub can_change: bool,
+    #[serde(rename = "problem")]
+    pub problem: ::std::string::String,
+    #[serde(rename = "readAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub read_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "rule")]
+    pub rule: QuietStateRule,
+    #[serde(rename = "times", skip_serializing_if = "::std::option::Option::is_none")]
+    pub times: ::std::option::Option<::std::vec::Vec<QuietStateTimesItem>>,
+    #[serde(rename = "waiting", skip_serializing_if = "::std::option::Option::is_none")]
+    pub waiting: ::std::option::Option<::std::vec::Vec<QuietStateWaitingItem>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateRule {
+    #[serde(rename = "allowOverride")]
+    pub allow_override: bool,
+    #[serde(rename = "appliesTo")]
+    pub applies_to: ::std::string::String,
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "holdHours")]
+    pub hold_hours: i64,
+    #[serde(rename = "leadMinutes")]
+    pub lead_minutes: i64,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItem {
+    #[serde(rename = "appliesTo")]
+    pub applies_to: ::std::string::String,
+    #[serde(rename = "approval")]
+    pub approval: QuietStateTimesItemApproval,
+    #[serde(rename = "archivedAt", skip_serializing_if = "::std::option::Option::is_none")]
+    pub archived_at: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "archivedBy")]
+    pub archived_by: ::std::string::String,
+    #[serde(rename = "classes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub classes: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "createdAt")]
+    pub created_at: ::std::string::String,
+    #[serde(rename = "createdBy")]
+    pub created_by: ::std::string::String,
+    #[serde(rename = "current", skip_serializing_if = "::std::option::Option::is_none")]
+    pub current: ::std::option::Option<QuietStateTimesItemCurrent>,
+    #[serde(rename = "deferred")]
+    pub deferred: ::std::string::String,
+    #[serde(rename = "description")]
+    pub description: ::std::string::String,
+    #[serde(rename = "enabled")]
+    pub enabled: bool,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "next", skip_serializing_if = "::std::option::Option::is_none")]
+    pub next: ::std::option::Option<QuietStateTimesItemNext>,
+    #[serde(rename = "on")]
+    pub on: bool,
+    #[serde(rename = "override")]
+    pub r#override: QuietStateTimesItemOverride,
+    #[serde(rename = "quiet", skip_serializing_if = "::std::option::Option::is_none")]
+    pub quiet: ::std::option::Option<QuietStateTimesItemQuiet>,
+    #[serde(rename = "schedule")]
+    pub schedule: QuietStateTimesItemSchedule,
+    #[serde(rename = "scope")]
+    pub scope: QuietStateTimesItemScope,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "updatedAt")]
+    pub updated_at: ::std::string::String,
+    #[serde(rename = "updatedBy")]
+    pub updated_by: ::std::string::String,
+    #[serde(rename = "version")]
+    pub version: i64,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemApproval {
+    #[serde(rename = "allowSelf")]
+    pub allow_self: bool,
+    #[serde(rename = "expiresHours")]
+    pub expires_hours: i64,
+    #[serde(rename = "groups", skip_serializing_if = "::std::option::Option::is_none")]
+    pub groups: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "passMinutes")]
+    pub pass_minutes: i64,
+    #[serde(rename = "roles", skip_serializing_if = "::std::option::Option::is_none")]
+    pub roles: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "workspace")]
+    pub workspace: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemCurrent {
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemNext {
+    #[serde(rename = "from")]
+    pub from: ::std::string::String,
+    #[serde(rename = "to")]
+    pub to: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemOverride {
+    #[serde(rename = "allowed")]
+    pub allowed: bool,
+    #[serde(rename = "maxMinutes")]
+    pub max_minutes: i64,
+    #[serde(rename = "requireIncident")]
+    pub require_incident: bool,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemQuiet {
+    #[serde(rename = "connection")]
+    pub connection: ::std::string::String,
+    #[serde(rename = "plugin")]
+    pub plugin: ::std::string::String,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemSchedule {
+    #[serde(rename = "active")]
+    pub active: bool,
+    #[serde(rename = "cron")]
+    pub cron: ::std::string::String,
+    #[serde(rename = "daysOfMonth", skip_serializing_if = "::std::option::Option::is_none")]
+    pub days_of_month: ::std::option::Option<::std::vec::Vec<i64>>,
+    #[serde(rename = "durationMinutes")]
+    pub duration_minutes: i64,
+    #[serde(rename = "endTime")]
+    pub end_time: ::std::string::String,
+    #[serde(rename = "ends", skip_serializing_if = "::std::option::Option::is_none")]
+    pub ends: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "intervalDays")]
+    pub interval_days: i64,
+    #[serde(rename = "startTime")]
+    pub start_time: ::std::string::String,
+    #[serde(rename = "starts", skip_serializing_if = "::std::option::Option::is_none")]
+    pub starts: ::std::option::Option<::std::string::String>,
+    #[serde(rename = "strategy")]
+    pub strategy: ::std::string::String,
+    #[serde(rename = "timezone")]
+    pub timezone: ::std::string::String,
+    #[serde(rename = "weekdays", skip_serializing_if = "::std::option::Option::is_none")]
+    pub weekdays: ::std::option::Option<::std::vec::Vec<i64>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateTimesItemScope {
+    #[serde(rename = "environments", skip_serializing_if = "::std::option::Option::is_none")]
+    pub environments: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "everything")]
+    pub everything: bool,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "tags", skip_serializing_if = "::std::option::Option::is_none")]
+    pub tags: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateWaitingItem {
+    #[serde(rename = "at")]
+    pub at: ::std::string::String,
+    #[serde(rename = "automatic")]
+    pub automatic: bool,
+    #[serde(rename = "class")]
+    pub class: ::std::string::String,
+    #[serde(rename = "conflict")]
+    pub conflict: ::std::string::String,
+    #[serde(rename = "freezes", skip_serializing_if = "::std::option::Option::is_none")]
+    pub freezes: ::std::option::Option<::std::vec::Vec<QuietStateWaitingItemFreezesItem>>,
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "kind")]
+    pub kind: ::std::string::String,
+    #[serde(rename = "label")]
+    pub label: ::std::string::String,
+    #[serde(rename = "link")]
+    pub link: ::std::string::String,
+    #[serde(rename = "servers", skip_serializing_if = "::std::option::Option::is_none")]
+    pub servers: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "source")]
+    pub source: ::std::string::String,
+    #[serde(rename = "stacks", skip_serializing_if = "::std::option::Option::is_none")]
+    pub stacks: ::std::option::Option<::std::vec::Vec<::std::string::String>>,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
+}
+
+#[derive(::core::fmt::Debug, ::core::clone::Clone, ::core::default::Default, ::core::cmp::PartialEq, ::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct QuietStateWaitingItemFreezesItem {
+    #[serde(rename = "id")]
+    pub id: ::std::string::String,
+    #[serde(rename = "mode")]
+    pub mode: ::std::string::String,
+    #[serde(rename = "title")]
+    pub title: ::std::string::String,
+    #[serde(rename = "until", skip_serializing_if = "::std::option::Option::is_none")]
+    pub until: ::std::option::Option<::std::string::String>,
 }
 
 /// `ReadCount` in the OpenAPI contract.
