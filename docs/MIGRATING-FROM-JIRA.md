@@ -29,7 +29,7 @@ On **Work Settings**, **Imports**:
    - **Statuses** and **Issue Types**: each Jira value becomes one of yours. Matching names are chosen for you.
    - **Fields**: each Jira custom field goes into one of your custom fields, into the description, or is left out.
    - **Milestones Become**: fix versions become versions, sprints on a scrum board, labels, or nothing.
-3. **Check Import** shows how many issues, comments and attachments there are, a sample of the keys they get, and any problems. Change the mapping and check again until it looks right.
+3. **Check Import** shows how many issues, comments and attachments there are, a sample of the keys they get, and any problems. Change the mapping and check again until it looks right. Issues an earlier import already made are skipped, unless you choose **Import Them Again**.
 4. **Review Import**, then **Run Import**. Progress shows on the page. If it stops, fix the cause and run it again: issues already made are skipped.
 
 ## What Moves and What Does Not

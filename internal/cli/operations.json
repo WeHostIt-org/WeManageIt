@@ -36281,6 +36281,54 @@
     "Status": 200
   },
   {
+    "Name": "findDuplicateIssues",
+    "Method": "GET",
+    "Path": "/api/work/duplicates",
+    "Title": "Find duplicate issues",
+    "Note": "Groups of issues that look like the same one, among those the caller may browse in projects that are not archived; project (ID or key) keeps the groups with an issue of that project. kind is source (imported from the same issue), title (open issues with the same title) or text (open issues with close titles or descriptions); no AI model is used. keepId is the copy suggested to keep. At most 300 groups of a kind, and 20,000 issues compared by text (truncated). 20 a minute per person (429).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDuplicates",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "cleanUpDuplicatesOfIssue",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/clean",
+    "Title": "Clean up duplicates of an issue",
+    "Note": "Keeps keepId and takes up to 19 extraIds away: how is trash (Delete Issues; they can be restored) or close (through the workflow to a done status, with the resolution Duplicate and a Duplicates link). Their child issues move to the kept one. copy first brings over comments (as internal), files, links, related items and watchers that only the extra copy has. Each copy is cleaned up whole or not at all, as the caller, and failures are listed. ids undo it. Not for AI clients.",
+    "Access": "user",
+    "Input": "WorkCleanDuplicatesInput",
+    "Output": "WorkCleanedDuplicates",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "undoCleanUpOfDuplicates",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/undo",
+    "Title": "Undo a clean-up of duplicates",
+    "Note": "ids are clean-ups the caller made, at most 19. The extra copies come back, with their child issues, and what was brought over leaves the kept issue; problems says what could not be undone. Not for AI clients.",
+    "Access": "user",
+    "Input": "WorkUndoCleanupInput",
+    "Output": "WorkUndoneCleanup",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sayThatIssuesAreNotDuplicates",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/not",
+    "Title": "Say that issues are not duplicates",
+    "Note": "Edit Issues permission on each of the 2 to 20 issueIds. They are no longer grouped with each other, for anyone; undo takes it back.",
+    "Access": "user",
+    "Input": "WorkNotDuplicatesInput",
+    "Output": "",
+    "Params": [],
+    "Status": 204
+  },
+  {
     "Name": "listAIHelpersAllowedOnIssue",
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/ai",
@@ -38210,7 +38258,7 @@
     "Method": "POST",
     "Path": "/api/work/imports/{id}/check",
     "Title": "Check an import (dry run)",
-    "Note": "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.",
+    "Note": "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers, attachments and again), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Items another import made that are still in Work are counted (existing) and skipped, unless again is set. Creates nothing.",
     "Access": "user",
     "Input": "WorkImportMapping",
     "Output": "WorkImportJob",

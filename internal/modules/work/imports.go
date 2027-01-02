@@ -19,6 +19,7 @@ package work
 // no notices and fire no Flows.
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -218,6 +219,9 @@ type ImportMapping struct {
 	KeepNumbers bool `json:"keepNumbers"`
 	// Attachments copies files the source lets Core read.
 	Attachments bool `json:"attachments"`
+	// Again makes a second copy of the items an earlier import already
+	// made; they are skipped otherwise.
+	Again bool `json:"again"`
 }
 
 // ImportCount is one source value with how often it occurs and what it
@@ -251,6 +255,10 @@ type ImportReport struct {
 	Sample []ImportSample `json:"sample"`
 	// Problems are what will be, or was, skipped or changed.
 	Problems []string `json:"problems"`
+	// Existing counts the items an earlier import made that are still in
+	// Work, in the projects ExistingIn names (by key).
+	Existing   int      `json:"existing"`
+	ExistingIn []string `json:"existingIn"`
 	// Created, Skipped and Copied count a run's results.
 	Created int `json:"created"`
 	Skipped int `json:"skipped"`
@@ -728,6 +736,7 @@ type importPlan struct {
 	toText   map[string]bool   // source fields added to the description
 	level    map[string]int    // type ID → level, for parents
 	board    string
+	existing map[string]string // source ref → issue an earlier import made
 }
 
 func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *ImportData, in ImportMapping) (*importPlan, error) {
@@ -935,6 +944,11 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 		numbers[x.Number] = true
 	}
 	rep.Milestones = len(d.Milestones)
+	if pl.existing, rep.ExistingIn, err = m.importedBefore(ctx, j, d); err != nil {
+		return nil, err
+	}
+	rep.Existing = len(pl.existing)
+	skip := func(x ImportIssue) bool { return !in.Again && pl.existing[x.Ref] != "" }
 	var issues int
 	if err := m.DB.QueryRow(ctx, `SELECT count(*) FROM work_issues WHERE tenant_id=$1 AND project_id::text=$2`, t, p.ID).Scan(&issues); err != nil {
 		return nil, err
@@ -1055,11 +1069,14 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 	if err := m.DB.QueryRow(ctx, `SELECT next_number FROM work_projects WHERE tenant_id=$1 AND id::text=$2`, t, p.ID).Scan(&next); err != nil {
 		return nil, err
 	}
-	for i, x := range d.Issues {
-		if i >= 10 {
+	for _, x := range d.Issues {
+		if len(rep.Sample) >= 10 {
 			break
 		}
-		n := next + int64(i)
+		if skip(x) {
+			continue
+		}
+		n := next + int64(len(rep.Sample))
 		if in.KeepNumbers {
 			n = x.Number
 		}
@@ -1073,6 +1090,36 @@ func (m *Module) planImport(ctx context.Context, p projectRow, j ImportJob, d *I
 	}
 	pl.mapping = in
 	return pl, nil
+}
+
+// importedBefore finds the source's items that another import made and that
+// are still in Work (not in the trash), with the keys of their projects. An
+// address says which item it was; without one, in files, the reference has to
+// come from the same kind of source and the title has to be the same.
+func (m *Module) importedBefore(ctx context.Context, j ImportJob, d *ImportData) (map[string]string, []string, error) {
+	refs, urls, titles := make([]string, len(d.Issues)), make([]string, len(d.Issues)), make([]string, len(d.Issues))
+	for i, x := range d.Issues {
+		refs[i], urls[i], titles[i] = Cut(x.Ref, 300), Cut(importURL(x.URL), 2000), strings.ToLower(x.Summary)
+	}
+	rows, err := m.DB.Query(ctx, `SELECT DISTINCT ON (x.n) x.n,i.id::text,p.key FROM unnest($3::text[],$4::text[],$5::text[]) WITH ORDINALITY x(ref,url,title,n)
+ JOIN work_import_refs r ON r.tenant_id=$1 AND r.job_id::text<>$2 AND (x.url<>'' AND r.url=x.url OR x.url='' AND r.url='' AND r.source=$6 AND lower(r.ref)=lower(x.ref))
+ JOIN work_issues i ON i.id=r.issue_id AND i.tenant_id=r.tenant_id AND i.deleted_at IS NULL AND (x.url<>'' OR lower(i.summary)=x.title)
+ JOIN work_projects p ON p.id=i.project_id AND p.tenant_id=i.tenant_id ORDER BY x.n,i.project_id::text<>$7,r.id`, tenantOf(ctx), j.ID, refs, urls, titles, j.Source, j.ProjectID)
+	if err != nil {
+		return nil, nil, err
+	}
+	out, in := map[string]string{}, []string{}
+	var n int
+	var id, key string
+	_, err = pgx.ForEachRow(rows, []any{&n, &id, &key}, func() error {
+		out[d.Issues[n-1].Ref] = id
+		if !slices.Contains(in, key) {
+			in = append(in, key)
+		}
+		return nil
+	})
+	slices.Sort(in)
+	return out, in, err
 }
 
 // statusFor is the status an item gets on a type.
@@ -1118,8 +1165,16 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 		}
 	}
 	done := map[string]string{}
+	// What an earlier import made stays as it is: new items may have it as
+	// their parent or link to it, and it is not changed otherwise.
+	before := map[string]string{}
+	if !pl.mapping.Again {
+		before = pl.existing
+	}
+	passed := 0
+	madeOf := func(ref string) string { return cmp.Or(done[ref], before[ref]) }
 	beat := func() bool {
-		tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET done=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$4`, t, j.ID, len(done), lease)
+		tag, err := m.DB.Exec(ctx, `UPDATE work_import_jobs SET done=$3,updated_at=now() WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$4`, t, j.ID, len(done)+passed, lease)
 		if err != nil || tag.RowsAffected() == 0 {
 			cancel()
 			return false
@@ -1169,7 +1224,7 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			// Only the run holding the lease ends the job: a closed job stays
 			// closed. The token goes whatever the end.
 			tag, err := tx.Exec(bg, `UPDATE work_import_jobs SET state=$3,message=$4,report=$5,done=$6,secret='',lease='',
- updated_at=now(),finished_at=CASE WHEN $3='done' THEN now() ELSE finished_at END WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$7`, t, j.ID, state, Cut(msg, 1000), report, len(done), lease)
+ updated_at=now(),finished_at=CASE WHEN $3='done' THEN now() ELSE finished_at END WHERE tenant_id=$1 AND id::text=$2 AND state='running' AND lease=$7`, t, j.ID, state, Cut(msg, 1000), report, len(done)+passed, lease)
 			if err != nil || tag.RowsAffected() == 0 {
 				return err
 			}
@@ -1187,6 +1242,11 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 		}
 		if done[x.Ref] != "" {
 			rep.Skipped++
+			continue
+		}
+		if before[x.Ref] != "" {
+			rep.Skipped++
+			passed++
 			continue
 		}
 		// Files copied are those of an allowed type while the job's total
@@ -1247,7 +1307,7 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 		if x.Parent == "" || done[x.Ref] == "" {
 			continue
 		}
-		parent := done[x.Parent]
+		parent := madeOf(x.Parent)
 		if parent == "" {
 			problem(fmt.Sprintf("%s: its parent %s was not imported, so it has none.", Cut(x.Ref, 80), Cut(x.Parent, 80)))
 			continue
@@ -1256,7 +1316,7 @@ func (m *Module) executeImport(ctx context.Context, r *http.Request, v Viewer, p
 			problem(fmt.Sprintf("%s: its parent %s was skipped (%s).", Cut(x.Ref, 80), Cut(x.Parent, 80), importMessage(err)))
 		}
 	}
-	m.importRelations(ctx, v, p, d, done, pl, problem)
+	m.importRelations(ctx, v, p, d, done, madeOf, pl, problem)
 	if !beat() {
 		return
 	}
@@ -1270,7 +1330,7 @@ const importMaxWorklogs = 500
 // of the import (other than parents) and the watchers mapped to people
 // who may browse the project. A link to an item outside the import is
 // noted as a problem.
-func (m *Module) importRelations(ctx context.Context, v Viewer, p projectRow, d *ImportData, done map[string]string, pl *importPlan, problem func(string)) {
+func (m *Module) importRelations(ctx context.Context, v Viewer, p projectRow, d *ImportData, done map[string]string, madeOf func(string) string, pl *importPlan, problem func(string)) {
 	t := tenantOf(ctx)
 	type linkType struct{ id, name, outward, inward string }
 	var types []linkType
@@ -1305,7 +1365,7 @@ func (m *Module) importRelations(ctx context.Context, v Viewer, p projectRow, d 
 			continue
 		}
 		for _, rel := range x.Relations {
-			other := done[rel.Target]
+			other := madeOf(rel.Target)
 			typeID, reverse := kindOf(rel.Kind)
 			switch {
 			case other == "":
