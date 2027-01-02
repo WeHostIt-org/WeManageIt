@@ -437,6 +437,12 @@ func (m *Module) generatePlan(ctx context.Context, filter PlanFilter) ([]PlanIte
 				item.Action = "upgrade-packages"
 				item.Detail = fmt.Sprintf("Upgrade %d packages on %s to their fixed versions: %s", len(packages), a.name, strings.Join(upgrades, ", "))
 				item.Command = upgradeCommand(a.os, packages)
+				if strings.HasPrefix(a.os, "Windows") {
+					// Windows Update and the programs' own updates are run from
+					// the computer's page, with plans of their own.
+					item.Action, item.Command = "manual-update", ""
+					item.Detail = fmt.Sprintf("Install the waiting updates of %s from its page in Devices, and update its programs: %s", a.name, strings.Join(upgrades, ", "))
+				}
 			case "image":
 				repo := repository(a.name)
 				for _, c := range candidates[repo] {

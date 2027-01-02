@@ -42,6 +42,9 @@ type Connection struct {
 	SnapshotAt     *time.Time `json:"snapshotAt"`
 	LastSeen       time.Time  `json:"lastSeen"`
 	Asleep         bool       `json:"asleep"`
+	// Windows is whether the agent runs there as a Windows service, where
+	// having no Docker is ordinary.
+	Windows bool `json:"windows"`
 }
 type TLSCredentials struct {
 	CA          string `json:"ca"`
@@ -234,7 +237,7 @@ func TLSConfig(c TLSCredentials) (*tls.Config, error) {
 	return &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots, Certificates: []tls.Certificate{pair}}, nil
 }
 func (m *Module) list(w http.ResponseWriter, r *http.Request) {
-	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen,e.tenant_id
+	rows, err := m.DB.Query(r.Context(), `SELECT e.id,e.name,e.endpoint,e.tags,e.tls_secret<>'',e.kind,e.security,a.mode,a.checkin_seconds,a.snapshot_at,a.last_seen,e.tenant_id,COALESCE(a.install='windows',false)
  FROM environments e LEFT JOIN agents a ON a.id=e.id ORDER BY e.name`)
 	if err != nil {
 		platform.Error(w, 500, "Could not load environments")
@@ -249,7 +252,8 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 		var seconds *int
 		var snapshotAt, seen *time.Time
 		var owner int64
-		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen, &owner); err != nil {
+		var windows bool
+		if err = rows.Scan(&e.ID, &e.Name, &e.Endpoint, &e.Tags, &e.HasTLS, &e.Kind, &e.Security, &mode, &seconds, &snapshotAt, &seen, &owner, &windows); err != nil {
 			platform.Error(w, 500, "Could not read environment")
 			return
 		}
@@ -257,7 +261,7 @@ func (m *Module) list(w http.ResponseWriter, r *http.Request) {
 			agents[tenant.ID(owner)] = append(agents[tenant.ID(owner)], e.ID)
 		}
 		if mode != nil && seconds != nil && seen != nil {
-			e.Connection = &Connection{Mode: *mode, CheckinSeconds: *seconds, SnapshotAt: snapshotAt, LastSeen: *seen}
+			e.Connection = &Connection{Mode: *mode, CheckinSeconds: *seconds, SnapshotAt: snapshotAt, LastSeen: *seen, Windows: windows}
 			if m.AgentAsleep != nil {
 				e.Connection.Asleep = m.AgentAsleep(e.ID, *mode)
 			}

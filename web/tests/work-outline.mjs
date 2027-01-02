@@ -162,6 +162,36 @@ try {
   await expect(card("Prices in dollars")).toHaveCount(1);
   await expect(row("Prices in dollars")).toBeVisible();
 
+  // The Done column collapses to a strip that still takes cards. Each board
+  // remembers it, and only a column of finished work can.
+  const column = (name) => page.getByRole("group", { name: name + ":" });
+  await expect(page.locator(".work-column-head [aria-expanded]")).toHaveCount(
+    1,
+  );
+  const open = (await column("Done").boundingBox()).width;
+  await page.getByRole("button", { name: "Collapse Done" }).click();
+  const expand = page.getByRole("button", { name: "Expand Done" });
+  await expect(expand).toBeFocused();
+  const strip = (await column("Done").boundingBox()).width;
+  assert.ok(strip < 60 && open > 150, `Done went from ${open} to ${strip}px`);
+  await card("Prices in dollars").dragTo(column("Done"));
+  await expect(column("Done")).toHaveAccessibleName("Done: 1 cards");
+  await expect(card("Prices in dollars")).toHaveCount(0);
+  await shot("collapsed");
+  await page.reload();
+  await expect(expand).toBeVisible();
+  await row("All Initiatives").click();
+  await expect(row("All Initiatives")).toHaveAttribute("aria-current", "page");
+  await expect(expand).toBeVisible();
+  await page.goBack();
+  await expect(column("Done")).toHaveAccessibleName("Done: 1 cards");
+  await column("Done").click({ position: { x: 20, y: 300 } });
+  await expect(card("Prices in dollars")).toHaveCount(1);
+  await page.getByRole("button", { name: "Collapse Done" }).click();
+  await expand.press("Enter");
+  await expect(card("Prices in dollars")).toHaveCount(1);
+  await shot("expanded");
+
   // The details open beside the board, which stays.
   await page.getByRole("link", { name: "Details", exact: true }).click();
   await expect(page.locator(".work-panel")).toBeVisible();

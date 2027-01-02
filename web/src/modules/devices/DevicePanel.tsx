@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import ActionGroup from "../../components/ActionGroup";
 import { HelpTip } from "../../components/HelpTip";
 import { ListState } from "../../components/ListState";
@@ -11,24 +11,33 @@ import {
   SectionTitle,
   TableWrap,
 } from "../../components/ui";
-import {
-  Ago,
-  Breadcrumbs,
-  bytes,
-  Facts,
-  Tabs,
-} from "../../components/workspace";
+import { Ago, Breadcrumbs, bytes, Facts } from "../../components/workspace";
+import { SectionNav, type SectionGroup } from "../../components/SectionNav";
 import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { pageHash } from "../../lib/workspaces";
 import type { Person } from "./AddDevice";
 import AssistPanel from "./AssistPanel";
+import { FilesPart, TerminalPart } from "./ConnectParts";
 import {
+  Away,
+  EventsLive,
+  ProcessesLive,
+  ServicesLive,
+  TasksLive,
+} from "./LiveParts";
+import { UsersLive } from "./AccountParts";
+import { ProgramsLive, RolesLive } from "./RoleParts";
+import UpdatesPart from "./UpdatesPart";
+import WindowsSecurity from "./WindowsSecurity";
+import {
+  deviceHash,
   deviceStates,
   policyKinds,
   policyStates,
   shareName,
+  supportText,
   updatesText,
   type Detail,
   type Report,
@@ -49,6 +58,173 @@ const forms: Record<string, string> = {
   virtual: "Virtual machine",
 };
 
+const openPart = () =>
+  new URLSearchParams(location.hash.split("?")[1] ?? "").get("part") ??
+  "overview";
+
+// parts are the sections of a device's page: those its system and its agent
+// have.
+function parts(
+  d: Detail,
+  admin: boolean,
+  settings: Settings | null,
+  reload: () => void,
+): SectionGroup[] {
+  const w = d.inventory?.windows;
+  // What runs now is for who may change the device, and never shows on a
+  // personal one; a workstation's is its services and tasks.
+  const live =
+    d.osFamily === "windows" && d.canManage && d.ownership !== "personal";
+  const server = live && d.profile !== "workstation";
+  // A workstation shows only what its options share.
+  const shares = (what: string) =>
+    server || !!d.capabilities?.shares.includes(what);
+  const now = (part: () => ReactNode) => () =>
+    d.state === "online" ? part() : <Away d={d} />;
+  return [
+    {
+      label: "Status",
+      sections: [
+        {
+          id: "overview",
+          label: "Overview",
+          show: () => <Overview d={d} admin={admin} />,
+        },
+        ...(w
+          ? [
+              {
+                id: "security",
+                label: "Security",
+                show: () => <WindowsSecurity d={d} w={w} />,
+              },
+            ]
+          : []),
+        {
+          id: "policies",
+          label: "Policies",
+          badge: d.violations,
+          show: () => <Policies results={d.policies} />,
+        },
+        ...(server
+          ? [
+              {
+                id: "events",
+                label: "Event Logs",
+                show: now(() => <EventsLive d={d} />),
+              },
+            ]
+          : []),
+        {
+          id: "network",
+          label: "Network",
+          show: () => <Network d={d} />,
+        },
+      ],
+    },
+    {
+      label: "Maintain",
+      sections: [
+        {
+          id: "updates",
+          label: "Updates",
+          badge: d.updates ?? 0,
+          show: () => <UpdatesPart d={d} admin={admin} />,
+        },
+        {
+          id: "services",
+          label: "Services",
+          show: () =>
+            live && d.state === "online" ? (
+              <ServicesLive d={d} />
+            ) : (
+              <Services d={d} />
+            ),
+        },
+        ...(live
+          ? [
+              {
+                id: "tasks",
+                label: "Scheduled Tasks",
+                show: now(() => <TasksLive d={d} />),
+              },
+            ]
+          : []),
+        ...(server
+          ? [
+              {
+                id: "processes",
+                label: "Processes",
+                show: now(() => <ProcessesLive d={d} />),
+              },
+            ]
+          : []),
+        {
+          id: "software",
+          label: "Software",
+          show: () => (
+            <>
+              {live && d.state === "online" && shares("packages") && (
+                <ProgramsLive d={d} />
+              )}
+              <Software d={d} />
+            </>
+          ),
+        },
+        ...(server && w?.server
+          ? [
+              {
+                id: "roles",
+                label: "Roles",
+                show: now(() => <RolesLive d={d} admin={admin} />),
+              },
+            ]
+          : []),
+        ...(live && shares("sessions") && !w?.domainController
+          ? [
+              {
+                id: "accounts",
+                label: "Accounts",
+                show: now(() => <UsersLive d={d} admin={admin} />),
+              },
+            ]
+          : []),
+      ],
+    },
+    {
+      label: "Connect",
+      sections: d.canManage
+        ? [
+            ...(live && admin
+              ? [
+                  {
+                    id: "terminal",
+                    label: "Terminal",
+                    show: now(() => <TerminalPart d={d} />),
+                  },
+                  {
+                    id: "files",
+                    label: "Files",
+                    show: now(() => <FilesPart d={d} />),
+                  },
+                ]
+              : []),
+            {
+              id: "assist",
+              label: "Remote Assistance",
+              show: () => (
+                <AssistPanel
+                  device={d}
+                  settings={settings}
+                  onChanged={reload}
+                />
+              ),
+            },
+          ]
+        : [],
+    },
+  ];
+}
+
 // DevicePanel is one device: what it reported, its policies, and help at its
 // screen.
 export default function DevicePanel({
@@ -65,7 +241,7 @@ export default function DevicePanel({
   const read = useList<Detail>("/devices/" + encodeURIComponent(id), {
     isEmpty: () => false,
   });
-  const [tab, setTab] = useState("overview"),
+  const [part, setPart] = useState(openPart),
     [editing, setEditing] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -126,36 +302,15 @@ export default function DevicePanel({
       )}
       <ListState read={read} loading="Loading the device" empty={null}>
         {d && (
-          <Tabs
+          <SectionNav
             label={d.name}
-            active={tab}
-            onChange={setTab}
-            tabs={[
-              { id: "overview", label: "Overview" },
-              {
-                id: "policies",
-                label: "Policies",
-                badge: d.violations || undefined,
-              },
-              { id: "software", label: "Software" },
-              { id: "network", label: "Services and Network" },
-              ...(d.canManage
-                ? [{ id: "assist", label: "Remote Assistance" }]
-                : []),
-            ]}
-          >
-            {tab === "overview" && <Overview d={d} admin={admin} />}
-            {tab === "policies" && <Policies results={d.policies} />}
-            {tab === "software" && <Software d={d} />}
-            {tab === "network" && <Network d={d} />}
-            {tab === "assist" && d.canManage && (
-              <AssistPanel
-                device={d}
-                settings={settings}
-                onChanged={() => void read.retry()}
-              />
-            )}
-          </Tabs>
+            active={part}
+            onChange={(id) => {
+              setPart(id);
+              history.replaceState(null, "", deviceHash(d.id, id));
+            }}
+            groups={parts(d, admin, settings, () => void read.retry())}
+          />
         )}
       </ListState>
     </>
@@ -193,7 +348,9 @@ const has = (r: Report | null, part: string) =>
   !!r && !r.withheld.includes(part) && !r.errors[part];
 
 function Overview({ d, admin }: { d: Detail; admin: boolean }) {
-  const r = d.inventory;
+  const r = d.inventory,
+    w = r?.windows;
+  const support = supportText(d.support);
   const state = deviceStates[d.state];
   const secure = (v: string) => {
     const s = security[v] ?? security.unknown;
@@ -214,6 +371,14 @@ function Overview({ d, admin }: { d: Detail; admin: boolean }) {
       {d.wanted && d.state !== "waiting" && (
         <p className="notice" role="status">
           The device is away. Core reads it when it connects.
+        </p>
+      )}
+      {d.support?.state === "ended" && (
+        <p className="notice" role="status">
+          Windows on this computer no longer receives security updates.{" "}
+          {w && !w.server && w.build < 22000 && !w.extendedUpdates
+            ? "Enrol it in Extended Security Updates, or move it to Windows 11."
+            : "Move it to a version that Microsoft supports."}
         </p>
       )}
       <section className="panel" aria-label="State">
@@ -239,6 +404,12 @@ function Overview({ d, admin }: { d: Detail; admin: boolean }) {
                 ? ["Needed", ...(r?.system.restartWhy ?? [])].join(": ")
                 : "Not needed",
             ],
+            [
+              "Security Updates Until",
+              d.support ? (
+                <Badge tone={support.tone}>{support.label}</Badge>
+              ) : undefined,
+            ],
             ["Disk Encryption", secure(d.diskEncryption)],
             ["Secure Boot", secure(d.secureBoot)],
             ["Groups", d.groups.map((g) => g.name).join(", ") || "None"],
@@ -256,7 +427,28 @@ function Overview({ d, admin }: { d: Detail; admin: boolean }) {
           <Facts
             items={[
               ["System", r.system.name],
-              ["Kernel", `${r.system.kernel} ${r.system.architecture}`],
+              ...(w
+                ? ([
+                    [
+                      "Version",
+                      [
+                        w.release,
+                        `build ${w.build}.${w.revision}`,
+                        w.core ? "Server Core" : "",
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                    ],
+                    [
+                      "Domain",
+                      w.domain
+                        ? w.domain + (w.domainController ? " (controller)" : "")
+                        : "Not joined",
+                    ],
+                  ] as [string, string][])
+                : ([
+                    ["Kernel", `${r.system.kernel} ${r.system.architecture}`],
+                  ] as [string, string][])),
               ["Started", formatDateTime(r.system.bootTime)],
               [
                 "Model",
@@ -281,6 +473,11 @@ function Overview({ d, admin }: { d: Detail; admin: boolean }) {
                   .map((x) => `${x.model || x.name} ${bytes(x.sizeBytes)}`)
                   .join(", ") || "Not known",
               ],
+              ...(w?.volumes ?? []).map((v): [string, string] => [
+                "Drive " + v.drive,
+                `${bytes(v.freeBytes)} free of ${bytes(v.sizeBytes)}` +
+                  (v.label ? `, ${v.label}` : ""),
+              ]),
             ]}
           />
         </section>
@@ -324,7 +521,10 @@ function Overview({ d, admin }: { d: Detail; admin: boolean }) {
                 "Keeps to Itself",
                 r?.withheld.map(shareName).join(", ") || "Nothing",
               ],
-              ["Installs Packages With", d.capabilities.packaging || "Nothing"],
+              [
+                w ? "Updates With" : "Installs Packages With",
+                d.capabilities.packaging || "Nothing",
+              ],
             ]}
           />
         ) : (
@@ -401,8 +601,11 @@ function Software({ d }: { d: Detail }) {
   const [q, setQ] = useState("");
   if (!has(d.inventory, "packages")) return <Withheld d={d} part="packages" />;
   const all = d.inventory!.packages;
+  const publishers = all.some((p) => p.publisher);
   const list = all.filter((p) =>
-    p.name.toLowerCase().includes(q.trim().toLowerCase()),
+    `${p.name} ${p.publisher ?? ""}`
+      .toLowerCase()
+      .includes(q.trim().toLowerCase()),
   );
   return (
     <section className="panel" aria-label="Installed software">
@@ -422,6 +625,7 @@ function Software({ d }: { d: Detail }) {
             <tr>
               <th>Package</th>
               <th>Version</th>
+              {publishers && <th>Publisher</th>}
             </tr>
           </thead>
           <tbody>
@@ -429,6 +633,7 @@ function Software({ d }: { d: Detail }) {
               <tr key={i}>
                 <td>{p.name}</td>
                 <td className="mono">{p.version}</td>
+                {publishers && <td>{p.publisher}</td>}
               </tr>
             ))}
           </tbody>
@@ -443,72 +648,82 @@ function Software({ d }: { d: Detail }) {
   );
 }
 
-function Network({ d }: { d: Detail }) {
+function Services({ d }: { d: Detail }) {
   const r = d.inventory;
+  const accounts = !!r?.services.some((s) => s.account);
   return (
-    <>
-      <section className="panel" aria-label="Services">
-        <h2>Services</h2>
-        {has(r, "services") ? (
-          <div className="device-scroll">
-            <TableWrap>
-              <table aria-label="Services">
-                <thead>
-                  <tr>
-                    <th>Service</th>
-                    <th>Now</th>
-                    <th>At Start</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {r!.services.map((s) => (
-                    <tr key={s.name}>
-                      <td>{s.name}</td>
-                      <td>{s.active ? "Running" : "Stopped"}</td>
-                      <td>{s.enabled ? "Starts" : "Does not start"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-        ) : (
-          <Withheld d={d} part="services" />
-        )}
-      </section>
-      <section className="panel" aria-label="Network">
-        <h2>Network</h2>
-        {has(r, "network") ? (
+    <section className="panel" aria-label="Services">
+      <h2>Services</h2>
+      {has(r, "services") ? (
+        <div className="device-scroll">
           <TableWrap>
-            <table aria-label="Network interfaces">
+            <table aria-label="Services">
               <thead>
                 <tr>
-                  <th>Interface</th>
-                  <th>State</th>
-                  <th>Addresses</th>
+                  <th>Service</th>
+                  <th>Now</th>
+                  <th>At Start</th>
+                  {accounts && <th>Runs As</th>}
                 </tr>
               </thead>
               <tbody>
-                {r!.interfaces.map((n) => (
-                  <tr key={n.name}>
+                {r!.services.map((s) => (
+                  <tr key={s.name}>
                     <td>
-                      <strong>{n.name}</strong>
-                      {n.mac && <small className="mono">{n.mac}</small>}
+                      {s.title || s.name}
+                      {s.title && <small className="mono">{s.name}</small>}
                     </td>
-                    <td>{n.up ? "Up" : "Down"}</td>
-                    <td className="mono">
-                      {(n.addresses ?? []).join(", ") || "None"}
-                    </td>
+                    <td>{s.active ? "Running" : "Stopped"}</td>
+                    <td>{s.enabled ? "Starts" : "Does not start"}</td>
+                    {accounts && <td>{s.account}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </TableWrap>
-        ) : (
-          <Withheld d={d} part="network" />
-        )}
-      </section>
-    </>
+        </div>
+      ) : (
+        <Withheld d={d} part="services" />
+      )}
+    </section>
+  );
+}
+
+function Network({ d }: { d: Detail }) {
+  const r = d.inventory;
+  return (
+    <section className="panel" aria-label="Network">
+      <h2>Network</h2>
+      {has(r, "network") ? (
+        <TableWrap>
+          <table aria-label="Network interfaces">
+            <thead>
+              <tr>
+                <th>Interface</th>
+                <th>State</th>
+                <th>Addresses</th>
+              </tr>
+            </thead>
+            <tbody>
+              {r!.interfaces.map((n) => (
+                <tr key={n.name}>
+                  <td>
+                    <strong>{n.name}</strong>
+                    {n.mac && <small className="mono">{n.mac}</small>}
+                  </td>
+                  <td>{n.up ? "Up" : "Down"}</td>
+                  <td className="mono">
+                    {(n.addresses ?? []).join(", ") || "None"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      ) : (
+        <Withheld d={d} part="network" />
+      )}
+    </section>
   );
 }
 

@@ -8,10 +8,17 @@
   flex: 1 0 auto;
 }
 @media (min-width: 801px) {
-  /* The logo is in the header; the sidebar starts under it. */
+  /* The logo is in the header; the sidebar starts under it and stays there
+     when the header scrolls away. Its ground and edge go on up to the top of
+     the window, behind the header, as shadows. */
   .app-shell[data-header="new"] > .sidebar {
-    top: var(--app-header-bottom, 0);
+    top: var(--app-header-bottom, 0px);
     padding-top: var(--space-8);
+    box-shadow:
+      -1px calc(-1 * var(--app-header-bottom, 0px)) 0
+        var(--side-above, var(--side-ground)),
+      0 calc(-1 * var(--app-header-bottom, 0px)) 0
+        var(--side-above-edge, var(--side-edge));
   }
   .app-shell[data-header="new"] > .sidebar > .brand {
     display: none;

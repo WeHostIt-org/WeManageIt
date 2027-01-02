@@ -41,6 +41,9 @@ type Installed struct {
 	KeyID     string    `json:"keyId"`
 	Command   string    `json:"command"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Code and Installers are for the Windows installer (MSI).
+	Code       string            `json:"code,omitempty"`
+	Installers map[string]string `json:"installers,omitempty"`
 }
 
 // InstallCommand makes a one-use install command as actor would on the

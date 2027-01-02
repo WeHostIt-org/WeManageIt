@@ -30,6 +30,10 @@ const (
 	// DeviceOwnershipWrite tells the agent whether this is a personal
 	// device, so that it refuses the same work Core does (PersonalRefuses).
 	DeviceOwnershipWrite = "ownership.write"
+	// Windows Update: its history and who decides when updates install, and
+	// changing who does (DeviceUpdatePolicy).
+	DeviceUpdatesRead  = "updates.read"
+	DeviceUpdatesWrite = "updates.policy.write"
 )
 
 // Agent profiles. A server agent stays connected and offers what it was
@@ -157,6 +161,8 @@ type DeviceInventoryReport struct {
 	Services    []DeviceService   `json:"services"`
 	Sessions    []DeviceSession   `json:"sessions"`
 	Attributes  map[string]string `json:"attributes"`
+	// Windows is set on a Windows computer only.
+	Windows *DeviceWindows `json:"windows,omitempty"`
 	// Withheld are the sections the agent keeps to itself (Shares); Errors
 	// why a section could not be read.
 	Withheld  []string          `json:"withheld"`
@@ -225,12 +231,37 @@ type DeviceInterface struct {
 }
 
 type DevicePackage struct {
-	Name    string `json:"name"`
-	Version string `json:"version"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	Publisher string `json:"publisher,omitempty"`
+}
+
+// WindowsPackagesFile is the one file in a Windows agent's answer to the
+// task "packages", which holds WindowsPackages.
+const WindowsPackagesFile = "windows.json"
+
+// WindowsPackages is what Core checks a Windows computer for known
+// vulnerabilities by.
+type WindowsPackages struct {
+	Edition  string `json:"edition"`
+	Release  string `json:"release"`
+	Build    int    `json:"build"`
+	Revision int    `json:"revision"`
+	Server   bool   `json:"server"`
+	Core     bool   `json:"core"`
+	// Arch is the agent's, as Go names it.
+	Arch string `json:"arch"`
+	// Withheld is set when a workstation does not share its programs.
+	Withheld bool            `json:"withheld"`
+	Programs []DevicePackage `json:"programs"`
 }
 
 type DeviceService struct {
-	Name    string `json:"name"`
+	Name string `json:"name"`
+	// Title is the name people see, where the system has one; Account who
+	// the service runs as.
+	Title   string `json:"title,omitempty"`
+	Account string `json:"account,omitempty"`
 	Active  bool   `json:"active"`
 	Enabled bool   `json:"enabled"`
 }

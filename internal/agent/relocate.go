@@ -21,7 +21,7 @@ func (c *Client) relocateStack(ctx context.Context, task agentprotocol.Task, out
 	// An agent's projects belong to its own Server: no per-Server subdirectory.
 	in.EnvironmentID = ""
 	m := &stacks.Module{ProjectsDir: c.config.Projects, StackDirs: c.config.StackDirs, ConfineFiles: c.config.DockerRestricted}
-	env := c.restrictProject(environments.Environment{Endpoint: "unix://" + c.config.Socket})
+	env := c.restrictProject(environments.Environment{Endpoint: c.dockerHost()})
 	preview, err := m.Relocate(ctx, task.Action, in, env, out)
 	if err != nil || preview == nil {
 		return err

@@ -322,6 +322,10 @@
           "pages": ["Devices"]
         },
         {
+          "file": "WINDOWS.md",
+          "label": "Windows computers"
+        },
+        {
           "file": "NETWORK-INVENTORY.md",
           "label": "Network inventory",
           "pages": ["Network inventory"]

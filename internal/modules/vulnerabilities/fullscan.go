@@ -199,6 +199,10 @@ func (m *Module) reachable(ctx context.Context, id string) string {
 	if err != nil {
 		return err.Error()
 	}
+	if m.onWindows(ctx, env.Endpoint) {
+		// Docker is rare there: the scan asks the agent itself.
+		return ""
+	}
 	callCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	e, err := containers.NewEngine(callCtx, env, credentials, m.Environments.AgentTransport)

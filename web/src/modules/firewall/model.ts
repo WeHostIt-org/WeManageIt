@@ -474,6 +474,7 @@ export const engineLabels: Record<string, string> = {
   "proxmox-firewall": "Proxmox VE Firewall",
   csf: "CSF",
   apf: "APF",
+  windows: "Windows Firewall",
   opnsense: "OPNsense",
   pfsense: "pfSense",
   mikrotik: "MikroTik RouterOS",

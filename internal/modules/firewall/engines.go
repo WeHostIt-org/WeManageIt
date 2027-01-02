@@ -47,6 +47,7 @@ var Engines = append([]Engine{
 	{agentprotocol.EngineIptables, "iptables", 1, true, caps(reads, one(agentprotocol.CapReadLogs, agentprotocol.CapStream, agentprotocol.CapValidate), writes), "live", EngineOnServer},
 	{agentprotocol.EngineIp6tables, "ip6tables", 1, true, caps(reads, one(agentprotocol.CapStream)), "live, changed together with iptables", EngineOnServer},
 	{agentprotocol.EngineFirewalld, "firewalld", 1, true, caps(reads, one(agentprotocol.CapStream), writes), "live", EngineOnServer},
+	{fwrules.Windows, "Windows Firewall", 1, true, caps(reads, one(agentprotocol.CapReadLogs), writes), "live", EngineOnServer},
 	{fwrules.CSF, "CSF/LFD", 1, true, caps(one(agentprotocol.CapDetect, agentprotocol.CapStream, agentprotocol.CapValidate), writes), "live, read as iptables", EngineOnServer},
 	{fwrules.APF, "APF/BFD", 1, true, caps(one(agentprotocol.CapDetect, agentprotocol.CapStream, agentprotocol.CapValidate), writes), "live, read as iptables", EngineOnServer},
 	{agentprotocol.EngineDocker, "Docker chains", 1, true, caps(reads, one(agentprotocol.CapStream)), "live, changed through a rule set for containers", EngineOnServer},
@@ -58,7 +59,6 @@ var Engines = append([]Engine{
 	{"pangolin", "Pangolin (its Traefik)", 2, true, one(agentprotocol.CapDetect, agentprotocol.CapReadLogs), "live", EngineOnServer},
 	{"cloudflare", "Cloudflare", 2, true, one(agentprotocol.CapReadState, agentprotocol.CapReadLogs, agentprotocol.CapBan, agentprotocol.CapUnban), "every 5 minutes by default (Cloudflare's API limits)", EngineByModule},
 	{"pf", "pf", 2, false, []string{}, "", EngineOnServer},
-	{"windows", "Windows Defender Firewall", 2, false, []string{}, "", EngineOnServer},
 	{"syslog", "Syslog, CEF and JSON log input", 3, true, one(agentprotocol.CapReadLogs), "as its lines arrive", EngineByLogs},
 }, deviceEngines()...)
 

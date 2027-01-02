@@ -800,14 +800,21 @@ function RuleSetDialog({
   const byGroup = new Set(
     groups.filter((g) => inGroups.includes(g.id)).flatMap((g) => g.servers),
   );
-  function applyTemplate(id: string) {
+  function applyTemplate(id: string, to = engine) {
     setTemplate(id);
-    const t = templates.find((x) => x.id === id);
-    if (t?.ruleset) {
-      setPolicy(t.ruleset.inputPolicy);
-      setRows(toRows(t.ruleset));
+    const t = templates.find((x) => x.id === id),
+      rules = to === "windows" ? t?.windows : t?.ruleset;
+    if (t && rules) {
+      setPolicy(rules.inputPolicy);
+      setRows(toRows(rules));
       if (!name) setName(t.name);
     }
+  }
+  function writeFor(to: string) {
+    setEngine(to);
+    // A template is not the same on Windows, so it starts again there.
+    if (!set && template && (to === "windows") !== (engine === "windows"))
+      applyTemplate(template, to);
   }
   const update = (i: number, p: Partial<Row>) =>
     setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...p } : r)));
@@ -885,11 +892,13 @@ function RuleSetDialog({
             hint={
               engine === ""
                 ? "Works beside the Server's own firewall and can only narrow it."
-                : "These rules come before its own, so they can also open what it refuses."
+                : engine === "windows"
+                  ? "Kept as a group of their own. Windows lets a block win over an allow, so its own blocks still hold."
+                  : "These rules come before its own, so they can also open what it refuses."
             }
             keepHint
           >
-            <select value={engine} onChange={(e) => setEngine(e.target.value)}>
+            <select value={engine} onChange={(e) => writeFor(e.target.value)}>
               <optgroup label="On a Server">
                 {Object.entries(hostEngines).map(([id, label]) => (
                   <option key={id} value={id}>
@@ -926,6 +935,8 @@ function RuleSetDialog({
         {chosen && (
           <p className="help-text">
             {chosen.description}
+            {engine === "windows" &&
+              " On Windows it opens Remote Desktop (port 3389) instead of SSH, and Windows itself drops what nothing allows."}
             {chosen.problem && ` ${chosen.problem}`}
           </p>
         )}
@@ -1311,9 +1322,10 @@ export function RuleSetsTab({
       <ErrorBox error={error} />
       <p className="help-text">
         A rule set is written to WeManageIt's own nftables table, or to
-        WeManageIt's own part of UFW, firewalld, iptables, CSF or APF, after a
-        preview; the agent restores the previous rules unless the change is
-        confirmed in time. Rules you or other programs made are never changed.
+        WeManageIt's own part of UFW, firewalld, iptables, CSF, APF or Windows
+        Firewall, after a preview; the agent restores the previous rules unless
+        the change is confirmed in time. Rules you or other programs made are
+        never changed.
       </p>
       <div className="toolbar">
         <button
@@ -1502,9 +1514,9 @@ export function RuleChangesSettings({
         Allow Rule Changes
         <small className="help-text">
           Lets WeManageIt write its own rules on Servers whose agent runs with
-          -firewall-manage, and on firewall devices whose entry allows it.
-          Turning this off cancels waiting changes and rolls back changes in
-          their window.
+          -firewall-manage (on Windows, its option Firewall Rules), and on
+          firewall devices whose entry allows it. Turning this off cancels
+          waiting changes and rolls back changes in their window.
         </small>
       </label>
       <div className="form-grid">

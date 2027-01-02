@@ -13,11 +13,18 @@ import (
 
 // defaultAssignments are created once, when the module is first set up:
 // read-only scans of every server, container, cluster and endpoint, daily.
-var defaultAssignments = []string{"linux-l1", "docker-host", "docker-containers", "kubernetes-api", "tls-endpoints"}
+var defaultAssignments = []string{"linux-l1", "docker-host", "docker-containers", "kubernetes-api", "tls-endpoints", "windows-l1"}
 
 func (m *Module) seedAssignments(ctx context.Context) error {
 	var seeded bool
-	if err := m.DB.QueryRow(ctx, `SELECT COALESCE((settings->>'seeded')::boolean,false) FROM compliance_settings`).Scan(&seeded); err != nil || seeded {
+	if err := m.DB.QueryRow(ctx, `SELECT COALESCE((settings->>'seeded')::boolean,false) FROM compliance_settings`).Scan(&seeded); err != nil {
+		return err
+	}
+	if seeded {
+		// Installations from before Windows was managed get its baseline too,
+		// once.
+		_, err := m.DB.Exec(ctx, `WITH s AS (UPDATE compliance_settings SET settings=settings||'{"seededWindows":true}' WHERE settings->>'seededWindows' IS NULL RETURNING 1)
+ INSERT INTO compliance_assignments(id,benchmark_id,schedule,updated_by) SELECT gen_random_uuid(),'windows-l1','daily','system' FROM s WHERE NOT EXISTS(SELECT 1 FROM compliance_assignments WHERE benchmark_id='windows-l1')`)
 		return err
 	}
 	for _, b := range defaultAssignments {
@@ -25,7 +32,7 @@ func (m *Module) seedAssignments(ctx context.Context) error {
 			return err
 		}
 	}
-	_, err := m.DB.Exec(ctx, `UPDATE compliance_settings SET settings=settings||'{"seeded":true}'`)
+	_, err := m.DB.Exec(ctx, `UPDATE compliance_settings SET settings=settings||'{"seeded":true,"seededWindows":true}'`)
 	return err
 }
 

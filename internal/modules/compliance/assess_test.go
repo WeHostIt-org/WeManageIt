@@ -45,6 +45,9 @@ func runPacks(t *testing.T, f map[string]any, errs map[string]string) map[string
 	m := newTestModule()
 	out := map[string]Result{}
 	for _, id := range AssessmentPacks {
+		if id == "sca-windows" {
+			continue // these are the facts of Linux; see TestWindowsChecks
+		}
 		b, ok := lookupBenchmark(id)
 		if !ok {
 			t.Fatalf("pack %s missing", id)

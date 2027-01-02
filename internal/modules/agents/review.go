@@ -34,6 +34,7 @@ func (in *installInput) options() []installOption {
 		{"SSH Logins", "sshd trusts short-lived certificates", in.SSHCertificates, true},
 		{"LAN File Sharing", "Shares files on the Server's network, read-only", in.FileConnector, true},
 		{"Plugin Relay", "Plugins reach their hosts through the Server", in.PluginRelay, false},
+		{"Firewall Rules", "Writes WeManageIt's own Windows Firewall rules", in.FirewallRules, false},
 		{"Remote Assistance", "Asks the person at it to share their screen", in.RemoteAssistance, true},
 	}
 }
@@ -60,7 +61,7 @@ func (m *Module) reviewInstall(w http.ResponseWriter, r *http.Request) {
 		name = "Any Host"
 	}
 	out.Fact("Server", name)
-	out.Fact("Installs as", map[string]string{"systemd": "System service", "docker": "Docker container", "recovery": "Recovery system"}[in.Method])
+	out.Fact("Installs as", map[string]string{"systemd": "System service", "docker": "Docker container", "recovery": "Recovery system", methodWindows: "Windows service"}[in.Method])
 	out.Fact("Connects to", core)
 	out.Fact("Tags", strings.Join(in.Tags, ", "))
 	out.Fact("Command works until", time.Now().Add(time.Duration(in.Hours)*time.Hour).UTC().Format("2006-01-02 15:04")+" UTC")
@@ -76,23 +77,25 @@ func (m *Module) reviewInstall(w http.ResponseWriter, r *http.Request) {
 	}
 	if in.Method == "docker" {
 		out.Check("Docker on the Server", platform.CheckUnknown, "The command needs Docker running and root through sudo")
+	} else if in.Method == methodWindows {
+		out.Check("Windows 10, 11, or Server 2019 and newer", platform.CheckUnknown, "The command needs PowerShell opened with Run as administrator")
 	} else {
 		out.Check("Linux with systemd", platform.CheckUnknown, "The command needs a systemd service manager and root through sudo")
 	}
-	restricted := in.DockerRestricted == nil || *in.DockerRestricted
+	restricted := (in.DockerRestricted == nil || *in.DockerRestricted) && in.Method != methodWindows
 	if in.Builds && restricted {
 		out.Check("Image Builds", platform.CheckWarning, "Builds are refused while Docker is restricted")
 	}
 	out.Change(platform.ReviewChange{Name: name, Kind: "Server", Effect: "create", Detail: "Added when the command runs on it"})
 	if in.Method != "recovery" {
 		for _, o := range in.options() {
-			if o.on && !(o.systemd && in.Method != "systemd") {
+			if o.on && (!o.systemd || in.Method == "systemd" || in.Method == methodWindows) {
 				out.Change(platform.ReviewChange{Name: o.name, Kind: "Capability", Effect: "change", Detail: o.detail, Where: name})
 			}
 		}
 		if restricted {
 			out.Change(platform.ReviewChange{Name: "Restrict Docker", Kind: "Limit", Effect: "change", Detail: "Refuses privileged containers, host paths and devices", Where: name})
-		} else {
+		} else if in.Method != methodWindows {
 			out.Check("Docker restrictions", platform.CheckWarning, "Without them, whoever controls WeManageIt has root on the Server through Docker")
 		}
 	}

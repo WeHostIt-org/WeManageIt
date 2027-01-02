@@ -9,6 +9,7 @@ import { api, message } from "../../lib/api";
 import { formatDateTime } from "../../lib/datetime";
 import { useList } from "../../lib/liststate";
 import { targetTitle } from "../../lib/target";
+import WindowsInstall, { type AgentInstaller } from "../agents/WindowsInstall";
 import {
   defaultShares,
   neverPersonal,
@@ -17,7 +18,6 @@ import {
   type Settings,
 } from "./model";
 
-type Install = { command: string; expiresAt: string };
 export type Person = { id: string; username: string };
 
 const toggled = (list: string[], id: string, on: boolean) =>
@@ -35,6 +35,7 @@ export default function AddDevice({
   onClose: () => void;
 }) {
   const [name, setName] = useState(""),
+    [system, setSystem] = useState("linux"),
     [profile, setProfile] = useState("workstation"),
     [ownership, setOwnership] = useState("company"),
     [userId, setUserId] = useState(""),
@@ -42,21 +43,23 @@ export default function AddDevice({
     [tags, setTags] = useState(""),
     [share, setShare] = useState(defaultShares),
     [allow, setAllow] = useState(["updates"]),
-    [install, setInstall] = useState<Install | null>(null),
+    [install, setInstall] = useState<AgentInstaller | null>(null),
     [copied, setCopied] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
   const people = useList<Person[]>(admin ? "/users" : null);
   const workstation = profile === "workstation",
-    personal = ownership === "personal";
+    personal = ownership === "personal",
+    windows = system === "windows";
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
       setInstall(
-        await api<Install>("/devices/codes", "POST", {
+        await api<AgentInstaller>("/devices/codes", "POST", {
           name: name.trim(),
+          system,
           profile,
           ownership,
           userId,
@@ -71,7 +74,7 @@ export default function AddDevice({
           updates: allow.includes("updates"),
           scripts: allow.includes("scripts"),
           terminal: allow.includes("terminal"),
-          assist: workstation && allow.includes("assist"),
+          assist: workstation && !windows && allow.includes("assist"),
           core: window.location.origin,
         }),
       );
@@ -111,37 +114,55 @@ export default function AddDevice({
         medium
       >
         <ErrorBox error={error} />
-        <p>
-          Run this on the device as a user who can use sudo. An administrator
-          then approves the device.
-        </p>
-        <Field
-          label="Install Command"
-          keepHint
-          hint={`Works once, until ${formatDateTime(install.expiresAt)}. It is not shown again.`}
-        >
-          <textarea
-            readOnly
-            rows={5}
-            spellCheck={false}
-            className="actions-arguments"
-            value={install.command}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </Field>
-        <div className="button-row">
-          <button className="primary" type="button" onClick={() => void copy()}>
-            {copied ? (
-              <Check size={16} aria-hidden="true" />
-            ) : (
-              <Copy size={16} aria-hidden="true" />
-            )}
-            {copied ? "Copied" : "Copy Command"}
-          </button>
-          <button type="button" onClick={onClose}>
-            Close
-          </button>
-        </div>
+        {windows && (
+          <>
+            <p>An administrator approves the device after it connects.</p>
+            <WindowsInstall install={install} onError={setError}>
+              <button type="button" onClick={onClose}>
+                Close
+              </button>
+            </WindowsInstall>
+          </>
+        )}
+        {!windows && (
+          <>
+            <p>
+              Run this on the device as a user who can use sudo. An
+              administrator then approves the device.
+            </p>
+            <Field
+              label="Install Command"
+              keepHint
+              hint={`Works once, until ${formatDateTime(install.expiresAt)}. It is not shown again.`}
+            >
+              <textarea
+                readOnly
+                rows={5}
+                spellCheck={false}
+                className="actions-arguments"
+                value={install.command}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </Field>
+            <div className="button-row">
+              <button
+                className="primary"
+                type="button"
+                onClick={() => void copy()}
+              >
+                {copied ? (
+                  <Check size={16} aria-hidden="true" />
+                ) : (
+                  <Copy size={16} aria-hidden="true" />
+                )}
+                {copied ? "Copied" : "Copy Command"}
+              </button>
+              <button type="button" onClick={onClose}>
+                Close
+              </button>
+            </div>
+          </>
+        )}
       </Modal>
     );
   return (
@@ -149,9 +170,15 @@ export default function AddDevice({
       <form onSubmit={submit}>
         <ErrorBox error={error} />
         <HelpTip doc="devices" section="Add a Device">
-          You get a command for a Linux computer. Its code works once and lasts{" "}
-          {settings.codeHours} hours.
+          You get an install command, and for Windows an installer too. Its code
+          works once and lasts {settings.codeHours} hours.
         </HelpTip>
+        <Field label="System">
+          <select value={system} onChange={(e) => setSystem(e.target.value)}>
+            <option value="linux">Linux</option>
+            <option value="windows">Windows</option>
+          </select>
+        </Field>
         <Field label="Name">
           <input
             required
@@ -217,7 +244,9 @@ export default function AddDevice({
           {option(
             "updates",
             "Install Updates",
-            "Lists package updates, and installs those somebody reviewed.",
+            windows
+              ? "Lists Windows updates, and installs those somebody reviewed."
+              : "Lists package updates, and installs those somebody reviewed.",
           )}
           {admin && !personal && (
             <>
@@ -230,6 +259,7 @@ export default function AddDevice({
             </>
           )}
           {workstation &&
+            !windows &&
             option(
               "assist",
               "Remote Assistance",

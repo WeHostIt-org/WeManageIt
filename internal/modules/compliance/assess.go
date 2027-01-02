@@ -21,7 +21,7 @@ import (
 // the Servers where configuration assessment is on; their results are
 // ordinary compliance scans and findings, so scores, frameworks, waivers
 // and alerts apply to them as to any benchmark.
-var AssessmentPacks = []string{"sca-ssh", "sca-kernel", "sca-docker", "sca-sudo", "sca-files", "sca-time", "sca-audit"}
+var AssessmentPacks = []string{"sca-ssh", "sca-kernel", "sca-docker", "sca-sudo", "sca-files", "sca-time", "sca-audit", "sca-windows"}
 
 // PackInfo describes a pack.
 type PackInfo struct {
@@ -68,6 +68,11 @@ func (m *Module) AssessServer(ctx context.Context, environmentID string, packs [
 			return err
 		}
 		benches = append(benches, b)
+	}
+	benches = m.forSystem(ctx, environmentID, benches)
+	if len(benches) == 0 {
+		fmt.Fprintf(out, "None of the packs is about the system of %s.\n", server.Name)
+		return nil
 	}
 	need := families(benches)
 	fmt.Fprintf(out, "Collecting %s from %s.\n", strings.Join(need, ", "), server.Name)

@@ -1402,7 +1402,7 @@ export function PolicyTab({
     [error, setError] = useState(""),
     [busy, setBusy] = useState(false);
   const feed = useRef<HTMLInputElement>(null);
-  const [feedKind, setFeedKind] = useState<"kev" | "epss">("kev");
+  const [feedKind, setFeedKind] = useState<"kev" | "epss" | "msrc">("kev");
   // The build gate holds up Image builds, where the edition runs them.
   const withBuilds = serves(useEdition(), "builds");
   const i = data.intel;
@@ -1523,10 +1523,13 @@ export function PolicyTab({
             <select
               aria-label="Feed to upload"
               value={feedKind}
-              onChange={(e) => setFeedKind(e.target.value as "kev" | "epss")}
+              onChange={(e) => setFeedKind(e.target.value as typeof feedKind)}
             >
               <option value="kev">KEV catalog (JSON)</option>
               <option value="epss">EPSS scores (CSV)</option>
+              <option value="msrc">
+                Microsoft security updates, one month (JSON)
+              </option>
             </select>
             <button disabled={busy} onClick={() => feed.current?.click()}>
               <FileUp size={16} />

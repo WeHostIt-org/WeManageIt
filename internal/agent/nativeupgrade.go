@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/releasekey"
 	"wemanageit/internal/version"
+	"wemanageit/internal/winagent"
 )
 
 // Native upgrades: an agent that runs as the wemanageit-agent system
@@ -33,7 +34,7 @@ import (
 // the binary in its state directory, which the unit's sandbox lets it
 // write, and starts a helper (this command, NativeUpgradeCommand) in a
 // transient systemd unit, outside the sandbox and the agent's own unit, so
-// it survives the restart. The helper keeps the previous binary as
+// it survives the restart; on Windows, as a process of its own. The helper keeps the previous binary as
 // <binary>.previous, installs the new one, restarts the service and waits
 // for the new agent to reach Core; if it does not in time, it puts the
 // previous binary back and restarts again.
@@ -67,12 +68,16 @@ func systemdUnit(cgroup string) string {
 // identifyInstall sets agentprotocol.Install when the agent runs as the
 // system service, outside a container, so Core offers native upgrades.
 func (c *Client) identifyInstall() {
+	if windowsService() {
+		agentprotocol.SetInfo(&agentprotocol.Install, agentprotocol.InstallWindows)
+		return
+	}
 	if runtime.GOOS != "linux" || c.config.Kubernetes || (agentprotocol.Container != "" && agentprotocol.Container != "none") || os.Getenv("INVOCATION_ID") == "" {
 		return
 	}
 	raw, err := os.ReadFile("/proc/self/cgroup")
 	if err == nil && systemdUnit(string(raw)) != "" {
-		agentprotocol.SetInfo(&agentprotocol.Install, "systemd")
+		agentprotocol.SetInfo(&agentprotocol.Install, agentprotocol.InstallSystemd)
 	}
 }
 
@@ -84,8 +89,8 @@ func upgradePlatform() string {
 // nativeUpgrade runs a NativeUpgradeTask: verifies the release, stages the
 // binary and starts the helper. The service restarts shortly after.
 func (c *Client) nativeUpgrade(ctx context.Context, task agentprotocol.Task, out io.Writer) error {
-	if c.install != "systemd" {
-		return errors.New("This agent does not run as the wemanageit-agent system service; upgrade it where it is deployed")
+	if c.install != agentprotocol.InstallSystemd && c.install != agentprotocol.InstallWindows {
+		return errors.New("This agent does not run as the WeManageIt agent's system service; upgrade it where it is deployed")
 	}
 	var in agentprotocol.NativeUpgrade
 	if err := json.Unmarshal(task.Body, &in); err != nil || !safeID(in.ID) {
@@ -126,7 +131,7 @@ func (c *Client) nativeUpgrade(ctx context.Context, task agentprotocol.Task, out
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	staged := filepath.Join(dir, "wemanageit-agent-"+in.Version)
+	staged := filepath.Join(dir, "wemanageit-agent-"+in.Version+exeSuffix())
 	if err = c.stage(ctx, task.ID, staged, task.ArtifactSHA256); err != nil {
 		return err
 	}
@@ -136,7 +141,7 @@ func (c *Client) nativeUpgrade(ctx context.Context, task agentprotocol.Task, out
 	}
 	target, err := os.Executable()
 	if err == nil {
-		target, err = filepath.EvalSymlinks(target)
+		target, err = realPath(target)
 	}
 	if err != nil {
 		return err
@@ -150,13 +155,35 @@ func (c *Client) nativeUpgrade(ctx context.Context, task agentprotocol.Task, out
 		timeout = 5 * time.Minute
 	}
 	unit := "wemanageit-agent-upgrade-" + strings.SplitN(in.ID, "-", 2)[0]
-	if _, err = c.upgradeRun(ctx, "systemd-run", "--unit="+unit, "--collect", "--quiet", "--description=WeManageIt agent upgrade",
-		staged, NativeUpgradeCommand, "-id", in.ID, "-binary", staged, "-target", target, "-dir", dir, "-unit", "wemanageit-agent.service", "-timeout", timeout.String()); err != nil {
+	helper := []string{NativeUpgradeCommand, "-id", in.ID, "-binary", staged, "-target", target, "-dir", dir, "-unit", upgradeUnit(c.install), "-timeout", timeout.String()}
+	if c.install == agentprotocol.InstallWindows {
+		unit = filepath.Join(dir, "helper.log")
+		err = startWindowsHelper(ctx, staged, helper, unit)
+	} else {
+		_, err = c.upgradeRun(ctx, "systemd-run", append([]string{"--unit=" + unit, "--collect", "--quiet", "--description=WeManageIt agent upgrade", staged}, helper...)...)
+	}
+	if err != nil {
 		os.Remove(filepath.Join(dir, "pending.json"))
 		return fmt.Errorf("Could not start the upgrade helper: %w", err)
 	}
 	fmt.Fprintf(out, "Started the upgrade helper (%s): it keeps the current agent as %s.previous, installs %s and restarts the service. If the new agent does not reach Core within %s, the previous one is put back.\n", unit, target, in.Version, timeout)
 	return nil
+}
+
+// exeSuffix is what a program's file name ends with here.
+func exeSuffix() string {
+	if runtime.GOOS == "windows" {
+		return ".exe"
+	}
+	return ""
+}
+
+// upgradeUnit is the service an upgrade restarts.
+func upgradeUnit(install string) string {
+	if install == agentprotocol.InstallWindows {
+		return winagent.ServiceName
+	}
+	return "wemanageit-agent.service"
 }
 
 // upgradeRun runs a command for upgrades; tests replace c.upgradeCommand.
@@ -276,6 +303,9 @@ func NativeUpgradeMain(args []string) int {
 		return 2
 	}
 	h.systemctl = func(args ...string) error {
+		if runtime.GOOS == "windows" {
+			return restartWindowsService()
+		}
 		out, err := exec.Command("systemctl", args...).CombinedOutput()
 		if err != nil {
 			return fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(string(out)))
@@ -289,8 +319,16 @@ func NativeUpgradeMain(args []string) int {
 	return 0
 }
 
+// helperUnit is the only service the helper restarts here.
+var helperUnit = func() string {
+	if runtime.GOOS == "windows" {
+		return winagent.ServiceName
+	}
+	return "wemanageit-agent.service"
+}()
+
 func (h *nativeHelper) run() error {
-	if !safeID(h.id) || !filepath.IsAbs(h.binary) || !filepath.IsAbs(h.target) || !filepath.IsAbs(h.dir) || h.unit != "wemanageit-agent.service" {
+	if !safeID(h.id) || !filepath.IsAbs(h.binary) || !filepath.IsAbs(h.target) || !filepath.IsAbs(h.dir) || h.unit != helperUnit {
 		return errors.New("Invalid upgrade arguments")
 	}
 	result := func(outcome string) {
@@ -335,8 +373,12 @@ func (h *nativeHelper) run() error {
 }
 
 // copyFile replaces dst with a copy of src, atomically (through a
-// temporary file next to dst), executable.
+// temporary file next to dst), executable. Windows needs more for a program
+// that runs (replaceProgram).
 func copyFile(src, dst string) error {
+	if runtime.GOOS == "windows" {
+		return replaceProgram(src, dst)
+	}
 	in, err := os.Open(src)
 	if err != nil {
 		return err

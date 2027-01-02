@@ -7,14 +7,15 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 
 | Tier | Engines | In this version |
 | --- | --- | --- |
-| 1 | nftables, UFW, iptables and ip6tables, firewalld, CSF/LFD, APF/BFD | Read and changed (WeManageIt's own rules only) |
-| 1 | Docker's chains | Read; published ports are filtered through a rule set's rules for containers |
+| 1 | nftables, UFW, iptables and ip6tables, firewalld, CSF/LFD, APF/BFD, Windows Firewall | Read and changed (WeManageIt's own rules only) |
+| 1 | Windows Firewall | `windows` | `detect`, `read_state`, `read_logs` (when Windows logs what it drops), `diff`, `apply`, `rollback` |
+| Docker's chains | Read; published ports are filtered through a rule set's rules for containers |
 | 1 | Proxmox VE firewall | Read here, changed from the Proxmox page |
 | 1 | Fail2ban, CrowdSec | Bans read, and made or lifted through their own modules |
 | 1 | sshguard | Not yet |
 | 2 | Traefik and Pangolin access logs, Cloudflare | Read (requests and security events, not rules) |
 | 2 | OPNsense, pfSense, MikroTik RouterOS, OpenWrt, Hetzner Cloud, DigitalOcean, OVHcloud | Read and changed through their APIs (WeManageIt's own rules only) |
-| 2 | pf, Windows Defender Firewall | Not yet |
+| 2 | pf | Not yet |
 | 3 | Syslog, CEF and JSON log input | Read (their events, not their rules) |
 
 ## Capabilities

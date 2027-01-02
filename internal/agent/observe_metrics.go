@@ -61,7 +61,8 @@ func (c *Client) hostMetrics(ctx context.Context, at time.Time) []metric {
 	}
 	if goos != "linux" {
 		hostname, _ := os.Hostname()
-		out = append(out, m1("node_uname_info", 1, "sysname", runtime.GOOS, "machine", unameMachine(runtime.GOARCH), "nodename", hostname, "release", ""))
+		out = append(out, m1("node_uname_info", 1, "sysname", runtime.GOOS, "machine", unameMachine(runtime.GOARCH), "nodename", hostname, "release", windowsRelease()))
+		out = append(out, windowsMetrics(at)...)
 		if s, err := hoststats.Collect(ctx, root, 200*time.Millisecond); err == nil {
 			out = append(out, m1("node_memory_MemTotal_bytes", float64(s.MemoryTotal)), m1("node_memory_MemAvailable_bytes", float64(s.MemoryTotal-s.MemoryUsed)))
 			for _, d := range s.Disks {

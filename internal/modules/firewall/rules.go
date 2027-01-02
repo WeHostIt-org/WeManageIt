@@ -606,6 +606,8 @@ func (m *Module) archiveRuleSet(w http.ResponseWriter, r *http.Request) {
 type TemplateView struct {
 	fwrules.TemplateInfo
 	Ruleset *fwrules.Ruleset `json:"ruleset"`
+	// Windows is the same template written for Windows Firewall.
+	Windows *fwrules.Ruleset `json:"windows"`
 	Problem string           `json:"problem,omitempty"`
 }
 
@@ -624,6 +626,9 @@ func (m *Module) templates(w http.ResponseWriter, r *http.Request) {
 			v.Problem = err.Error()
 		} else {
 			v.Ruleset = &rs
+			if win, err := fwrules.ForWindows(rs); err == nil {
+				v.Windows = &win
+			}
 		}
 		out = append(out, v)
 	}
@@ -882,6 +887,12 @@ func (m *Module) managedView(w http.ResponseWriter, r *http.Request) {
 // about WeManageIt's table.
 var ErrAgentPredatesChanges = errors.New("This Server's agent predates firewall changes; upgrade it")
 
+// onWindows reports whether a Server's agent is the Windows one.
+func (m *Module) onWindows(ctx context.Context, env string) bool {
+	var is bool
+	return env != "" && m.DB.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM environments e JOIN agents a ON a.id::text=substr(e.endpoint,9) WHERE e.id::text=$1 AND e.endpoint LIKE 'agent://%' AND a.install=$2)`, env, agentprotocol.InstallWindows).Scan(&is) == nil && is
+}
+
 // managementProbes are the paths Core asks to keep open: SSH (the ports
 // in the settings and those sshd listens on) from the management addresses
 // and from the address of the person asking, or from everywhere when
@@ -889,8 +900,9 @@ var ErrAgentPredatesChanges = errors.New("This Server's agent predates firewall 
 // own (its connection to Core, DNS) and checks them all again.
 func (m *Module) managementProbes(ctx context.Context, r *http.Request, env string, s Settings) []fwrules.Probe {
 	ports := map[int]bool{}
+	windows := m.onWindows(ctx, env)
 	for _, p := range s.SSHPorts {
-		ports[p] = true
+		ports[p] = !windows
 	}
 	var raw []byte
 	if m.DB.QueryRow(ctx, `SELECT sockets FROM fw_exposure_hosts WHERE environment_id::text=$1`, env).Scan(&raw) == nil {
@@ -902,9 +914,18 @@ func (m *Module) managementProbes(ctx context.Context, r *http.Request, env stri
 			}
 		}
 	}
+	// Windows is reached by Remote Desktop, and by SSH only where its
+	// server listens. The agent knows a Remote Desktop port that was moved.
+	const rdp = 3389
+	desktop := windows && !ports[rdp]
+	if desktop {
+		ports[rdp] = true
+	}
 	var sorted []int
-	for p := range ports {
-		sorted = append(sorted, p)
+	for p, on := range ports {
+		if on {
+			sorted = append(sorted, p)
+		}
 	}
 	sort.Ints(sorted)
 	var from []string
@@ -928,8 +949,12 @@ func (m *Module) managementProbes(ctx context.Context, r *http.Request, env stri
 		{Name: "IPv6 neighbour discovery", Direction: fwrules.In, Proto: fwrules.ICMPv6, Remote: "fe80::/10"},
 	}
 	for _, port := range sorted {
+		way := "SSH"
+		if desktop && port == rdp {
+			way = "Remote Desktop"
+		}
 		for _, src := range from {
-			probes = append(probes, fwrules.Probe{Name: fmt.Sprintf("SSH on port %d from %s", port, src), Direction: fwrules.In, Proto: fwrules.TCP, Remote: src, Port: port})
+			probes = append(probes, fwrules.Probe{Name: fmt.Sprintf("%s on port %d from %s", way, port, src), Direction: fwrules.In, Proto: fwrules.TCP, Remote: src, Port: port})
 		}
 	}
 	return probes
@@ -1216,6 +1241,9 @@ func removalText(engine string) string {
 		return t
 	case engine == fwrules.UFW:
 		return "# Remove WeManageIt's lines from " + fwrules.UFWBefore + " and " + fwrules.UFWBefore6 + ", and reload UFW\n"
+	}
+	if engine == fwrules.Windows {
+		return "# Remove every rule of the group WeManageIt from Windows Firewall\n"
 	}
 	return "# Remove " + fwrules.FirewalldIn + " and " + fwrules.FirewalldOut + ", and reload firewalld\n"
 }

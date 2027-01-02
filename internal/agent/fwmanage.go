@@ -232,9 +232,16 @@ func (c *Client) firewallManager() *fwManager {
 			reach:    c.firewallReachCore,
 			cut:      forgetConnections,
 			listable: func() bool {
+				if c.windows() {
+					return true
+				}
 				same, known := c.sameNetns()
 				return len(c.firewallEngines()) > 0 && (same || !known)
 			},
+		}
+		if c.windows() {
+			// Windows checks open connections against changed rules itself.
+			c.fw.cut = nil
 		}
 	})
 	return c.fw
@@ -270,9 +277,15 @@ func (c *Client) firewallPendingSaved() bool {
 func (c *Client) firewallWritable() (bool, string) {
 	switch {
 	case !c.config.FirewallManage:
+		if c.windows() {
+			return false, "Turn on the agent option Firewall Rules to let WeManageIt change this computer's firewall"
+		}
 		return false, "Restart the agent with -firewall-manage to let WeManageIt change this Server's firewall"
 	case c.config.HostRoot == "":
 		return false, "Start the agent with -host-root to change the host firewall"
+	case c.windows():
+		why := c.windowsFirewallWhy()
+		return why == "", why
 	case len(c.firewallEngines()) == 0:
 		return false, "Neither nftables (nft) nor another firewall WeManageIt can write to is installed on the host"
 	}
@@ -320,6 +333,9 @@ func (c *Client) firewallProbes(ctx context.Context) []fwrules.Probe {
 			fwrules.Probe{Name: "Replies from Core (" + remote + ")", Direction: fwrules.In, Proto: fwrules.TCP, Remote: remote, Established: true})
 	}
 	// DNS, which the agent needs to find Core.
+	if c.windows() {
+		return append(probes, c.windowsProbes(ctx)...)
+	}
 	if conf, ok := c.hostFile("etc/resolv.conf", 64<<10); ok {
 		n := 0
 		sc := bufio.NewScanner(strings.NewReader(conf))
@@ -377,6 +393,9 @@ func (c *Client) firewallReachCore(ctx context.Context) error {
 
 // sshPorts are the TCP ports sshd listens on, or 22 when none is seen.
 func (c *Client) sshPorts(ctx context.Context) []int {
+	if c.windows() {
+		return c.windowsWaysIn(ctx)
+	}
 	l := c.exposureListen(ctx, agentprotocol.Task{})
 	seen := map[int]bool{}
 	var out []int
@@ -402,9 +421,13 @@ func withSSH(probes []fwrules.Probe, ports []int) []fwrules.Probe {
 			covered = covered || (p.Direction == fwrules.In && p.Proto == fwrules.TCP && p.Port == port && !p.Established && p.Interface == "")
 		}
 		if !covered {
+			name := "SSH"
+			if port == 3389 {
+				name = "Remote Desktop"
+			}
 			probes = append(probes,
-				fwrules.Probe{Name: "SSH on port " + strconv.Itoa(port) + " from anywhere (IPv4)", Direction: fwrules.In, Proto: fwrules.TCP, Remote: "0.0.0.0/0", Port: port},
-				fwrules.Probe{Name: "SSH on port " + strconv.Itoa(port) + " from anywhere (IPv6)", Direction: fwrules.In, Proto: fwrules.TCP, Remote: "::/0", Port: port})
+				fwrules.Probe{Name: name + " on port " + strconv.Itoa(port) + " from anywhere (IPv4)", Direction: fwrules.In, Proto: fwrules.TCP, Remote: "0.0.0.0/0", Port: port},
+				fwrules.Probe{Name: name + " on port " + strconv.Itoa(port) + " from anywhere (IPv6)", Direction: fwrules.In, Proto: fwrules.TCP, Remote: "::/0", Port: port})
 		}
 	}
 	return probes

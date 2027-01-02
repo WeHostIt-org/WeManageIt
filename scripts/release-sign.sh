@@ -125,8 +125,9 @@ box=$(docker create "$SERVER_IMAGE@$server")
 docker cp "$box:/app/agents/SHA256SUMS" "$bin/SHA256SUMS"
 docker rm "$box" >/dev/null
 binaries=
-for platform in linux-amd64 linux-arm64 linux-arm; do
-	bsum=$(awk -v f="wemanageit-agent-$platform" '$2 == f || $2 == "*"f {print $1}' "$bin/SHA256SUMS")
+for platform in linux-amd64 linux-arm64 linux-arm windows-amd64 windows-arm64; do
+	case $platform in windows-*) ext=.exe ;; *) ext= ;; esac
+	bsum=$(awk -v f="wemanageit-agent-$platform$ext" '$2 == f || $2 == "*"f {print $1}' "$bin/SHA256SUMS")
 	if ! echo "$bsum" | grep -qx '[0-9a-f]\{64\}'; then
 		echo "The server image has no checksum for the $platform agent." >&2
 		exit 1
@@ -181,7 +182,7 @@ cosign verify --key release-signing.pub --insecure-ignore-tlog=true $SERVER_IMAG
 The signed manifest also names the agent binaries Core serves, which agents that run as a system service upgrade to:
 
 \`\`\`
-$(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-linux-[a-z0-9]*\)$/\1  \2/p' "$bin/SHA256SUMS")
+$(sed -n 's/^\([0-9a-f]\{64\}\)  *\*\{0,1\}\(wemanageit-agent-[a-z0-9.-]*\)$/\1  \2/p' "$bin/SHA256SUMS")
 \`\`\`
 
 $files_notes

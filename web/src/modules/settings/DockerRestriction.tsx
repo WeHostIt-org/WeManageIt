@@ -391,7 +391,9 @@ function Row({
     ? "Docker container"
     : s.install === "systemd"
       ? "systemd"
-      : "";
+      : s.install === "windows"
+        ? "Windows"
+        : "";
   const state = !s.online ? (
     <>
       Offline, seen <Ago at={s.lastSeen} />

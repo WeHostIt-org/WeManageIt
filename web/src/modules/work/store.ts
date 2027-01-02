@@ -156,6 +156,32 @@ export function useWorkHash() {
   return location.hash;
 }
 
+/** useKeptList is a list that this browser remembers, empty until something
+ * is added. */
+export function useKeptList(key: string) {
+  const [list, setList] = useState<string[]>(() => {
+    try {
+      const kept: unknown = JSON.parse(localStorage.getItem(key) ?? "[]");
+      return Array.isArray(kept)
+        ? kept.filter((x): x is string => typeof x === "string")
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  return [
+    list,
+    (next: string[]) => {
+      setList(next);
+      try {
+        localStorage.setItem(key, JSON.stringify(next));
+      } catch {
+        /* Storage can be unavailable; the choice lasts while this is open. */
+      }
+    },
+  ] as const;
+}
+
 /** useKept is a yes or no that this browser remembers, no until chosen. */
 export function useKept(key: string) {
   const [on, setOn] = useState(() => {

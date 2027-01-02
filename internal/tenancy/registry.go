@@ -67,7 +67,7 @@ job_stops kill_events kill_event_jobs
 
 // sharedTables are shared-readable.
 const sharedTables = `
-app_templates vuln_intel compliance_frameworks compliance_controls compliance_checks compliance_check_controls
+app_templates vuln_intel vuln_msrc vuln_msrc_months vuln_nvd compliance_frameworks compliance_controls compliance_checks compliance_check_controls
 compliance_benchmarks ai_prices ai_price_list cost_rates sec_geoip
 `
 

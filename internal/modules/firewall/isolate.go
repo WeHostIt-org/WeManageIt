@@ -159,7 +159,7 @@ func isolationWarnings(rs fwrules.Ruleset, docker bool) []string {
 	out := []string{"Everything this Server serves stops being reachable, and open connections end. Only signing in from the management addresses and from where you are now, the agent's connection to Core and DNS stay."}
 	for _, r := range rs.Rules {
 		if r.Direction == fwrules.In && len(r.Ports) > 0 && slices.Contains(r.Remote, "0.0.0.0/0") {
-			out = append(out, "No management addresses are set, so SSH stays open to everyone. Set them in the firewall settings to close it.")
+			out = append(out, "No management addresses are set, so the ways to sign in stay open to everyone. Set them in the firewall settings to close it.")
 			break
 		}
 	}

@@ -54,6 +54,6 @@ func (c *Client) build(ctx context.Context, task agentprotocol.Task, out io.Writ
 			return err
 		}
 	}
-	env := append(imagebuild.BaseEnv(home), "DOCKER_HOST=unix://"+c.config.Socket)
+	env := append(imagebuild.BaseEnv(home), "DOCKER_HOST="+c.dockerHost())
 	return imagebuild.Run(ctx, spec, source, env, c.buildCommand, out)
 }

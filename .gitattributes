@@ -4,3 +4,8 @@
 *.icns binary
 *.ps1 text eol=crlf
 *.ics -text
+internal/modules/agents/install.ps1 text eol=lf
+# Part of the agent, which hands them to PowerShell itself.
+internal/winps/scripts/*.ps1 text eol=lf
+internal/modules/proxmox/*.ps1 text eol=lf
+internal/agent/testdata/*.ps1 text eol=lf

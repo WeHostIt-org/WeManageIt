@@ -36,6 +36,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { InTenant } from "../../lib/in-tenant";
+import { useLeaveGuard } from "../../components/useLeaveGuard";
 import { makeHash } from "../chatops/panel";
 import { useLive } from "../../lib/live";
 import { JobDialog } from "../jobs/Executions";
@@ -597,6 +598,7 @@ export default function Flows({
     }
   }
   const dirty = !!editing && snapshot(editing) !== baseline;
+  useLeaveGuard(dirty, "This Flow");
   editingRef.current = editing;
 
   // A saved Builder Flow is co-edited with everyone else who has it open.

@@ -3,6 +3,7 @@ import {
   blockedColumns,
   dragLevel,
   epicLanes,
+  isDoneColumn,
   laneFields,
   laneOf,
   levelIn,
@@ -167,4 +168,25 @@ test("the outline nests epics in initiatives and keeps the loose ones", () => {
 test("a place takes only the level below it", () => {
   assert.ok(levelIn(["text/plain", dragLevel(1)], 1));
   assert.ok(!levelIn(["text/plain", dragLevel(0)], 1));
+});
+
+test("only a column of finished work can be collapsed", () => {
+  const statuses = [
+    { id: "s", category: "todo" as const },
+    { id: "d", category: "done" as const },
+    { id: "x", category: "done" as const },
+  ];
+  const done = (statusIds: string[], cards: Card[] = []) =>
+    isDoneColumn({ statusIds }, statuses, cards);
+  assert(done(["d"]));
+  assert(done(["d", "x"]));
+  assert(!done(["s"]));
+  assert(!done(["s", "d"]));
+  assert(!done([]));
+  // A status of another project is known by its cards.
+  assert(!done(["other"]));
+  assert(
+    done(["other"], [{ ...card, statusId: "other", statusCategory: "done" }]),
+  );
+  assert(!done(["d", "other"], [{ ...card, statusId: "other" }]));
 });

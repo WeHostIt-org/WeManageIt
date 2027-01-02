@@ -182,3 +182,67 @@ func mustPackOf(packs []PackResult, id string) (PackResult, bool) {
 	}
 	return PackResult{}, false
 }
+
+// TestSystems: a Windows computer gets the checks of Windows and no others,
+// a Linux server all but those, and an older installation gets the Windows
+// baseline once.
+func TestSystems(t *testing.T) {
+	m, env := assessDB(t)
+	ctx := context.Background()
+	for _, q := range []string{`CREATE TABLE IF NOT EXISTS agents(id uuid PRIMARY KEY,name text)`, `ALTER TABLE agents ADD COLUMN IF NOT EXISTS install text NOT NULL DEFAULT ''`} {
+		if _, err := m.DB.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	agent := platform.ID()
+	if _, err := m.DB.Exec(ctx, `INSERT INTO agents(id,name) VALUES($1,'web-1')`, agent); err != nil {
+		t.Skip(err)
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE environments SET endpoint='agent://'||$1 WHERE id=$2`, agent, env); err != nil {
+		t.Fatal(err)
+	}
+	get := func() string {
+		out, _, err := m.benchmarksFor(ctx, AssetInfo{Key: ServerKey(env), Kind: "server", Environment: env}, []string{"linux-l1", "docker-host", "windows-l1", "lynis"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, b := range out {
+			ids = append(ids, b.ID)
+		}
+		slices.Sort(ids)
+		return strings.Join(ids, " ")
+	}
+	if got := get(); strings.Contains(got, "windows") || !strings.Contains(got, "linux-l1") {
+		t.Fatalf("Linux: %s", got)
+	}
+	if _, err := m.DB.Exec(ctx, `UPDATE agents SET install='windows'`); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(); got != "windows-l1" {
+		t.Fatalf("Windows: %s", got)
+	}
+	count := func() (n int) {
+		_ = m.DB.QueryRow(ctx, `SELECT count(*) FROM compliance_assignments WHERE benchmark_id='windows-l1'`).Scan(&n)
+		return
+	}
+	for _, q := range []string{`DELETE FROM compliance_assignments WHERE benchmark_id='windows-l1'`, `UPDATE compliance_settings SET settings=settings-'seededWindows'||'{"seeded":true}'`} {
+		if _, err := m.DB.Exec(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for range 2 {
+		if err := m.seedAssignments(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if count() != 1 {
+			t.Fatalf("%d assignments", count())
+		}
+	}
+	if _, err := m.DB.Exec(ctx, `DELETE FROM compliance_assignments WHERE benchmark_id='windows-l1'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.seedAssignments(ctx); err != nil || count() != 0 {
+		t.Fatalf("a removed assignment came back: %d, %v", count(), err)
+	}
+}

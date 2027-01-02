@@ -485,6 +485,8 @@ func UpgradeCommands(family string, packages []string) ([][]string, error) {
 		return [][]string{append([]string{"zypper", "--non-interactive", "update"}, packages...)}, nil
 	case "arch", "archlinux", "manjaro", "endeavouros":
 		return [][]string{append([]string{"pacman", "-S", "--noconfirm", "--needed"}, packages...)}, nil
+	case WindowsFamily:
+		return [][]string{append([]string{"Windows Update:", "install"}, packages...)}, nil
 	}
 	return nil, fmt.Errorf("Upgrading packages on %s is not supported", family)
 }
@@ -503,9 +505,12 @@ type OSUpdateCheck struct {
 	RebootReasons  []string        `json:"rebootReasons"`
 	MetadataAt     *time.Time      `json:"metadataAt"`
 	CheckedAt      time.Time       `json:"checkedAt"`
-	Command        string          `json:"command"`
-	Evidence       string          `json:"evidence"`
-	Error          string          `json:"error,omitempty"`
+	// LeftOut are optional updates and new versions of Windows, which are
+	// offered but not part of Updates.
+	LeftOut  []string `json:"leftOut,omitempty"`
+	Command  string   `json:"command"`
+	Evidence string   `json:"evidence"`
+	Error    string   `json:"error,omitempty"`
 }
 
 // PendingUpdate is a package with a newer version available. Current is
@@ -516,7 +521,19 @@ type PendingUpdate struct {
 	Available  string `json:"available"`
 	Repository string `json:"repository"`
 	Security   bool   `json:"security"`
+	// What Windows Update says beyond that. Name is the KB number there, and
+	// Available the update's identity, so that exactly the reviewed one is
+	// installed.
+	Title     string   `json:"title,omitempty"`
+	Severity  string   `json:"severity,omitempty"`
+	SizeBytes int64    `json:"sizeBytes,omitempty"`
+	Restart   string   `json:"restart,omitempty"`
+	CVEs      []string `json:"cves,omitempty"`
+	Published string   `json:"published,omitempty"`
 }
+
+// WindowsFamily is the Family of a Windows computer in these tasks.
+const WindowsFamily = "windows"
 
 // BackupCheck is a "check" action's answer for one destination: ready (it
 // opens with the password), uninitialized (nothing there yet; the first

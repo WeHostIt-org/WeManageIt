@@ -134,8 +134,8 @@ func (m *Module) openDesktop(ctx context.Context, u platform.User, t *terminals.
 		}
 		get := func(k string) string { s, _ := res.Values[k].(string); return s }
 		hosts, err := connresources.ParseHosts(get("allowedHosts"))
-		if err == nil && !connresources.HostAllowed(hosts, &url.URL{Scheme: c.Protocol, Host: net.JoinHostPort(c.Host, strconv.Itoa(c.Port))}) {
-			err = errors.New("the Remote Desktop Credential " + res.Name + " may not be used for " + net.JoinHostPort(c.Host, strconv.Itoa(c.Port)) + "; add the host to its allowed hosts")
+		if err == nil && !connresources.HostAllowed(hosts, &url.URL{Scheme: c.Protocol, Host: net.JoinHostPort(desktopHost(c), strconv.Itoa(c.Port))}) {
+			err = errors.New("the Remote Desktop Credential " + res.Name + " may not be used for " + net.JoinHostPort(desktopHost(c), strconv.Itoa(c.Port)) + "; add the host to its allowed hosts")
 		}
 		done(err)
 		if err != nil {
@@ -158,8 +158,32 @@ func (m *Module) openDesktop(ctx context.Context, u platform.User, t *terminals.
 			return nil, err
 		}
 	}
-	host, port := c.Host, c.Port
-	return m.throughGateway(ctx, u, t, c, terminalID, params, func(ctx context.Context) (net.Conn, error) { return m.Jump(ctx, agentID, host, port) })
+	return m.throughGateway(ctx, u, t, c, terminalID, params, func(ctx context.Context) (net.Conn, error) { return m.reachDesktop(ctx, agentID, c) })
+}
+
+// desktopHost names where a desktop is: its host, or the server itself when
+// the connection is to the server's own desktop. It is never empty, which
+// would mean the agent's shell.
+func desktopHost(c Connection) string {
+	if c.Host != "" {
+		return c.Host
+	}
+	if c.Environment == "" {
+		return "server"
+	}
+	return strings.ToLower(c.Environment)
+}
+
+// reachDesktop connects to a desktop through the connection's agent: to a
+// host on its network, or to its own port, which its options allow.
+func (m *Module) reachDesktop(ctx context.Context, agentID string, c Connection) (net.Conn, error) {
+	if c.Host != "" {
+		return m.Jump(ctx, agentID, c.Host, c.Port)
+	}
+	if m.Tunnel == nil {
+		return nil, errors.New("Remote Access cannot reach a server's own desktop here")
+	}
+	return m.Tunnel(ctx, agentID, c.Port)
 }
 
 // throughGateway opens a desktop that dial reaches. login are the values

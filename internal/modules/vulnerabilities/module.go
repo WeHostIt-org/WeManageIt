@@ -43,6 +43,11 @@ type Module struct {
 	// Packages streams a server's package databases (agents.Module.Packages).
 	Packages func(ctx context.Context, id string, out io.Writer) error
 	Scanner  Scanner
+	// MSRCURL and NVDURL are where the advisories for Windows computers and
+	// their programs come from (windows.go); NVDWait is the time between
+	// requests to NVD, which allows five in 30 seconds.
+	MSRCURL, NVDURL string
+	NVDWait         time.Duration
 	// ArtifactSaved is told of each SBOM stored (the software inventory
 	// indexes it).
 	ArtifactSaved func(ctx context.Context, id string)
@@ -149,7 +154,10 @@ type Settings struct {
 	FullScan     string `json:"fullScan"`
 	FullScanTime string `json:"fullScanTime"`
 	FullScanDay  int    `json:"fullScanDay"`
-	Version      int    `json:"version"`
+	// SkipPrograms keeps the names and versions of programs on Windows
+	// computers from being looked up in the National Vulnerability Database.
+	SkipPrograms bool `json:"skipPrograms"`
+	Version      int  `json:"version"`
 }
 
 // Database is the scanner and the state of its advisory database.
@@ -567,7 +575,16 @@ INSERT INTO module_migrations VALUES('vulnerabilities',16);`); err != nil {
 			return nil, err
 		}
 	}
-	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1)}, tx.Commit(ctx)
+	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM module_migrations WHERE module='vulnerabilities' AND version=17)`).Scan(&applied); err != nil {
+		return nil, err
+	}
+	if !applied {
+		if _, err = tx.Exec(ctx, windowsSchema+`INSERT INTO module_migrations VALUES('vulnerabilities',17);`); err != nil {
+			return nil, err
+		}
+	}
+	return &Module{DB: db, Vault: vault, Jobs: queue, wake: make(chan struct{}, 1),
+		MSRCURL: "https://api.msrc.microsoft.com/cvrf/v3.0/", NVDURL: "https://services.nvd.nist.gov/rest/json/cves/2.0", NVDWait: 7 * time.Second}, tx.Commit(ctx)
 }
 
 func (m *Module) now() time.Time {

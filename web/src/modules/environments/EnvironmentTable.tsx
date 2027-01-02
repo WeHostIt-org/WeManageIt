@@ -84,7 +84,7 @@ export default function EnvironmentTable({
                 <td>
                   <Status
                     tone={
-                      state === "Connected"
+                      state === "Connected" || state === "Online"
                         ? "good"
                         : state === "Unreachable"
                           ? "bad"

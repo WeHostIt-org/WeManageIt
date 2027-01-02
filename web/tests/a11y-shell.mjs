@@ -406,6 +406,50 @@ for (const [width, height] of sizes) {
   await shot(page, `a11y-reading-${width}.png`);
 }
 
+// The sidebar stays still while the new header scrolls out of view and back,
+// open and collapsed, and its ground goes on up to the top of the window.
+await page.setViewportSize({ width: 1440, height: 560 });
+await open(page, errors, "#Access%20policies", "Access Policies");
+const tall = await page.addStyleTag({
+  content: "main { min-height: 2000px !important; }",
+});
+for (const collapsed of [false, true]) {
+  if (collapsed) await page.locator(".head-collapse").click();
+  await page.waitForTimeout(300);
+  const seen = [];
+  for (const y of [0, 10, 35, 60, 400, 30, 0]) {
+    seen.push(
+      await page.evaluate(async (y) => {
+        scrollTo({ top: y, behavior: "instant" });
+        await new Promise((r) =>
+          requestAnimationFrame(() => requestAnimationFrame(r)),
+        );
+        const box = (q) => document.querySelector(q).getBoundingClientRect();
+        return {
+          y: scrollY,
+          header: box(".app-header").bottom,
+          top: box(".sidebar").top,
+          height: box(".sidebar").height,
+          item: box(".sidebar nav button").top,
+        };
+      }, y),
+    );
+    if (y === 400)
+      await shot(page, `a11y-sidebar-${collapsed ? "collapsed" : "open"}.png`);
+  }
+  assert.equal(seen[4].y, 400, "the page scrolls");
+  assert.ok(seen[4].header < 0, "the header scrolls out of view");
+  assert.equal(seen[0].top, seen[0].header, "the sidebar starts under it");
+  for (const s of seen)
+    assert.deepEqual(
+      [s.top, s.height, s.item],
+      [seen[0].top, seen[0].height, seen[0].item],
+      `the sidebar moved when the page was scrolled to ${s.y}`,
+    );
+}
+await page.locator(".head-collapse").click();
+await tall.evaluate((e) => e.remove());
+
 // The classic header has the Accessibility panel: bounded, with Close and
 // Reset always in view.
 switcher = "classic";
