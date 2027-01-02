@@ -551,6 +551,24 @@ The address holds everything the list shows, so a link or the Back button brings
 
 **Ctrl+K** also finds issues by key or words, under **Work**.
 
+### Find Duplicates
+
+**Filters**, **Find Duplicates** lists issues that look like the same one, in groups, for all projects you may browse or one of them:
+
+- **Same Source**: an import made them from the same issue, for example because it was imported twice. These groups start ticked.
+- **Same Title**: open issues of the same level with the same title. Sub-tasks are compared only within one parent, so "Write tests" under ten stories is no duplicate.
+- **Similar Text**: open issues whose titles or descriptions share most of their words. Titles that differ in a number, such as "Node 3" and "Node 4", are never put together.
+
+In each group, **Keep** marks the copy that stays; one is suggested. **Not Duplicates** takes a group off the list for everyone, and **Undo** brings it back.
+
+**Clean Up Ticked** handles the other copies of every ticked group on the page:
+
+- **Move to Trash** hides them and needs Delete Issues. **Close as Duplicate** moves them through their workflow to a done status, with the resolution Duplicate and a link to the copy that is kept.
+- **Bring Over What Is Missing** adds the comments, files, links and watchers that only an extra copy has to the copy that is kept. The comments become **internal**, under their author's name. Logged work is not brought over. A copy whose security level the kept one does not have is refused, so nothing it protects is shown to more people.
+- Child issues of an extra copy always move to the copy that is kept.
+
+Each copy is cleaned up as if you had done it yourself, with your rights, history and audit entries. A copy that cannot be cleaned up stays as it was and is listed with the reason; the others go on. **Undo**, shown after a clean-up until you leave the page, restores the copies and takes back what was brought over. AI clients may not clean up duplicates.
+
 ## Dashboards
 
 **Dashboards** holds dashboards of gadgets. **Create Dashboard** names one and shares it as filters are shared; only the owner changes it. Each gadget reads a saved filter or its own WQL query, and shows only what the person looking may browse; a gadget whose saved filter is not shared with them says so.
@@ -911,7 +929,7 @@ An import goes in three steps:
 
 1. **New Import** reads the source in the background: a file of at most 64 MB (read for at most five minutes), a GitLab address, project path and a token with read_api, or a Jira address, project key and token (with the email it belongs to on Jira Cloud). Only two sources are read at once; when both slots are busy, try again shortly. The token is kept sealed while the import needs it and dropped when it is done, fails, is closed, or sits idle for 24 hours; it is never shown again. A source on a private network needs **Allow a Private Address** (audited); loopback, link-local, cloud metadata and Core's own addresses are always refused.
 2. **Check Import** is a dry run. Choose what the source's people, statuses, issue types and extra fields become, and whether milestones become versions, sprints (on a scrum board) or labels. A source person whose email matches a person's email here is shown as a suggestion; **Use Suggestions** fills them in, and only people you choose are mapped. The check lists counts, a sample of the keys issues get and the problems found, and creates nothing.
-3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. **Stop Import** stops a running import after the issue it is making.
+3. **Review Import** shows what the last check found: what is created, people nobody was chosen for, and problems. It asks for another check if you changed a choice since. **Run Import** creates the issues in the background as you, one at a time. Only one run of an import goes at once. Running a stopped import again skips the issues already made. A new import of the same source does too: **Check Import** says how many of its issues are already in Work and in which projects, and **Skip Them** is chosen. **Import Them Again** makes a second copy of each. An issue in the trash does not count as being in Work. **Stop Import** stops a running import after the issue it is making.
 
 What an imported issue keeps:
 
@@ -1046,7 +1064,7 @@ An issue's **Helpers** panel offers AI helpers once an administrator allows AI f
 
 Only the helpers you may use are shown. Ticket text is sent as data, never as instructions, and the answer is shown as plain text. Internal comments go to local models; cloud models get them only when **Let Cloud Models Read Internal Comments** is on in Work Settings, and the answer says when they were left out. A reply draft never uses internal comments, whatever the model. Up to the 30 newest comments are sent, within 20,000 bytes in all: when the ticket is long, the oldest comments are left out first.
 
-**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary. Each person runs at most 30 such searches a minute.
+**Possible Duplicates**, in the same panel, needs no AI: it lists up to 10 open issues you may browse whose text is close to the summary. To look through all issues at once, use [Find Duplicates](#find-duplicates). Each person runs at most 30 such searches a minute.
 
 **Turn a Thread Into an Issue**, in **Create Issue**, sends a pasted email thread or chat (at most 20,000 characters) and fills in the summary and description for you to check. Images and web addresses are taken out of the draft, and links keep only their text. It needs the right to create issues in the project and AI propose.
 

@@ -25643,6 +25643,45 @@ class Operations:
         """
         return self.call("GET", self._path("/api/work/issues/{issue}/duplicates", {"issue": issue}), query, None)
 
+    def find_duplicate_issues(self, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Find duplicate issues.
+
+        Groups of issues that look like the same one, among those the caller may browse in projects that are not archived; project (ID or key) keeps the groups with an issue of that project. kind is source (imported from the same issue), title (open issues with the same title) or text (open issues with close titles or descriptions); no AI model is used. keepId is the copy suggested to keep. At most 300 groups of a kind, and 20,000 issues compared by text (truncated). 20 a minute per person (429).
+
+        ``GET /api/work/duplicates`` · requires any role.
+        """
+        return self.call("GET", "/api/work/duplicates", query, None)
+
+    def clean_up_duplicates_of_issue(self, body: Any) -> Any:
+        """Clean up duplicates of an issue.
+
+        Keeps keepId and takes up to 19 extraIds away: how is trash (Delete Issues; they can be restored) or close (through the workflow to a done status, with the resolution Duplicate and a Duplicates link). Their child issues move to the kept one. copy first brings over comments (as internal), files, links, related items and watchers that only the extra copy has. Each copy is cleaned up whole or not at all, as the caller, and failures are listed. ids undo it. Not for AI clients.
+
+        ``POST /api/work/duplicates/clean`` · requires any role.
+        Body schema: ``WorkCleanDuplicatesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/clean", None, body)
+
+    def undo_clean_up_of_duplicates(self, body: Any) -> Any:
+        """Undo a clean-up of duplicates.
+
+        ids are clean-ups the caller made, at most 19. The extra copies come back, with their child issues, and what was brought over leaves the kept issue; problems says what could not be undone. Not for AI clients.
+
+        ``POST /api/work/duplicates/undo`` · requires any role.
+        Body schema: ``WorkUndoCleanupInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/undo", None, body)
+
+    def say_that_issues_are_not_duplicates(self, body: Any) -> Any:
+        """Say that issues are not duplicates.
+
+        Edit Issues permission on each of the 2 to 20 issueIds. They are no longer grouped with each other, for anyone; undo takes it back.
+
+        ``POST /api/work/duplicates/not`` · requires any role.
+        Body schema: ``WorkNotDuplicatesInput`` in the OpenAPI contract.
+        """
+        return self.call("POST", "/api/work/duplicates/not", None, body)
+
     def list_a_i_helpers_allowed_on_issue(self, issue: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List the AI helpers allowed on an issue.
 
@@ -26988,7 +27027,7 @@ class Operations:
     def check_import_dry_run(self, id: str, body: Any) -> Any:
         """Check an import (dry run).
 
-        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.
+        Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers, attachments and again), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Items another import made that are still in Work are counted (existing) and skipped, unless again is set. Creates nothing.
 
         ``POST /api/work/imports/{id}/check`` · requires any role.
         Body schema: ``WorkImportMapping`` in the OpenAPI contract.
