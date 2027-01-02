@@ -1735,6 +1735,12 @@ function ChangeLine({
         "brought the issue back from the archive"
       ) : c.field === "clone" ? (
         <>cloned it from {c.to}</>
+      ) : c.field === "duplicate" ? (
+        c.to ? (
+          <>brought over what only its duplicate {c.to} had</>
+        ) : (
+          <>took back what came from {c.from}</>
+        )
       ) : c.field === "flag" ? (
         c.to ? (
           <>flagged the issue{c.to.replace(/^Flagged/, "")}</>

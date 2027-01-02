@@ -1734,7 +1734,7 @@ func (m *Module) history(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, c := range list {
 		switch c.Field {
-		case "link", "clone", "parent":
+		case "link", "clone", "parent", "duplicate":
 			c.From, c.To = keyOf(c.From), keyOf(c.To)
 		case "components", "fixVersions", "affectedVersions":
 			c.From, c.To = parts(c.From), parts(c.To)

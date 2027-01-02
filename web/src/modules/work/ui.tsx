@@ -95,7 +95,11 @@ export function SettingsNav({
 
 /** StatusBadge shows an issue's status, with its category for colour-free
  * reading. */
-export function StatusBadge({ row }: { row: IssueRow }) {
+export function StatusBadge({
+  row,
+}: {
+  row: Pick<IssueRow, "statusName" | "statusCategory">;
+}) {
   return (
     <span className={"badge work-status " + row.statusCategory}>
       {row.statusName}

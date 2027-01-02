@@ -1542,6 +1542,7 @@ allow  /api/work/customers
 allow  /api/work/dashboards
 allow  /api/work/dashboards/{id}
 allow  /api/work/dashboards/{id}/gadgets/{gadget}
+allow  /api/work/duplicates
 allow  /api/work/fields
 allow  /api/work/filters
 allow  /api/work/filters/{id}
