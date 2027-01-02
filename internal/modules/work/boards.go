@@ -173,6 +173,10 @@ type MoveInput struct {
 	Before   string `json:"before"`
 	After    string `json:"after"`
 	Revision int    `json:"revision"`
+	// In is what the board showed when it was not its own issues, as for
+	// its cards: initiatives, none or the key of an initiative or epic. The
+	// card may then be of any project the person may browse.
+	In string `json:"in,omitempty"`
 }
 
 // maxCards is the most cards a board shows.
@@ -708,6 +712,15 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Board")
 		return
 	}
+	if in := r.URL.Query().Get("in"); in != "" {
+		out, err := m.levelCards(ctx, r, v, b, in)
+		if err != nil {
+			fail(w, err, "Issue")
+			return
+		}
+		platform.JSON(w, 200, out)
+		return
+	}
 	out := BoardView{Board: b, Sprints: []Sprint{}, Cards: []Card{}, Epics: []Epic{}, Broken: []string{}, Me: platform.CurrentUser(r).ID}
 	t := tenantOf(ctx)
 	var statusIDs []string
@@ -743,21 +756,7 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 		args = append(args, b.Config.DoneDays)
 		cond += ` AND (s.category<>'done' OR i.resolved_at IS NULL OR i.resolved_at > now()-make_interval(days=>$` + itoa(len(args)) + `))`
 	}
-	args = append(args, maxCards+1)
-	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,i.type_id::text,t.name,t.icon,i.status_id::text,s.category,i.priority,i.assignee_id,i.assignee_name,i.labels,
- COALESCE((SELECT array_agg(x::text) FROM unnest(i.component_ids) x),'{}'),to_char(i.due_date,'YYYY-MM-DD'),i.story_points::float8,i.size,i.original_estimate,
- COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at,i.flagged_at IS NOT NULL,k.n,k.done`+rowJoins+`
- LEFT JOIN work_issues e ON e.tenant_id=i.tenant_id AND e.deleted_at IS NULL AND `+v.sees("e")+`
-  AND e.id=CASE WHEN t.level<0 THEN (SELECT u.parent_id FROM work_issues u WHERE u.id=i.parent_id AND u.tenant_id=i.tenant_id) ELSE i.parent_id END
-  AND EXISTS(SELECT 1 FROM work_issue_types et WHERE et.id=e.type_id AND et.tenant_id=e.tenant_id AND et.level=1)
- CROSS JOIN LATERAL (SELECT count(*) n,count(*) FILTER (WHERE cs.category='done') done FROM work_issues c JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
-  WHERE c.parent_id=i.id AND c.tenant_id=i.tenant_id AND c.deleted_at IS NULL AND c.archived_at IS NULL AND `+v.sees("c")+`) k
- WHERE `+cond+` ORDER BY i.rank COLLATE "C",i.number LIMIT $`+itoa(len(args)), args...)
-	if err != nil {
-		fail(w, err, "Board")
-		return
-	}
-	cards, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Card])
+	cards, err := m.readCards(ctx, v, cond, args)
 	if err != nil {
 		fail(w, err, "Board")
 		return
@@ -772,11 +771,6 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(cards) > maxCards {
 		cards, out.Truncated = cards[:maxCards], true
-	}
-	for i := range cards {
-		if cards[i].Labels == nil {
-			cards[i].Labels = []string{}
-		}
 	}
 	if cards != nil {
 		out.Cards = cards
@@ -793,6 +787,35 @@ func (m *Module) cards(w http.ResponseWriter, r *http.Request) {
 	}
 	out.Columns = columnViews(b.Config.Columns, out.Cards)
 	platform.JSON(w, 200, out)
+}
+
+// readCards reads the cards of the issues (i, of type t, in status s) that
+// cond takes, in rank order, one past maxCards at most.
+func (m *Module) readCards(ctx context.Context, v Viewer, cond string, args []any) ([]Card, error) {
+	kin, err := m.kin(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	args = append(args, maxCards+1)
+	rows, err := m.DB.Query(ctx, `SELECT i.id::text,i.key,i.summary,i.type_id::text,t.name,t.icon,i.status_id::text,s.category,i.priority,i.assignee_id,i.assignee_name,i.labels,
+ COALESCE((SELECT array_agg(x::text) FROM unnest(i.component_ids) x),'{}'),to_char(i.due_date,'YYYY-MM-DD'),i.story_points::float8,i.size,i.original_estimate,
+ COALESCE(e.id::text,''),COALESCE(e.key,''),COALESCE(e.summary,''),i.rank,i.revision,i.updated_at,i.flagged_at IS NOT NULL,k.n,k.done`+rowJoins+`
+ LEFT JOIN work_issues e ON e.tenant_id=i.tenant_id AND e.deleted_at IS NULL AND `+v.sees("e")+`
+  AND e.id=CASE WHEN t.level<0 THEN (SELECT u.parent_id FROM work_issues u WHERE u.id=i.parent_id AND u.tenant_id=i.tenant_id) ELSE i.parent_id END
+  AND EXISTS(SELECT 1 FROM work_issue_types et WHERE et.id=e.type_id AND et.tenant_id=e.tenant_id AND et.level=1)
+ CROSS JOIN LATERAL (SELECT count(*) n,count(*) FILTER (WHERE cs.category='done') done FROM work_issues c JOIN work_statuses cs ON cs.id=c.status_id AND cs.tenant_id=c.tenant_id
+  WHERE c.parent_id=i.id AND c.tenant_id=i.tenant_id AND c.deleted_at IS NULL AND c.archived_at IS NULL AND `+kin("c")+`) k
+ WHERE `+cond+` ORDER BY i.rank COLLATE "C",i.number LIMIT $`+itoa(len(args)), args...)
+	if err != nil {
+		return nil, err
+	}
+	cards, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Card])
+	for i := range cards {
+		if cards[i].Labels == nil {
+			cards[i].Labels = []string{}
+		}
+	}
+	return cards, err
 }
 
 // queryCards applies a board's WQL filter and query swimlanes, each run
@@ -936,7 +959,7 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 	}
 	// p and can are the card's project, which decides what the person may do.
 	x, p, can, err := m.issue(ctx, v, in.Issue)
-	if err != nil || !slices.Contains(projects, p.ID) {
+	if err != nil || in.In == "" && !slices.Contains(projects, p.ID) {
 		fail(w, errNotFound, "Issue")
 		return
 	}
@@ -944,7 +967,14 @@ func (m *Module) moveCard(w http.ResponseWriter, r *http.Request) {
 		fail(w, err, "Issue")
 		return
 	}
-	col := b.Config.Columns[in.Column]
+	cols := b.Config.Columns
+	if in.In != "" {
+		if cols, err = m.everyStatus(ctx, cols); err != nil {
+			fail(w, err, "Board")
+			return
+		}
+	}
+	col := cols[in.Column]
 	moved := false
 	if !slices.Contains(col.StatusIDs, x.statusID) {
 		if !can["transition"] {

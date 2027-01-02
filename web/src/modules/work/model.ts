@@ -1247,6 +1247,28 @@ export type Epic = {
   estimate: number;
 };
 
+/** OutlineItem is an initiative or epic beside a project's board. */
+export type OutlineItem = {
+  id: string;
+  key: string;
+  projectId: string;
+  projectKey: string;
+  summary: string;
+  typeName: string;
+  typeIcon: string;
+  /** 1 is an epic, 2 an initiative. */
+  level: number;
+  statusName: string;
+  statusCategory: Status["category"];
+  parentId: string;
+  revision: number;
+  /** Its child issues the person may see. */
+  open: number;
+  done: number;
+  canEdit: boolean;
+};
+export type Outline = { items: OutlineItem[]; truncated: boolean };
+
 export type Backlog = {
   sprints: (Sprint & { items: IssueRow[] })[];
   backlog: IssuePage;
@@ -1322,10 +1344,13 @@ const q = (o: Record<string, string | number | undefined>) => {
 
 export const boardApi = {
   list: (project = "") => api<Board[]>("/work/boards" + q({ project })),
-  cards: (id: string, sprint = "") =>
+  /** at is a level above the issues: initiatives, none or an issue's key. */
+  cards: (id: string, sprint = "", at = "") =>
     api<BoardView>(
-      `/work/boards/${encodeURIComponent(id)}/cards` + q({ sprint }),
+      `/work/boards/${encodeURIComponent(id)}/cards` + q({ sprint, in: at }),
     ),
+  outline: (project: string) =>
+    api<Outline>(`/work/projects/${encodeURIComponent(project)}/outline`),
   move: (
     id: string,
     body: {
@@ -1334,6 +1359,8 @@ export const boardApi = {
       before?: string;
       after?: string;
       revision: number;
+      /** in is what the board shows, when not its own issues. */
+      in?: string;
     },
   ) => api<void>(`/work/boards/${encodeURIComponent(id)}/move`, "POST", body),
   sprints: (id: string, state = "") =>

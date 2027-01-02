@@ -25784,6 +25784,15 @@ class Operations:
         """
         return self.call("PUT", self._path("/api/work/projects/{project}/workflows", {"project": project}), None, body)
 
+    def read_project_s_initiatives_and_epics(self, project: str, query: Optional[Mapping[str, Any]] = None) -> Any:
+        """Read a project's initiatives and epics.
+
+        Browse permission. The project's issues of the levels above standard issues, the epics of other projects its initiatives hold, and the initiatives of other projects that hold its epics, each with its child issues counted as open and done: only what the caller may browse. An epic that is done and in no initiative is left out. canEdit says whether the caller may give an item another parent (change the issue's parentId). At most 2,000 items (truncated).
+
+        ``GET /api/work/projects/{project}/outline`` · requires any role.
+        """
+        return self.call("GET", self._path("/api/work/projects/{project}/outline", {"project": project}), query, None)
+
     def list_boards(self, query: Optional[Mapping[str, Any]] = None) -> Any:
         """List boards.
 
@@ -25825,7 +25834,7 @@ class Operations:
     def read_board_s_cards(self, id: str, query: Optional[Mapping[str, Any]] = None) -> Any:
         """Read a board's cards.
 
-        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. At most 5,000 cards (truncated).
+        Browse permission. The cards in rank order with column counts and limits passed. A scrum board shows its active sprint, or the active one sprint names (sprints lists them); a kanban board hides done cards older than its done days. in shows a level above the issues in the same columns instead: initiatives (the project's), none (its epics in no initiative), or the key of an initiative or epic for what it holds, also in other projects the caller may browse; statuses the board does not name stand in a column of their category, and the board's filter, limits and sprint do not apply. At most 5,000 cards (truncated).
 
         ``GET /api/work/boards/{id}/cards`` · requires any role.
         """
@@ -25834,7 +25843,7 @@ class Operations:
     def move_card(self, id: str, body: Any) -> Any:
         """Move a card.
 
-        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it.
+        Moves a card to a column (by index) with the first transition the caller may use to one of its statuses, then ranks it before or after another card of its project (Edit Issues). 409 when the card changed (revision), no transition leads there, or the transition needs an approval or fields: open the issue to use it. in is what the board showed, as for its cards, when that was not its own issues.
 
         ``POST /api/work/boards/{id}/move`` · requires any role.
         Body schema: ``WorkMoveInput`` in the OpenAPI contract.

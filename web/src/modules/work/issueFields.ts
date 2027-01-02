@@ -3,7 +3,8 @@
 import type { IssueType, Project, Sprint } from "./model";
 
 /** parentTypes are the types one level above an issue at a level, among
- * those its project uses: a sub-task's parent is a standard issue. */
+ * those its project uses: a sub-task's parent is a standard issue. What is
+ * above an epic may be of another project, so any type will do. */
 export function parentTypes(
   types: IssueType[],
   level: number,
@@ -11,14 +12,18 @@ export function parentTypes(
 ) {
   const above = level < 0 ? 0 : level + 1;
   return types.filter(
-    (t) => t.level === above && !t.archived && projectTypeIds.includes(t.id),
+    (t) =>
+      t.level === above &&
+      !t.archived &&
+      (above > 1 || projectTypeIds.includes(t.id)),
   );
 }
 
 const quote = (s: string) => `"${s.replace(/["\\]/g, " ")}"`;
 
 /** parentQuery is the WQL that finds parents to offer, by key, by the number
- * in the project's keys, or by words. project is its key. */
+ * in the project's keys, or by words. project is its key; initiatives are
+ * offered from every project. */
 export function parentQuery(project: string, types: IssueType[], text = "") {
   const words = text.trim();
   const key = isKey(words)
@@ -28,7 +33,10 @@ export function parentQuery(project: string, types: IssueType[], text = "") {
       : "";
   const summary = `summary ~ ${quote(words)}`;
   return (
-    `project = ${quote(project)} AND type IN (${types.map((t) => quote(t.name)).join(", ")})` +
+    (types.every((t) => t.level > 1)
+      ? ""
+      : `project = ${quote(project)} AND `) +
+    `type IN (${types.map((t) => quote(t.name)).join(", ")})` +
     (!words
       ? ""
       : key
