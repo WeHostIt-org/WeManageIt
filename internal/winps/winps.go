@@ -71,6 +71,9 @@ func Stream(ctx context.Context, name string, args any, said func(string), out a
 	if Shell == "" {
 		return errors.New("This needs Windows")
 	}
+	if refusedHere() {
+		return ErrTest
+	}
 	script, err := Script(name)
 	if err != nil {
 		return err

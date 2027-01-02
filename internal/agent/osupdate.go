@@ -14,6 +14,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/winps"
 )
 
 var upgradeable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9+._:~-]{0,127}$`)
@@ -51,6 +52,9 @@ func (c *Client) osUpdate(ctx context.Context, task agentprotocol.Task, out io.W
 	}
 	run := c.osCommand
 	if run == nil {
+		if winps.UnderTest() {
+			return winps.ErrTest
+		}
 		run = exec.CommandContext
 	}
 	for _, args := range commands {
@@ -100,6 +104,9 @@ func (c *Client) osReboot(ctx context.Context, out io.Writer) error {
 	}
 	run := c.osCommand
 	if run == nil {
+		if winps.UnderTest() {
+			return winps.ErrTest
+		}
 		run = exec.CommandContext
 	}
 	fmt.Fprintf(out, "$ %v\n", args)
