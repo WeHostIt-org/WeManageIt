@@ -3,7 +3,7 @@
 **Vulnerabilities** finds known vulnerabilities (CVEs and other advisories) in two places:
 
 - the images your containers run
-- the operating system packages of servers with the WeManageIt agent
+- the operating system packages of servers with the WeManageIt agent, and [Windows computers](WINDOWS.md#vulnerabilities) with their common programs
 
 WeManageIt makes an SBOM (software bill of materials) for each image and server. It matches the SBOMs against an advisory database and keeps every finding with its evidence and history.
 
@@ -611,6 +611,8 @@ Each scan records the database it used.
 
 SBOMs are always made without network access, using Trivy's offline mode. Java archives are identified from their metadata only, since the Java index is not downloaded.
 
+Windows is matched by WeManageIt itself and not by Trivy. Microsoft's documents are downloaded with the database, and on a scan when they are older than a day. Upload them one month at a time where there is no internet access (`POST /api/vulnerabilities/intel?feed=msrc`).
+
 ## Scanners
 
 Trivy (0.74.0 in the server image) is the scanner, behind a versioned adapter (`trivy/1`) that runs it and reads its reports. Other installs can put `trivy` on PATH or set `TRIVY_BINARY`. Every scan and piece of evidence records the scanner version, adapter and database, so results can be traced and compared.
@@ -625,6 +627,7 @@ Grype was evaluated and is not supported: it does not read the source-package na
 | Scan | Images used by containers (default) or every image on the server |
 | Stale after | Hours before results are marked stale (1–8760, default 72) |
 | Download the advisory database when it is due | Automatic downloads (on by default; off for offline installations) |
+| Look up common programs on Windows computers | Sends their names and versions to the National Vulnerability Database (on by default). Needs automatic downloads |
 | Database mirror | Registry repository for downloads |
 | Full Scan | Off, Daily (default) or Weekly: scans every reachable server on a schedule (see [Scans](#scans)) |
 | Full Scan Time, Full Scan Day | When the full scan starts, in the instance time zone (default 03:00), and its day when weekly |

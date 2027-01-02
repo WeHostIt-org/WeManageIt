@@ -1,0 +1,307 @@
+# The tables of the agent's Windows installer (MSI), which
+# scripts/package-agent-msi.sh turns into one with msitools. A blank line
+# ends a table; its first three lines are the columns, their types and the
+# table with its keys, as in Microsoft's IDT files, with ~ between fields.
+#
+# The MSI keeps its own copy of the program in Setup, and runs it as
+# "service install --if-needed". That puts the agent in place as the install
+# command does, so the agent can upgrade itself without Windows Installer
+# putting the old program back.
+#
+#   By hand: open it and paste the code from Connect Environment.
+#   Group Policy, Intune and others: msiexec /i FILE /qn CODE=...
+
+PropertyId~Value
+i2~l255
+_SummaryInformation~PropertyId
+1~1252
+2~Installation Database
+3~WeManageIt Agent
+4~WeManageIt Project
+5~Installer
+7~@TEMPLATE@;1033
+9~@PACKAGE@
+12~1980/01/01 00:00:00
+13~1980/01/01 00:00:00
+14~500
+15~2
+18~WeManageIt
+19~2
+
+Property~Value
+s72~l0
+Property~Property
+UpgradeCode~{5D0F5A0E-6D0E-4B57-9A52-0F4D8B1F6C21}
+ProductCode~@PRODUCT@
+ProductName~WeManageIt Agent
+ProductVersion~@VERSION@
+ProductLanguage~1033
+Manufacturer~WeManageIt Project
+ALLUSERS~1
+ARPNOMODIFY~1
+ARPNOREPAIR~1
+ARPHELPLINK~https://wemanageit.net
+DefaultUIFont~Normal
+ErrorDialog~ErrorDlg
+SecureCustomProperties~CODE;AGENTSERVICE;OLDERFOUND;NEWERFOUND
+MsiHiddenProperties~CODE
+
+Directory~Directory_Parent~DefaultDir
+s72~S72~l255
+Directory~Directory
+TARGETDIR~~SourceDir
+ProgramFiles64Folder~TARGETDIR~.
+INSTALLDIR~ProgramFiles64Folder~WMIAGENT|WeManageIt Agent
+SETUPDIR~INSTALLDIR~Setup
+
+Component~ComponentId~Directory_~Attributes~Condition~KeyPath
+s72~S38~s72~i2~S255~S72
+Component~Component
+Setup~{C7F7D0E5-5E0B-4D5B-8A4F-7A3A3C1F5E02}~SETUPDIR~256~~SetupExe
+
+Feature~Feature_Parent~Title~Description~Display~Level~Directory_~Attributes
+s38~S38~L64~L255~I2~i2~S72~i2
+Feature~Feature
+Agent~~WeManageIt Agent~~1~1~~0
+
+Feature_~Component_
+s38~s72
+FeatureComponents~Feature_~Component_
+Agent~Setup
+
+File~Component_~FileName~FileSize~Version~Language~Attributes~Sequence
+s72~s72~l255~i4~S72~S20~I2~i4
+File~File
+SetupExe~Setup~AGENTSET.EXE|wemanageit-agent-setup.exe~@SIZE@~~~16896~1
+
+DiskId~LastSequence~DiskPrompt~Cabinet~VolumeLabel~Source
+i2~i4~L64~S255~S32~S72
+Media~DiskId
+1~1~~#agent.cab~~
+
+Condition~Description
+s255~l255
+LaunchCondition~Condition
+Installed OR VersionNT64 >= 603~The agent needs 64-bit Windows 10 version 1809, Windows Server 2019, or newer.
+Installed OR UILevel >= 5 OR CODE OR AGENTSERVICE~This installer needs CODE=..., the code that Connect Environment in WeManageIt shows, to connect this computer.
+
+UpgradeCode~VersionMin~VersionMax~Language~Attributes~Remove~ActionProperty
+s38~S20~S20~S255~i4~S255~s72
+Upgrade~UpgradeCode~VersionMin~VersionMax~Language~Attributes
+{5D0F5A0E-6D0E-4B57-9A52-0F4D8B1F6C21}~~@VERSION@~~512~~OLDERFOUND
+{5D0F5A0E-6D0E-4B57-9A52-0F4D8B1F6C21}~@VERSION@~~~2~~NEWERFOUND
+
+Property~Signature_
+s72~s72
+AppSearch~Property~Signature_
+AGENTSERVICE~AgentService
+
+Signature_~Root~Key~Name~Type
+s72~i2~l255~S255~I2
+RegLocator~Signature_
+AgentService~2~SYSTEM\CurrentControlSet\Services\WeManageItAgent~ImagePath~18
+
+Signature~FileName~MinVersion~MaxVersion~MinSize~MaxSize~MinDate~MaxDate~Languages
+s72~s255~S20~S20~I4~I4~I4~I4~S255
+Signature~Signature
+
+Action~Type~Source~Target~ExtendedType
+s72~i2~S72~L0~I4
+CustomAction~Action
+StopNewer~19~~A newer version of the WeManageIt Agent is already installed.~
+SetUpAgent~11282~SetupExe~service install --if-needed "--code=[CODE]"~
+RemoveAgent~3154~SetupExe~service uninstall~
+
+Action~Condition~Sequence
+s72~S255~I2
+InstallExecuteSequence~Action
+FindRelatedProducts~~25
+AppSearch~~50
+StopNewer~NEWERFOUND AND NOT Installed~60
+LaunchConditions~~100
+ValidateProductID~~700
+CostInitialize~~800
+FileCost~~900
+CostFinalize~~1000
+InstallValidate~~1400
+InstallInitialize~~1500
+RemoveExistingProducts~~1501
+ProcessComponents~~1600
+UnpublishFeatures~~1800
+RemoveAgent~REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE~3490
+RemoveFiles~~3500
+InstallFiles~~4000
+SetUpAgent~NOT REMOVE~4100
+RegisterUser~~6000
+RegisterProduct~~6100
+PublishFeatures~~6300
+PublishProduct~~6400
+InstallFinalize~~6600
+
+Action~Condition~Sequence
+s72~S255~I2
+InstallUISequence~Action
+FatalDlg~~-3
+CancelledDlg~~-2
+DoneDlg~~-1
+FindRelatedProducts~~25
+AppSearch~~50
+StopNewer~NEWERFOUND AND NOT Installed~60
+LaunchConditions~~100
+ValidateProductID~~700
+CostInitialize~~800
+FileCost~~900
+CostFinalize~~1000
+ConnectDlg~NOT Installed~1100
+RemoveDlg~Installed AND NOT RESUME AND NOT Preselected~1110
+ProgressDlg~~1280
+ExecuteAction~~1300
+
+Action~Condition~Sequence
+s72~S255~I2
+AdminExecuteSequence~Action
+CostInitialize~~800
+FileCost~~900
+CostFinalize~~1000
+InstallValidate~~1400
+InstallInitialize~~1500
+InstallAdminPackage~~3900
+InstallFiles~~4000
+InstallFinalize~~6600
+
+Action~Condition~Sequence
+s72~S255~I2
+AdvtExecuteSequence~Action
+CostInitialize~~800
+CostFinalize~~1000
+InstallValidate~~1400
+InstallInitialize~~1500
+PublishFeatures~~6300
+PublishProduct~~6400
+InstallFinalize~~6600
+
+Action~Description~Template
+s72~L0~L0
+ActionText~Action
+InstallFiles~Copying the agent~
+SetUpAgent~Setting up the agent and connecting to WeManageIt~
+RemoveAgent~Stopping and removing the agent~
+RemoveExistingProducts~Removing the older installer~
+
+Error~Message
+i2~L0
+Error~Error
+1722~The agent could not be set up, so nothing was installed. Check that the code is complete, was not used before and has not expired, and that this computer reaches WeManageIt over HTTPS. Details: %ProgramData%\WeManageIt Agent\setup.log
+
+TextStyle~FaceName~Size~Color~StyleBits
+s72~s32~i2~I4~I2
+TextStyle~TextStyle
+Normal~Segoe UI~9~~
+Title~Segoe UI~13~~
+
+Key~Text
+s72~L255
+UIText~Key
+bytes~bytes
+KB~KB
+MB~MB
+GB~GB
+
+Dialog~HCentering~VCentering~Width~Height~Attributes~Title~Control_First~Control_Default~Control_Cancel
+s72~i2~i2~i2~i2~I4~L128~s50~S50~S50
+Dialog~Dialog
+ConnectDlg~50~50~370~230~3~[ProductName]~Code~Install~Cancel
+RemoveDlg~50~50~370~230~3~[ProductName]~Remove~Cancel~Cancel
+ProgressDlg~50~50~370~230~1~[ProductName]~Cancel~Cancel~Cancel
+DoneDlg~50~50~370~230~3~[ProductName]~Finish~Finish~Finish
+FatalDlg~50~50~370~230~3~[ProductName]~Finish~Finish~Finish
+CancelledDlg~50~50~370~230~3~[ProductName]~Finish~Finish~Finish
+NeedCodeDlg~50~10~260~85~3~[ProductName]~OK~OK~OK
+CancelDlg~50~10~260~85~3~[ProductName]~No~No~No
+ErrorDlg~50~10~270~135~65539~[ProductName]~ErrorText~~
+
+Dialog_~Control~Type~X~Y~Width~Height~Attributes~Property~Text~Control_Next~Help
+s72~s50~s20~i2~i2~i2~i2~I4~S50~L0~S50~L50
+Control~Dialog_~Control
+ConnectDlg~Title~Text~20~16~330~22~196611~~{\Title}Connect This Computer~~
+ConnectDlg~About~Text~20~46~330~40~196611~~In WeManageIt, open Connect Environment or Add Device, and copy the code it shows for this installer. A code connects one computer.~~
+ConnectDlg~CodeLabel~Text~20~94~330~12~3~~&Code~Code~
+ConnectDlg~Code~Edit~20~108~330~18~3~CODE~{4000}~Install~
+ConnectDlg~Present~Text~20~134~330~36~196610~~This computer already runs the agent. Leave the code empty to update it: it keeps its connection and options.~~
+ConnectDlg~Line~Line~0~194~370~0~1~~~~
+ConnectDlg~Install~PushButton~228~204~62~17~3~~&Install~Cancel~
+ConnectDlg~Cancel~PushButton~296~204~62~17~3~~Cancel~Code~
+RemoveDlg~Title~Text~20~16~330~22~196611~~{\Title}Remove the Agent~~
+RemoveDlg~About~Text~20~46~330~60~196611~~The agent is installed on this computer. Removing it disconnects the computer from WeManageIt. Revoke the server there too.~~
+RemoveDlg~Line~Line~0~194~370~0~1~~~~
+RemoveDlg~Remove~PushButton~228~204~62~17~3~~&Remove~Cancel~
+RemoveDlg~Cancel~PushButton~296~204~62~17~3~~Cancel~Remove~
+ProgressDlg~Title~Text~20~16~330~22~196611~~{\Title}Working~~
+ProgressDlg~About~Text~20~46~330~30~196611~~This takes up to two minutes, because the agent connects to WeManageIt before the installer ends.~~
+ProgressDlg~ActionText~Text~20~88~330~12~3~~~~
+ProgressDlg~Bar~ProgressBar~20~104~330~10~65537~~Progress~~
+ProgressDlg~Line~Line~0~194~370~0~1~~~~
+ProgressDlg~Cancel~PushButton~296~204~62~17~3~~Cancel~~
+DoneDlg~Title~Text~20~16~330~22~196611~~{\Title}Done~~
+DoneDlg~Connected~Text~20~46~330~60~196610~~The agent runs on this computer. If WeManageIt asks for approval, an administrator approves it under Servers.~~
+DoneDlg~Removed~Text~20~46~330~60~196610~~The agent is removed. Its data is still in %ProgramData%\WeManageIt Agent.~~
+DoneDlg~Line~Line~0~194~370~0~1~~~~
+DoneDlg~Finish~PushButton~296~204~62~17~3~~&Finish~~
+FatalDlg~Title~Text~20~16~330~22~196611~~{\Title}The Agent Was Not Changed~~
+FatalDlg~About~Text~20~46~330~70~196611~~Something went wrong, and this computer is as it was before. Details are in %ProgramData%\WeManageIt Agent\setup.log.~~
+FatalDlg~Line~Line~0~194~370~0~1~~~~
+FatalDlg~Finish~PushButton~296~204~62~17~3~~&Finish~~
+CancelledDlg~Title~Text~20~16~330~22~196611~~{\Title}Cancelled~~
+CancelledDlg~About~Text~20~46~330~40~196611~~Nothing was changed on this computer.~~
+CancelledDlg~Line~Line~0~194~370~0~1~~~~
+CancelledDlg~Finish~PushButton~296~204~62~17~3~~&Finish~~
+NeedCodeDlg~Text~Text~20~15~220~30~131075~~Paste the code from WeManageIt first. Connect Environment and Add Device show it.~~
+NeedCodeDlg~OK~PushButton~178~57~62~17~3~~&OK~~
+CancelDlg~Text~Text~20~15~220~30~131075~~Stop now? Nothing will be changed on this computer.~~
+CancelDlg~Yes~PushButton~110~57~62~17~3~~&Yes~No~
+CancelDlg~No~PushButton~178~57~62~17~3~~&No~Yes~
+ErrorDlg~ErrorText~Text~20~15~230~80~131075~~~~
+ErrorDlg~A~PushButton~100~108~62~17~3~~Cancel~~
+ErrorDlg~C~PushButton~100~108~62~17~3~~Cancel~~
+ErrorDlg~I~PushButton~100~108~62~17~3~~Ignore~~
+ErrorDlg~N~PushButton~100~108~62~17~3~~No~~
+ErrorDlg~O~PushButton~100~108~62~17~3~~OK~~
+ErrorDlg~R~PushButton~100~108~62~17~3~~Retry~~
+ErrorDlg~Y~PushButton~100~108~62~17~3~~Yes~~
+
+Dialog_~Control_~Event~Argument~Condition~Ordering
+s72~s50~s50~s255~S255~I2
+ControlEvent~Dialog_~Control_~Event~Argument~Condition
+ConnectDlg~Install~SpawnDialog~NeedCodeDlg~NOT CODE AND NOT AGENTSERVICE~1
+ConnectDlg~Install~EndDialog~Return~CODE OR AGENTSERVICE~2
+NeedCodeDlg~OK~EndDialog~Return~1~1
+ConnectDlg~Cancel~SpawnDialog~CancelDlg~1~1
+RemoveDlg~Remove~Remove~ALL~1~1
+RemoveDlg~Remove~EndDialog~Return~1~2
+RemoveDlg~Cancel~EndDialog~Exit~1~1
+ProgressDlg~Cancel~SpawnDialog~CancelDlg~1~1
+DoneDlg~Finish~EndDialog~Return~1~1
+FatalDlg~Finish~EndDialog~Exit~1~1
+CancelledDlg~Finish~EndDialog~Exit~1~1
+CancelDlg~Yes~EndDialog~Exit~1~1
+CancelDlg~No~EndDialog~Return~1~1
+ErrorDlg~A~EndDialog~ErrorAbort~1~1
+ErrorDlg~C~EndDialog~ErrorCancel~1~1
+ErrorDlg~I~EndDialog~ErrorIgnore~1~1
+ErrorDlg~N~EndDialog~ErrorNo~1~1
+ErrorDlg~O~EndDialog~ErrorOk~1~1
+ErrorDlg~R~EndDialog~ErrorRetry~1~1
+ErrorDlg~Y~EndDialog~ErrorYes~1~1
+
+Dialog_~Control_~Action~Condition
+s72~s50~s50~s255
+ControlCondition~Dialog_~Control_~Action~Condition
+ConnectDlg~Present~Show~AGENTSERVICE
+DoneDlg~Connected~Show~NOT (REMOVE="ALL")
+DoneDlg~Removed~Show~REMOVE="ALL"
+
+Dialog_~Control_~Event~Attribute
+s72~s50~s50~s50
+EventMapping~Dialog_~Control_~Event
+ProgressDlg~ActionText~ActionText~Text
+ProgressDlg~Bar~SetProgress~Progress

@@ -66,6 +66,8 @@ A run, in order:
 
 It **succeeds** only when the upgraded packages are no longer pending, a restart it made left nothing asking for another, and the Procedure succeeded. Each run keeps its **evidence**: the gate's verdict, packages upgraded and still pending, whether the server asked for a restart, boot times before and after, the Procedure's execution and result. The latest check is replaced by the run's last one.
 
+Windows computers use the same plans with Windows Update: see [Windows](WINDOWS.md#updates).
+
 Upgrading and restarting need the agent's `-host-root` and `-os-updates`. In a container, the restart runs `systemctl --no-block reboot` through `chroot`, so the host root must be mounted recursively (`/:/host:rslave`) for the host's `/run/systemd` to be reachable. A server that goes down before the agent confirms the restart is judged by its boot time.
 
 ## Server pages
@@ -125,7 +127,7 @@ See the [OpenAPI contract](openapi.json):
 
 `internal/hostinfo` tests cover PCI parsing and name resolution, disk filtering and partitions, directory listing order, traversal/symlink escape refusal, size limits and path validation using fake sysfs trees. `internal/agent` tests cover the agent's `-host-root` gate and a real host request over the signed transport. `internal/modules/hosts` PostgreSQL tests cover details parsing, the Core switch, role enforcement, path validation, error mapping, older-agent detection and audit records. `web/tests/hosts.mjs` (`npm run test:hosts`) checks real engine details from a Docker API fixture. It drives the host-management UI with Playwright route fixtures standing in for an agent, so it does not exercise a real host.
 
-`internal/server` `TestHostPackageUpdates` runs reviewed package updates through a real agent with a stand-in package manager and `systemctl`, restarting the agent with a new boot time: validation, required windows, scheduling, cancelling and the window scheduler, the upgrade, restart and verification, a failing Procedure, stale plans and the evidence. `web/tests/backup-policies.mjs` drives the plan review, run and evidence on the Hosts page.
+`internal/server` `TestHostPackageUpdates` runs reviewed package updates through a real agent with a stand-in package manager and `systemctl`, restarting the agent with a new boot time: validation, required windows, scheduling, cancelling and the window scheduler, the upgrade, restart and verification, a failing Procedure, stale plans and the evidence. `TestWindowsUpdates` does the same for a Windows server with stand-ins for Windows Update (it needs `pwsh`). `web/tests/backup-policies.mjs` drives the plan review, run and evidence on the Hosts page.
 
 Live acceptance of package updates (`HOSTPKG-LIVE`) still requires real Debian/Ubuntu, RHEL-family, Alpine and SUSE servers: real upgrades, a real restart through `chroot` from a container agent and from a native agent, and a slow or failed restart.
 

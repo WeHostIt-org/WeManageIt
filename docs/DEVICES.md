@@ -28,6 +28,7 @@ Read once a day, or as often as **Settings** says, and when you choose **Read No
 - system, kernel, start time, and whether a restart is needed and why
 - vendor, model, serial number, processor, memory, disks and battery
 - whether the disks are encrypted and Secure Boot is on
+- on Windows also the edition and version, drives, BitLocker, TPM, Microsoft Defender or another antivirus, the firewall, local administrators and Remote Desktop: see [Windows](WINDOWS.md)
 - installed packages, services, who is signed in, and network addresses, if the device shares them
 
 A part the device does not share, or could not read, says so. It never shows as empty. What a device reports is cut to a size limit and cleaned before it is stored, because a device could send anything.
@@ -84,7 +85,7 @@ A policy belongs to groups and says how each of their devices stands:
 | Kind | Asks |
 | --- | --- |
 | Software | Which packages must be installed, with a lowest version if you like, and which must not |
-| Security | Encrypted disks, Secure Boot, no waiting security update, no waiting restart |
+| Security | Encrypted disks, Secure Boot, no waiting security update, no waiting restart; on Windows also an antivirus that is on and up to date, a firewall on every network, and a version that Microsoft still updates |
 | Baseline | The device still matches its approved [Compliance](COMPLIANCE.md) baseline |
 | Script | An [Action](ACTIONS.md) that runs on Server hosts has succeeded there in its deployed version |
 
@@ -155,27 +156,25 @@ These facts are written down in the [Inventory](INVENTORY.md): **Open** goes to 
 
 ## Other Operating Systems
 
-Agents for Windows, macOS and mobile systems are not part of this release. The parts below are made so that they can be added without changing Core's pages, policies or records.
+[Windows](WINDOWS.md) has an agent. Agents for macOS and mobile systems are not part of this release. The parts below are made so that they can be added without changing Core's pages, policies or records.
 
 **How Core talks to a device.** Core sends typed commands with a version: `capabilities.read`, `inventory.read`, `ownership.write`, `assist.start`, `assist.read` and `assist.stop`. No command carries a shell command line. The agent answers which commands it knows, in which version, whether each would run now, and why not. An agent that gets a newer version than it speaks says so, and Core asks again in the older one. An inventory names nothing that only one system has; the rest goes in free attributes.
 
 **What each system needs.**
 
-| | Windows | macOS | Mobile |
-| --- | --- | --- | --- |
-| Runs as | A service, signed, installed by an MSI | A launch daemon, signed and notarised | Not an agent: the system's own management protocol and a push certificate |
-| Inventory | WMI and the registry | `system_profiler` and installer receipts | What the protocol reports |
-| Encryption | BitLocker | FileVault | Reported by the system |
-| Updates | Windows Update Agent, `winget` for applications | `softwareupdate` | The system's update command |
-| Scripts | PowerShell with a constrained account | `zsh` through Actions | None |
-| Assistance | The system's capture API, with consent in the session of the person | Needs the person to allow Screen Recording once | None |
+| | macOS | Mobile |
+| --- | --- | --- |
+| Runs as | A launch daemon, signed and notarised | Not an agent: the system's own management protocol and a push certificate |
+| Inventory | `system_profiler` and installer receipts | What the protocol reports |
+| Encryption | FileVault | Reported by the system |
+| Updates | `softwareupdate` | The system's update command |
+| Scripts | `zsh` through Actions | None |
+| Assistance | Needs the person to allow Screen Recording once | None |
 
 **In which order.**
 
-1. Windows inventory and policies, which only read.
-2. Windows updates in patch runs, with the same review, order and hours.
-3. macOS inventory, policies and updates.
-4. Scripts and assistance on both, each with its own security review.
-5. Mobile systems, as a separate service, because they need a vendor account and accept no agent.
+1. macOS inventory, policies and updates.
+2. Scripts and assistance there, each with its own security review.
+3. Mobile systems, as a separate service, because they need a vendor account and accept no agent.
 
 Each step needs signed builds and updates of the agent for that system, tests on real versions of it, and the privacy rules above.

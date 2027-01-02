@@ -145,7 +145,7 @@ The **Networks** tab is the address registry. A network has a CIDR, a gateway, D
 
 ## Creating a guest
 
-**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, **Console Login** (off by default, see [below](#console-login)), **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
+**Create** asks for the kind (virtual machine or LXC container), profile, template (a virtual machine template, or a container template such as `local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst`), node, storage, bridge and VLAN, cores, memory and disk, tags, name, address (DHCP, static, or the next free address of a pool), SSH keys and extra cloud-init, for a Windows template whether to install the agent ([Windows guests](#windows-guests)), **Console Login** (off by default, see [below](#console-login)), **Backup Job** (administrators: a Proxmox backup job from the Backups tab), and **Expose**: internal only (the default), or an app published through a connected proxy, private behind a sign-in or public with a reason ([Expose through the proxy](PROXMOX.md#expose-through-the-proxy)). The exposure is checked, rights included, before anything is made, and applied once the guest exists.
 
 **Dry Run** shows the plan: each action in order, the address, the profile's steps and which are skipped (a step WeManageIt runs, such as the agent enrolment, shows **Runs at Create**: it makes its values, such as `agent.install`, when the guest fetches its script, so the dry run does not count them as missing), warnings (another guest with the same name, no agent on the node) and the bootstrap script with secrets masked. To create, type the guest's name; creating needs a recent sign-in and passes the Change Calendar. It runs as an execution:
 
@@ -167,9 +167,32 @@ A new guest has no password, so its console is of no use when the network or SSH
 | ------------------------------------------------ | -------------------------------------------------------------------------- |
 | Container                                        | `root`                                                                     |
 | Virtual machine with a profile and snippet storage | `root`, set by cloud-init 22.3 or newer; the snippet holds only its bcrypt hash |
+| Windows virtual machine                          | `Administrator`, the built-in administrator                                |
 | Any other virtual machine                        | The template's cloud-init user, or the image's own user, such as `debian`  |
 
 It does not turn on password sign-in over SSH; the image's own setting stays. A profile with a break-glass step replaces the password with a new one for `root` once the guest reports the step applied it. The [Create Proxmox Guest](flow-nodes/create-proxmox-guest.md) step of a Flow does not offer it.
+
+### Windows guests
+
+A template whose system in Proxmox is a Windows one (**Options > OS Type**) makes a Windows guest. Profiles, SSH keys and cloud-init are for Linux, so the form refuses them for it. Instead, WeManageIt sets the guest up through the QEMU guest agent once Windows is up:
+
+1. Wait until Windows has finished its own setup, up to 45 minutes. When the guest agent does not answer within 10 minutes, the execution says so and leaves the guest as the template made it.
+2. Set the password of the built-in administrator, with **Console Login**. Sign in as `Administrator`, or what that account is called in the language of Windows; the execution names it.
+3. Set the address and DNS servers, unless the address is from DHCP.
+4. Extend drive C: to the disk's new size. A recovery partition behind C: stands in the way of that, so leave it out of the template or put it first.
+5. Name the computer after the guest. Windows takes names of up to 15 characters.
+6. With **Install the WeManageIt Agent**, install it with Host Management, Host Scripts, the terminal and Windows updates on. Approve it on the **Servers** page, as any Server. This needs Core's public HTTPS address in Settings.
+7. Restart, for the name.
+
+What one of these steps could not do is in the execution, and the others still run. Passwords and the agent's key never appear on a command line in the guest. The guest keeps the template's kind of network card and disk, because Windows has the drivers for those. Creating on the same cluster waits until the setup has ended.
+
+To make the template:
+
+1. Install Windows in a virtual machine, with the [VirtIO drivers](https://pve.proxmox.com/wiki/Windows_VirtIO_Drivers) for its disk and network card. Windows 11 and Server 2025 also want UEFI and a TPM.
+2. Install the VirtIO guest tools, which bring the QEMU guest agent, and turn **QEMU Guest Agent** on under **Options**.
+3. Install the updates and programs that every guest should have, but not the WeManageIt agent.
+4. Run `C:\Windows\System32\Sysprep\sysprep.exe /generalize /oobe /shutdown /unattend:C:\unattend.xml`, with an answer file that skips the questions of the first start. Without one, Windows waits for somebody at its console. Without Sysprep, every guest has the same identity, which Active Directory and WSUS do not take.
+5. Convert the machine to a template.
 
 ## The bootstrap script
 
@@ -218,5 +241,7 @@ Everything on the tab is in the API (`/api/proxmox-provisioning/…`, `POST /api
 - **MCP**: AI clients get read tools only, `wmi_proxmox_plan_guest` (the plan, creating nothing) and `wmi_proxmox_list_provisions` (recent creations), in the **Proxmox** domain. No AI tool creates a guest ([MCP](MCP.md)).
 
 ## Verification
+
+`TestProxmoxWindowsGuest` in `internal/server` makes a Windows guest on a simulated Proxmox VE and runs its setup script in PowerShell 7 with stand-ins for Windows; it has not run on a real Windows guest.
 
 `TestProxmoxProvisioning` in `internal/server` builds a profile, dry-runs it (also with overrides that try to unmask a secret or replace built-in names), exports and imports it (with a reviewed replace), gives a pool address, refuses a gateway outside the network, plans and creates a virtual machine against a simulated Proxmox VE, fetches a bootstrap script once, records its reports through the header, refuses reports after the last, and checks that adoption checks bind nothing and wait for other operations. `internal/modules/proxmox` also tests secret masking across overrides, the cloud-init merge, refusing secrets in cloud-init, and that snippet content never reaches the shell. `internal/modules/proxmox` tests rendering, variables, secrets masking, the bootstrap script and the address registry; `web/src/modules/proxmox/provisioning/model.test.ts` covers the forms' checks. All tests use a simulated Proxmox VE; nothing here is verified against a live cluster.

@@ -457,7 +457,7 @@ A policy backs up one Server, so a Server's backups are those of the policies th
 2. **Review restore** plans it on the server with a dry run (`restic restore --dry-run`) that writes nothing. It shows how many files would be new, overwritten and left unchanged, the bytes written, and the files written, overwritten ones marked. Restoring over the original location asks you to type the snapshot's short ID.
 3. **Restore** queues the plan as a `backup.restore` execution. It plans again first and stops without writing anything if the destination or the snapshot changed since the review (any file the plan would write, or its size or time). Each plan runs once and expires after an hour.
 
-Into a directory, one selected directory restores its contents, one file restores the file, and several paths keep their full paths below the directory. In place, each path goes back where it was backed up, through the agent's [backup mounts](#backup-mounts), whose read-only mounts are refused. Restoring in place from a Windows snapshot needs backup mounts for its drive (restic names `C:\x` `/C/x`), or a directory instead. Files the snapshot does not hold are left alone.
+Into a directory, one selected directory restores its contents, one file restores the file, and several paths keep their full paths below the directory. In place, each path goes back where it was backed up, through the agent's [backup mounts](#backup-mounts), whose read-only mounts are refused. The [Windows agent](WINDOWS.md#backups) puts files back on their own drive. Elsewhere, restoring in place from a Windows snapshot needs backup mounts for its drive (restic names `C:\x` `/C/x`), or a directory instead. Files the snapshot does not hold are left alone.
 
 ### Restore tests
 
