@@ -1217,10 +1217,12 @@ form
 }
 /* The foot runs from edge to edge, like the head: it takes back the
    dialog's padding on three sides and brings its own. A hidden step after
-   it (a form kept while its review shows) does not count. */
-.modal > .form-actions:last-child,
+   it (a form kept while its review shows) does not count, nor do
+   the parts put there that take no room: a Combobox's open list (a popover)
+   and the announcer's words for screen readers. */
+.modal > .form-actions:not(:has(~ :not([popover], .sr-only))),
 .modal
-  > :is(form, .review-step):not(:has(~ :not([hidden])))
+  > :is(form, .review-step):not(:has(~ :not([hidden], [popover], .sr-only)))
   > .form-actions:last-child {
   position: sticky;
   bottom: -27px;
@@ -5596,7 +5598,7 @@ pre.draft {
 /* What still follows it keeps the dialog's own padding. */
 .modal.medium
   > :is(.agent-options-dialog, .review-step, .modal-scroll, form):has(
-    ~ :not([hidden])
+    ~ :not([hidden], [popover], .sr-only)
   ) {
   margin-bottom: 0;
   padding-bottom: 0;

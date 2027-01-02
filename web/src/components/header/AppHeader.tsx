@@ -139,9 +139,9 @@ export type AppHeaderProps = {
   inert: boolean;
 };
 
-/** useHeaderBottom keeps --app-header-bottom, where the header ends in the
- * window. The header scrolls away with the page; the sidebar, which does
- * not, takes the room it leaves. */
+/** useHeaderBottom keeps --app-header-bottom, where the header ends on the
+ * page. The header scrolls away with the page; the sidebar starts under it
+ * and stays where it is, so it must not follow the scrolling. */
 function useHeaderBottom(header: HTMLElement | null) {
   useLayoutEffect(() => {
     if (!header) return;
@@ -149,15 +149,13 @@ function useHeaderBottom(header: HTMLElement | null) {
     const measure = () =>
       root.style.setProperty(
         "--app-header-bottom",
-        Math.max(0, header.getBoundingClientRect().bottom) + "px",
+        Math.max(0, header.getBoundingClientRect().bottom + scrollY) + "px",
       );
     measure();
     const size = new ResizeObserver(measure);
     size.observe(header);
-    addEventListener("scroll", measure, { passive: true });
     return () => {
       size.disconnect();
-      removeEventListener("scroll", measure);
       root.style.removeProperty("--app-header-bottom");
     };
   }, [header]);

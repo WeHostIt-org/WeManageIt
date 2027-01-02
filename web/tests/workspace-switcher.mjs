@@ -1189,7 +1189,7 @@ await check("The instance's choice counts until a person chooses", async () => {
 });
 
 await check(
-  "The sidebar starts under the header and takes its room",
+  "The sidebar starts under the header and stays when it scrolls away",
   async () => {
     const p = await open(core(), { height: 500 });
     const top = () =>
@@ -1212,7 +1212,7 @@ await check(
       scrollTo(0, 400);
     });
     await p.waitForTimeout(200);
-    assert.deepEqual(await top(), [0, 0]);
+    assert.deepEqual(await top(), [side, 0]);
   },
 );
 

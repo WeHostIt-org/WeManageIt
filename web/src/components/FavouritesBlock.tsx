@@ -15,7 +15,6 @@ import {
   entryKind,
   entryTitle,
   isView,
-  openHref,
   pageOfKey,
   removeEntry,
   renameEntry,
@@ -32,6 +31,7 @@ export default function FavouritesBlock({
   collapsed,
   iconOf,
   isCurrent,
+  onOpen,
 }: {
   area: WorkspaceArea;
   collapsed: boolean;
@@ -39,6 +39,8 @@ export default function FavouritesBlock({
   iconOf: (p: Page) => Icon | undefined;
   // isCurrent says whether the entry is the page or view open now.
   isCurrent: (e: QuickAccessEntry) => boolean;
+  // onOpen opens an entry from its start, also when it is on screen.
+  onOpen: (href: string) => void;
 }) {
   const list = useQuickAccess();
   const view = useSectionView();
@@ -148,7 +150,7 @@ export default function FavouritesBlock({
                 aria-label={collapsed ? name : undefined}
                 aria-disabled={href ? undefined : true}
                 title={collapsed ? name : href ? undefined : "Unavailable"}
-                onClick={() => href && openHref(href)}
+                onClick={() => href && onOpen(href)}
               >
                 <span className="qa-side-icon">
                   <EntryIcon size={19} aria-hidden />

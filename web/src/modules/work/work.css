@@ -1222,7 +1222,7 @@
 .work-columns {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: minmax(15rem, 1fr);
+  --work-column-width: minmax(15rem, 1fr);
   gap: var(--space-10);
   /* What is hidden from sight in a card stays inside the scroll. */
   position: relative;
@@ -1280,6 +1280,21 @@
 .work-column-head > span {
   color: var(--secondary);
   font-variant-numeric: tabular-nums;
+}
+/* First, so that it shows when the column is half out of view. */
+.work-column-head > .icon-button {
+  order: -1;
+}
+/* A collapsed column of finished work: its name and count read downwards. */
+.work-column.is-collapsed {
+  padding-inline: var(--space-4);
+  justify-items: center;
+  cursor: pointer;
+}
+.is-collapsed > .work-column-head {
+  writing-mode: vertical-rl;
+  flex-wrap: nowrap;
+  padding-inline: 0;
 }
 .work-column-cards {
   list-style: none;
@@ -1517,7 +1532,7 @@ button.work-order {
 @media (max-width: 600px) {
   /* One column at a time on a phone; the board scrolls inside itself. */
   .work-columns {
-    grid-auto-columns: minmax(min(85vw, 18rem), 1fr);
+    --work-column-width: minmax(min(85vw, 18rem), 1fr);
   }
 }
 

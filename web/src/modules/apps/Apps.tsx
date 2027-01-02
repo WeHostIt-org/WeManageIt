@@ -29,6 +29,7 @@ import {
   TableWrap,
 } from "../../components/ui";
 import { useLive } from "../../lib/live";
+import { useLeaveGuard } from "../../components/useLeaveGuard";
 import { poll } from "../../lib/poll";
 import { JobDialog } from "../jobs/Executions";
 import type { InputSchema } from "../actions/SchemaForm";
@@ -189,6 +190,7 @@ function Editor({
     () => JSON.stringify(files) !== JSON.stringify(app.files ?? {}),
     [files, app.files],
   );
+  useLeaveGuard(dirty, "This App");
   const aiDraft: Draft = {
     name: app.name,
     description: app.description,
