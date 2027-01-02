@@ -714,6 +714,8 @@ export const pageKeywords: Partial<Record<Page, string[]>> = {
     "subscription",
     "export",
     "bulk edit",
+    "find duplicates",
+    "duplicate issues",
   ],
   "Work dashboards": [
     "gadget",

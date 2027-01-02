@@ -25,6 +25,7 @@ import (
 
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/winps"
 )
 
 // Host Scripts (-host-scripts, docs/security/22-host-scripts.md): Core
@@ -91,7 +92,7 @@ func ParseHostScriptUsers(value string) ([]string, error) {
 		if u = strings.TrimSpace(u); u == "" {
 			continue
 		}
-		if !unixLogin.MatchString(u) {
+		if !unixLogin.MatchString(strings.ToLower(u)) {
 			return nil, fmt.Errorf("-host-script-users: %q is not a user name", u)
 		}
 		if !slices.Contains(users, u) {
@@ -147,6 +148,14 @@ func (c *Client) checkHostScript(body []byte) (*hostScriptPlan, error) {
 	if subtle.ConstantTimeCompare([]byte(strings.ToLower(spec.SHA256)), []byte(want)) != 1 {
 		return nil, errors.New("The script does not match its SHA-256; nothing was run")
 	}
+	if c.windows() {
+		if spec.Interpreter != "pwsh" {
+			return nil, errors.New("Windows runs PowerShell scripts only")
+		}
+		if spec.RunAs = windowsAccount(spec.RunAs); spec.RunAs == "" {
+			return nil, errors.New("On Windows scripts run as system (or root, which means the same), localservice or networkservice")
+		}
+	}
 	if !unixLogin.MatchString(spec.RunAs) {
 		return nil, errors.New("Name the user the script runs as")
 	}
@@ -178,10 +187,18 @@ func (c *Client) checkHostScript(body []byte) (*hostScriptPlan, error) {
 		}
 	}
 	path, err := lookInterpreter(spec.Interpreter)
+	if err != nil && c.windows() {
+		// The PowerShell that is part of Windows.
+		path, err = winps.Shell, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("This server has no %s to run the script with; install it or choose another interpreter", spec.Interpreter)
 	}
 	p.interpreter = path
+	if c.windows() {
+		p.user, p.dir = &user.User{Username: spec.RunAs}, os.Getenv("SystemDrive")+string(filepath.Separator)
+		return p, nil
+	}
 	if p.user, err = lookupUser(spec.RunAs); err != nil {
 		return nil, fmt.Errorf("There is no user %s on this server", spec.RunAs)
 	}
@@ -193,10 +210,41 @@ func (c *Client) checkHostScript(body []byte) (*hostScriptPlan, error) {
 }
 
 func (c *Client) hostScriptUsers() []string {
-	if len(c.config.HostScriptUsers) == 0 {
-		return []string{"root"}
+	users := c.config.HostScriptUsers
+	if len(users) == 0 {
+		users = []string{"root"}
 	}
-	return c.config.HostScriptUsers
+	if !c.windows() {
+		return users
+	}
+	var out []string
+	for _, u := range users {
+		if u = windowsAccount(u); u != "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// windowsAccount is the account of Windows that a user name means, or "":
+// those the agent can start a program as without a password. Scripts for
+// Linux and Windows together name root, which is SYSTEM here.
+func windowsAccount(name string) string {
+	switch name = strings.ToLower(name); name {
+	case "root", "system":
+		return "system"
+	case "localservice", "networkservice":
+		return name
+	}
+	return ""
+}
+
+// windowsScriptArgs run a script file. Its exit code is that of exit, or of
+// the last program it ran, as in a shell; an error that stops it is 1.
+func windowsScriptArgs(shell, file string) []string {
+	quoted := "'" + strings.ReplaceAll(file, "'", "''") + "'"
+	return []string{shell, "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+		"[Console]::OutputEncoding=New-Object Text.UTF8Encoding $false;$global:LASTEXITCODE=0;& " + quoted + ";exit $LASTEXITCODE"}
 }
 
 // hostScriptDir holds scripts while they run: beside the identity, which
@@ -221,10 +269,13 @@ func (c *Client) hostScript(ctx context.Context, task agentprotocol.Task, out io
 	stream := newHostScriptStream(out, p.maxOutput)
 	defer stream.stop()
 	argv := hostScriptArgv(p.spec.Interpreter, p.interpreter, file)
+	if c.windows() {
+		argv = windowsScriptArgs(p.interpreter, file)
+	}
 	result := agentprotocol.HostScriptEvent{Event: "exit"}
 	started := time.Now()
 	var runErr error
-	if systemdRun := hostScriptSystemd(); systemdRun != "" {
+	if systemdRun := hostScriptSystemd(); systemdRun != "" && !c.windows() {
 		result.Runner = "systemd-run"
 		runErr = c.runHostScriptUnit(ctx, systemdRun, task.ID, p, argv, stream, &result)
 	} else {
@@ -259,7 +310,13 @@ func (c *Client) writeHostScript(p *hostScriptPlan) (string, error) {
 		return "", err
 	}
 	name := f.Name()
-	_, err = f.WriteString(p.spec.Script)
+	text := p.spec.Script
+	if c.windows() && !strings.HasPrefix(text, "\ufeff") {
+		// Without the mark, Windows PowerShell reads a file in the
+		// computer's old code page.
+		text = "\ufeff" + text
+	}
+	_, err = f.WriteString(text)
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -279,12 +336,12 @@ func (c *Client) writeHostScript(p *hostScriptPlan) (string, error) {
 // hostScriptEnv is the environment of a script run directly: a plain
 // login-like one, not the agent's, plus the script's variables.
 func hostScriptEnv(p *hostScriptPlan) []string {
+	if env := hostScriptSystemEnv(); env != nil {
+		return append(env, hostScriptVars(p)...)
+	}
 	env := []string{
 		"PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
 		"HOME=" + p.user.HomeDir, "USER=" + p.user.Username, "LOGNAME=" + p.user.Username, "LANG=C.UTF-8",
-	}
-	if v, ok := os.LookupEnv("SYSTEMROOT"); ok { // Windows development needs it to start processes.
-		env = append(env, "SYSTEMROOT="+v)
 	}
 	return append(env, hostScriptVars(p)...)
 }
@@ -450,7 +507,7 @@ func runHostScriptDirect(ctx context.Context, p *hostScriptPlan, argv []string, 
 	cmd.Env = hostScriptEnv(p)
 	cmd.Stdout, cmd.Stderr = out, out
 	cmd.WaitDelay = 10 * time.Second
-	err := cmd.Run()
+	err := runHostScriptProcess(cmd)
 	if ctx.Err() == nil && errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		result.TimedOut = true
 	}

@@ -16,6 +16,7 @@ type Pending = {
   current: string;
   available: string;
   security: boolean;
+  title?: string;
 };
 type Settings = {
   windows: Window[];
@@ -76,11 +77,13 @@ const tones: Record<string, string> = {
 // in the next maintenance window, with each run's evidence.
 export function PackagePlans({
   environment,
+  windows = false,
   pending,
   checkedAt,
   onChange,
 }: {
   environment: string;
+  windows?: boolean;
   pending: Pending[];
   checkedAt: string;
   onChange: () => void;
@@ -171,7 +174,7 @@ export function PackagePlans({
   );
   return (
     <div aria-label="Reviewed package updates" role="group">
-      <h3>Update Packages</h3>
+      <h3>{windows ? "Install Updates" : "Update Packages"}</h3>
       <ErrorBox error={error} />
       {notice && <p role="status">{notice}</p>}
       {pending.length > 0 && (
@@ -191,13 +194,15 @@ export function PackagePlans({
                     )
                   }
                 />
-                {u.name}
+                {u.title || u.name}
               </label>
             ))}
           </div>
           <p className="muted small">
             {selected.length === 0
-              ? `All ${pending.length} pending packages.`
+              ? pending.length === 1
+                ? "The one that is pending."
+                : `All ${pending.length} pending ${windows ? "updates" : "packages"}.`
               : `${selected.length} selected.`}
           </p>
           <div className="form-grid">
@@ -207,7 +212,9 @@ export function PackagePlans({
                 onChange={(e) => setReboot(e.target.value)}
               >
                 <option value="if-required">
-                  When the Server asks for one
+                  {windows
+                    ? "When Windows asks for one"
+                    : "When the Server asks for one"}
                 </option>
                 <option value="always">Always</option>
                 <option value="never">Never</option>
@@ -241,7 +248,7 @@ export function PackagePlans({
           <p>
             <strong>Plan</strong> by {latest.createdBy} ·{" "}
             {formatDateTime(latest.createdAt)} · {latest.packages.length}{" "}
-            package(s) · restart {latest.reboot}
+            {windows ? "update(s)" : "package(s)"} · restart {latest.reboot}
             {latest.stale && (
               <>
                 {" "}

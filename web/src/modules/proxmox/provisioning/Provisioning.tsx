@@ -328,7 +328,10 @@ function CreateWizard({
             <select
               value={input.kind}
               onChange={(e) =>
-                set({ kind: e.target.value as CreateInput["kind"] })
+                set({
+                  kind: e.target.value as CreateInput["kind"],
+                  installAgent: undefined,
+                })
               }
             >
               <option value="qemu">Virtual Machine</option>
@@ -342,7 +345,9 @@ function CreateWizard({
           >
             <select
               value={input.profile}
-              onChange={(e) => set({ profile: e.target.value })}
+              onChange={(e) =>
+                set({ profile: e.target.value, installAgent: undefined })
+              }
             >
               <option value="">None</option>
               {profiles.map((p) => (
@@ -575,8 +580,28 @@ function CreateWizard({
           Sets a random password for the guest's console and keeps it as its
           break-glass password. An administrator reveals it on the guest's
           Onboarding tab, with a reason. It does not turn on password sign-in
-          over SSH.
+          over SSH. On Windows it is the password of the built-in administrator.
         </p>
+        {input.kind === "qemu" && !input.profile && (
+          <>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!input.installAgent}
+                aria-describedby="install-agent-hint"
+                onChange={(e) =>
+                  set({ installAgent: e.target.checked || undefined })
+                }
+              />
+              Install the WeManageIt Agent
+            </label>
+            <p className="help-text" id="install-agent-hint">
+              For a Windows template: installed once Windows is up. You approve
+              the guest in Servers. For Linux, choose a profile with the
+              WeManageIt agent step.
+            </p>
+          </>
+        )}
         <fieldset>
           <legend>Expose</legend>
           <ExposeFields

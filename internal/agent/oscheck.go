@@ -169,6 +169,9 @@ func (c *Client) osCheck(ctx context.Context) agentprotocol.OSUpdateCheck {
 		res.Error = "Host access is not enabled on this server. Restart the agent with -host-root"
 		return res
 	}
+	if c.windows() {
+		return c.windowsCheck(ctx, res)
+	}
 	release := osRelease(c.config.HostRoot)
 	res.Distribution, res.Family = release["PRETTY_NAME"], release["ID"]
 	res.Manager = packageManager(release)

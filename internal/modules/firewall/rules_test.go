@@ -525,6 +525,32 @@ func (p ChangePreview) probesFor(f *rulesFixture) []fwrules.Probe {
 	return f.m.managementProbes(f.ctx, req, f.env, s)
 }
 
+// Windows is checked for Remote Desktop, and for SSH only where it listens.
+func TestManagementProbesWindows(t *testing.T) {
+	f := newRulesFixture(t)
+	if _, err := f.m.DB.Exec(f.ctx, `ALTER TABLE agents ADD COLUMN IF NOT EXISTS install text NOT NULL DEFAULT '';
+UPDATE agents SET install='windows' WHERE id::text=(SELECT substr(endpoint,9) FROM environments WHERE id='`+f.env+`')`); err != nil {
+		t.Fatal(err)
+	}
+	names := func() string {
+		out := ""
+		for _, p := range (ChangePreview{}).probesFor(f) {
+			out += p.Name + "\n"
+		}
+		return out
+	}
+	if n := names(); !strings.Contains(n, "Remote Desktop on port 3389") || strings.Contains(n, "SSH") {
+		t.Fatal(n)
+	}
+	if _, err := f.m.DB.Exec(f.ctx, `INSERT INTO fw_exposure_hosts(environment_id,state,sockets,checked_at) VALUES($1::uuid,'ok','[{"proto":"tcp","port":22,"process":"sshd"}]',now())
+ ON CONFLICT(environment_id) DO UPDATE SET sockets=EXCLUDED.sockets`, f.env); err != nil {
+		t.Fatal(err)
+	}
+	if n := names(); !strings.Contains(n, "SSH on port 22") || !strings.Contains(n, "Remote Desktop on port 3389") {
+		t.Fatal(n)
+	}
+}
+
 // TestRuleChangeRollbackWhenCutOff: the change cuts the agent off, so Core's
 // confirmations never arrive; the agent restores the previous table by
 // itself when the window ends, and Core finds that out and records it.

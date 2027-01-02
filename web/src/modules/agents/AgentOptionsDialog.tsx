@@ -22,7 +22,7 @@ type Server = {
   revoked: boolean;
   recovery?: boolean;
   kind: string;
-  method?: "systemd" | "docker" | "kubernetes" | "unknown";
+  method?: "systemd" | "docker" | "kubernetes" | "windows" | "unknown";
   options?: string[] | null;
   // dockerRestricted is reported by agents from before they reported
   // their options too.
@@ -316,6 +316,11 @@ export default function AgentOptionsDialog({
                 />
               </Field>
             )}
+            {method === "windows" && (
+              <p className="muted small">
+                Run it in PowerShell, opened with Run as administrator.
+              </p>
+            )}
             {method !== "kubernetes" && (
               <div className="button-row">
                 <button
@@ -334,7 +339,9 @@ export default function AgentOptionsDialog({
             )}
             {result && result.unavailable.length > 0 && (
               <p className="muted small">
-                Left out, as they need the system service:{" "}
+                {method === "windows"
+                  ? "Left out, as Windows does not have them: "
+                  : "Left out, as they need the system service: "}
                 {result.unavailable
                   .map((id) => optionById(id)?.name ?? id)
                   .join(", ")}

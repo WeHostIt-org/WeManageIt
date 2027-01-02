@@ -1,0 +1,92 @@
+.section-nav-box {
+  container-type: inline-size;
+}
+.section-nav {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: var(--gap);
+  align-items: start;
+}
+.section-nav > nav.panel {
+  position: sticky;
+  top: var(--space-16);
+  display: grid;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-8);
+}
+.section-nav nav > div {
+  display: grid;
+  gap: 1px;
+}
+.section-nav nav h2 {
+  margin: 0;
+  padding: var(--space-4) var(--space-12);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+  font-weight: 600;
+}
+.section-nav nav button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 var(--space-12);
+  border: 0;
+  background: none;
+  color: var(--secondary);
+  font-weight: 500;
+  text-align: start;
+}
+.section-nav nav button:hover {
+  background: var(--panel-raised);
+  color: var(--text);
+}
+.section-nav nav button[aria-current] {
+  background: var(--selected);
+  color: var(--cyan);
+}
+.section-nav-badge {
+  margin-inline-start: auto;
+  padding: 0 var(--space-8);
+  border-radius: var(--radius-pill);
+  background: var(--panel-raised);
+  color: var(--secondary);
+  font-size: var(--text-detail);
+}
+.section-nav-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  min-width: 0;
+}
+.section-nav-content > * {
+  margin-block: 0;
+}
+/* Narrow: one row that scrolls sideways, its groups told apart by a line. */
+@container (max-width: 52rem) {
+  .section-nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .section-nav > nav.panel {
+    position: static;
+    display: flex;
+    overflow-x: auto;
+  }
+  .section-nav nav > div {
+    display: flex;
+    flex: none;
+  }
+  .section-nav nav > div + div {
+    padding-inline-start: var(--space-8);
+    border-inline-start: 1px solid var(--divider);
+  }
+  .section-nav nav h2 {
+    display: none;
+  }
+  .section-nav nav button {
+    width: auto;
+    white-space: nowrap;
+  }
+}

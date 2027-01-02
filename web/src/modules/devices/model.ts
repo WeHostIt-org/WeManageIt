@@ -34,6 +34,53 @@ export type Device = {
   version: number;
   canManage: boolean;
   groups: Named[];
+  /** Until when Microsoft updates it; null for what is not Windows. */
+  support: Support | null;
+};
+export type Support = {
+  ends: string;
+  state: "supported" | "ending" | "ended" | "unknown";
+  extended: boolean;
+};
+/** What only a Windows computer reports; null is what it did not say. */
+export type WindowsReport = {
+  edition: string;
+  release: string;
+  build: number;
+  revision: number;
+  server: boolean;
+  core: boolean;
+  domainController: boolean;
+  domain: string;
+  extendedUpdates: boolean;
+  volumes:
+    | {
+        drive: string;
+        label: string;
+        fileSystem: string;
+        sizeBytes: number;
+        freeBytes: number;
+      }[]
+    | null;
+  bitlocker: { drive: string; state: string; recoveryKey: boolean }[] | null;
+  tpm: { present: boolean; ready: boolean; version: string } | null;
+  defender: {
+    enabled: boolean;
+    realTime: boolean;
+    tamper: boolean;
+    mode: string;
+    definitions: string;
+    definitionsAt: string;
+    lastScanAt: string;
+  } | null;
+  antivirus: { name: string; enabled: boolean; current: boolean }[] | null;
+  firewall: Record<string, { enabled: boolean; inbound: string }> | null;
+  administrators: string[] | null;
+  accountControl: boolean | null;
+  remoteDesktop: boolean | null;
+  remoteDesktopNla: boolean | null;
+  smb1: boolean | null;
+  roles: string[] | null;
 };
 export type Finding = { what: string; have: string; want: string };
 export type PolicyState =
@@ -101,8 +148,15 @@ export type Report = {
     up: boolean;
     addresses: string[] | null;
   }[];
-  packages: { name: string; version: string }[];
-  services: { name: string; active: boolean; enabled: boolean }[];
+  packages: { name: string; version: string; publisher?: string }[];
+  services: {
+    name: string;
+    title?: string;
+    account?: string;
+    active: boolean;
+    enabled: boolean;
+  }[];
+  windows?: WindowsReport;
   sessions: { user: string; kind: string; active: boolean; since?: string }[];
   withheld: string[];
   errors: Record<string, string>;
@@ -153,6 +207,8 @@ export type Group = {
   windows: Window[] | null;
   open: boolean;
   next: string | null;
+  /** Who decides when its Windows devices install updates. */
+  updatesBy: "windows" | "core";
   version: number;
 };
 export type Software = { name: string; version?: string };
@@ -163,6 +219,9 @@ export type Spec = {
   secureBoot?: boolean;
   securityUpdates?: boolean;
   restarted?: boolean;
+  antivirus?: boolean;
+  firewall?: boolean;
+  supported?: boolean;
   reportDays?: number;
   actionId?: string;
   catchUp?: boolean;
@@ -280,7 +339,7 @@ export const policyKinds: Record<PolicyKind, { label: string; text: string }> =
     },
     security: {
       label: "Security",
-      text: "Encryption, Secure Boot, security updates and restarts.",
+      text: "Encryption, Secure Boot, security updates, restarts and how Windows is protected.",
     },
     baseline: {
       label: "Baseline",
@@ -362,6 +421,26 @@ export function updatesText(d: {
     : String(d.updates);
 }
 
+/** supportText says until when Windows gets security updates. */
+export function supportText(s: Support | null): Look {
+  if (!s || s.state === "unknown")
+    return { label: "Not Known", tone: "neutral" };
+  const end = s.ends ? day(s.ends) : "";
+  if (s.state === "ended")
+    return { label: end ? "Ended " + end : "Ended", tone: "bad" };
+  return {
+    label: end + (s.extended ? " (Extended)" : ""),
+    tone: s.state === "ending" ? "warn" : "good",
+  };
+}
+
+/** systems is the list's filter by what a device runs. */
+export const systems: Record<string, (d: Device) => boolean> = {
+  all: () => true,
+  windows: (d) => d.osFamily === "windows",
+  linux: (d) => !!d.osFamily && d.osFamily !== "windows",
+};
+
 /** matches is the list's filter: words in the name, person, system, model,
  * serial, location, tags and groups. */
 export function matches(d: Device, q: string) {
@@ -412,6 +491,9 @@ export function assetsCSV(items: Asset[]) {
   ].join("\n");
 }
 
-/** deviceHash is the page's address with one device open. */
-export const deviceHash = (id: string) =>
-  "#Devices" + (id ? "?device=" + encodeURIComponent(id) : "");
+/** deviceHash is the page's address with one device open, at one of its parts. */
+export const deviceHash = (id: string, part = "") =>
+  "#Devices" +
+  (id
+    ? "?device=" + encodeURIComponent(id) + (part ? "&part=" + part : "")
+    : "");

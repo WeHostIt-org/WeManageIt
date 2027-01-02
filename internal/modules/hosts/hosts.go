@@ -514,7 +514,9 @@ func (m *Module) checkUpdates(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 502, "Agent transport unavailable")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
+	// Windows can search for minutes, longer than a proxy may wait for the
+	// answer: what it finds is kept either way.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 11*time.Minute)
 	defer cancel()
 	res, err := m.OSCheck(ctx, agent)
 	if err != nil {
@@ -522,7 +524,7 @@ func (m *Module) checkUpdates(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b, _ := json.Marshal(res)
-	if _, err := m.DB.Exec(r.Context(), `INSERT INTO host_update_checks(environment_id,result,checked_at) VALUES($1,$2,now())
+	if _, err := m.DB.Exec(ctx, `INSERT INTO host_update_checks(environment_id,result,checked_at) VALUES($1,$2,now())
  ON CONFLICT(environment_id) DO UPDATE SET result=EXCLUDED.result,checked_at=now()`, env.ID, b); err != nil {
 		platform.Error(w, 500, "Could not keep the update check")
 		return

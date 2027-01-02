@@ -10,6 +10,7 @@
 package devices
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -86,6 +87,7 @@ type Module struct {
 // InstallAsk is what a device's install command turns on.
 type InstallAsk struct {
 	Name     string
+	Windows  bool
 	Profile  string
 	Hours    int
 	Tags     []string
@@ -103,6 +105,9 @@ type InstallCommand struct {
 	KeyID     string    `json:"keyId"`
 	Command   string    `json:"command"`
 	ExpiresAt time.Time `json:"expiresAt"`
+	// Code and Installers are for the Windows installer (MSI).
+	Code       string            `json:"code,omitempty"`
+	Installers map[string]string `json:"installers,omitempty"`
 }
 
 // Group is a Fleet group as devices use it.
@@ -197,7 +202,13 @@ CREATE TABLE device_assist(id uuid PRIMARY KEY,environment_id uuid NOT NULL REFE
 CREATE INDEX device_assist_device ON device_assist(environment_id,created_at DESC);
 CREATE UNIQUE INDEX device_assist_open ON device_assist(environment_id) WHERE status IN ('asking','active');`
 
-var migrations = []string{schemaV1}
+// schemaV2 adds who decides when Windows updates: what a group wants, and
+// what its devices last took on.
+const schemaV2 = `ALTER TABLE device_group_settings ADD COLUMN updates_by text NOT NULL DEFAULT 'windows' CHECK(updates_by IN ('windows','core'));
+ALTER TABLE devices ADD COLUMN updates_by text NOT NULL DEFAULT 'windows' CHECK(updates_by IN ('windows','core')),
+ ADD COLUMN updates_problem text NOT NULL DEFAULT '',ADD COLUMN updates_tried_at timestamptz;`
+
+var migrations = []string{schemaV1, schemaV2}
 
 func New(ctx context.Context, db *pgxpool.Pool, vault *platform.Vault) (*Module, error) {
 	tx, err := db.Begin(ctx)
@@ -240,6 +251,9 @@ func (m *Module) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/devices/{id}", m.serveOne)
 	mux.HandleFunc("PUT /api/devices/{id}", m.serveUpdate)
 	mux.HandleFunc("POST /api/devices/{id}/refresh", m.serveRefresh)
+	mux.HandleFunc("GET /api/devices/windows/{id}/updates", m.serveWindowsUpdates)
+	mux.HandleFunc("GET /api/devices/windows/{id}/live/{what}", m.serveLive)
+	mux.HandleFunc("POST /api/devices/windows/{id}/live/{what}", m.changeLive)
 	mux.HandleFunc("GET /api/devices/settings", m.serveSettings)
 	mux.HandleFunc("PUT /api/devices/settings", m.saveSettings)
 	mux.HandleFunc("GET /api/devices/codes", m.serveCodes)
@@ -444,7 +458,10 @@ type GroupView struct {
 	Windows   []maintenance.Window `json:"windows"`
 	Open      bool                 `json:"open"`
 	Next      *time.Time           `json:"next"`
-	Version   int                  `json:"version"`
+	// UpdatesBy is who decides when its Windows devices install updates:
+	// windows, by their own schedule, or core, through patch runs.
+	UpdatesBy string `json:"updatesBy"`
+	Version   int    `json:"version"`
 	members   []string
 }
 
@@ -460,11 +477,12 @@ func (m *Module) groups(ctx context.Context, see func(string) bool) ([]GroupView
 		return nil, err
 	}
 	type saved struct {
-		ID      string
-		Windows []maintenance.Window
-		Version int
+		ID        string
+		Windows   []maintenance.Window
+		UpdatesBy string
+		Version   int
 	}
-	rows, err := m.DB.Query(ctx, `SELECT group_id::text,windows,version FROM device_group_settings`)
+	rows, err := m.DB.Query(ctx, `SELECT group_id::text,windows,updates_by,version FROM device_group_settings`)
 	if err != nil {
 		return nil, err
 	}
@@ -477,7 +495,7 @@ func (m *Module) groups(ctx context.Context, see func(string) bool) ([]GroupView
 		windows[s.ID] = s
 	}
 	for _, g := range list {
-		v := GroupView{ID: g.ID, Name: g.Name, Windows: windows[g.ID].Windows, Version: windows[g.ID].Version, members: []string{}}
+		v := GroupView{ID: g.ID, Name: g.Name, Windows: windows[g.ID].Windows, Version: windows[g.ID].Version, UpdatesBy: cmp.Or(windows[g.ID].UpdatesBy, agentprotocol.UpdatesByWindows), members: []string{}}
 		for _, d := range g.Devices {
 			if see == nil || see(d) {
 				v.members = append(v.members, d)
@@ -533,7 +551,10 @@ func (m *Module) serveGroups(w http.ResponseWriter, r *http.Request) {
 // GroupInput sets when a group's devices may be patched.
 type GroupInput struct {
 	Windows []maintenance.Window `json:"windows"`
-	Version int                  `json:"version"`
+	// UpdatesBy is who decides when its Windows devices install updates;
+	// empty keeps what is set.
+	UpdatesBy string `json:"updatesBy"`
+	Version   int    `json:"version"`
 }
 
 func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
@@ -556,11 +577,15 @@ func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
 		answer(w, bad("%s", err))
 		return
 	}
+	if in.UpdatesBy != "" && in.UpdatesBy != agentprotocol.UpdatesByWindows && in.UpdatesBy != agentprotocol.UpdatesByCore {
+		answer(w, bad("Windows or WeManageIt decides when updates install"))
+		return
+	}
 	raw, _ := json.Marshal(in.Windows)
-	tag, err := m.DB.Exec(r.Context(), `INSERT INTO device_group_settings(group_id,windows,updated_by) SELECT id,$2::jsonb,$3 FROM fleet_groups WHERE id=$1::uuid AND $4=0
- ON CONFLICT(group_id) DO NOTHING`, id, string(raw), platform.CurrentUser(r).Username, in.Version)
+	tag, err := m.DB.Exec(r.Context(), `INSERT INTO device_group_settings(group_id,windows,updated_by,updates_by) SELECT id,$2::jsonb,$3,COALESCE(NULLIF($5,''),'windows') FROM fleet_groups WHERE id=$1::uuid AND $4=0
+ ON CONFLICT(group_id) DO NOTHING`, id, string(raw), platform.CurrentUser(r).Username, in.Version, in.UpdatesBy)
 	if err == nil && tag.RowsAffected() == 0 {
-		tag, err = m.DB.Exec(r.Context(), `UPDATE device_group_settings SET windows=$2::jsonb,updated_by=$3,version=version+1 WHERE group_id=$1::uuid AND version=$4`, id, string(raw), platform.CurrentUser(r).Username, in.Version)
+		tag, err = m.DB.Exec(r.Context(), `UPDATE device_group_settings SET windows=$2::jsonb,updated_by=$3,updates_by=COALESCE(NULLIF($5,''),updates_by),version=version+1 WHERE group_id=$1::uuid AND version=$4`, id, string(raw), platform.CurrentUser(r).Username, in.Version, in.UpdatesBy)
 		if err == nil && tag.RowsAffected() == 0 {
 			err = errStale
 		}
@@ -569,6 +594,6 @@ func (m *Module) saveGroup(w http.ResponseWriter, r *http.Request) {
 		answer(w, err)
 		return
 	}
-	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "device.group.windows", "fleet-group:"+id, "success", map[string]any{"windows": in.Windows}))
+	_ = platform.WriteAudit(r.Context(), m.DB, platform.Entry(r, "device.group.windows", "fleet-group:"+id, "success", map[string]any{"windows": in.Windows, "updatesBy": in.UpdatesBy}))
 	platform.JSON(w, 200, map[string]bool{"ok": true})
 }

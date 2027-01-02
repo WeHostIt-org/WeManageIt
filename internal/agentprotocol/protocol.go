@@ -384,12 +384,19 @@ var optionName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
 // agents from before it send nothing.
 var Restrictions string
 
-// Install is "systemd" when the agent runs as the wemanageit-agent system
-// service and can upgrade itself from Core (NativeUpgradeTask). The agent
-// sets it at start.
+// How an agent that can upgrade itself from Core (NativeUpgradeTask) is
+// installed: the wemanageit-agent systemd service, or the WeManageItAgent
+// Windows service.
+const (
+	InstallSystemd = "systemd"
+	InstallWindows = "windows"
+)
+
+// Install is one of them, or empty for any other agent. The agent sets it
+// at start.
 var Install string
 
-// NativeUpgradeTask replaces a systemd agent's binary with a signed release
+// NativeUpgradeTask replaces a system service agent's binary with a signed release
 // (body NativeUpgrade, the binary as the task's artifact).
 const NativeUpgradeTask = "agent-upgrade"
 

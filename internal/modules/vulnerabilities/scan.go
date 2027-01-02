@@ -34,8 +34,8 @@ func (m *Module) Settings(ctx context.Context) (Settings, error) { return m.sett
 
 func (m *Module) settings(ctx context.Context) (Settings, error) {
 	var s Settings
-	err := m.DB.QueryRow(ctx, `SELECT auto_scan,scope,max_age_hours,auto_refresh,db_repository,full_scan,full_scan_time,full_scan_day,version FROM vuln_settings`).
-		Scan(&s.AutoScan, &s.Scope, &s.MaxAgeHours, &s.AutoRefresh, &s.DBRepository, &s.FullScan, &s.FullScanTime, &s.FullScanDay, &s.Version)
+	err := m.DB.QueryRow(ctx, `SELECT auto_scan,scope,max_age_hours,auto_refresh,db_repository,full_scan,full_scan_time,full_scan_day,skip_programs,version FROM vuln_settings`).
+		Scan(&s.AutoScan, &s.Scope, &s.MaxAgeHours, &s.AutoRefresh, &s.DBRepository, &s.FullScan, &s.FullScanTime, &s.FullScanDay, &s.SkipPrograms, &s.Version)
 	return s, err
 }
 
@@ -548,6 +548,14 @@ func (m *Module) hostArtifact(ctx context.Context, envID, agentID, name string, 
 	if files == 0 {
 		return "", errors.New("The agent found no operating system or package database files under its -host-root")
 	}
+	if w := windowsPackages(root); w != nil {
+		id, err := m.saveArtifact(ctx, "host", envID, "host", name, nil, windowsSBOM(w), windowsGenerator)
+		if settings, settingsErr := m.settings(ctx); err == nil && settingsErr == nil && settings.AutoRefresh {
+			// What could not be downloaded is said with the results.
+			_ = m.refreshWindows(ctx, id, out)
+		}
+		return id, err
+	}
 	sbomPath := filepath.Join(dir, "sbom.json")
 	if err = m.Scanner.RootfsSBOM(ctx, root, sbomPath); err != nil {
 		return "", timedOut(ctx, parent, err, "The SBOM of the packages", imageLimit)
@@ -663,12 +671,15 @@ func (m *Module) scanArtifact(ctx context.Context, id string, out io.Writer) (Sc
 		return scan, err
 	}
 	mctx, cancel := context.WithTimeout(ctx, matchLimit)
-	report, scanErr := m.Scanner.Scan(mctx, file)
+	report, scanErr := m.matchSBOM(mctx, sbom, file)
 	if scanErr != nil {
 		scanErr = timedOut(mctx, ctx, scanErr, "Matching against the advisory database", matchLimit)
 	}
 	cancel()
 	scan.ScannerVersion, scan.Adapter = report.Version, report.Adapter
+	if report.Scanner != "" {
+		scan.Scanner = report.Scanner
+	}
 	if report.Adapter == "" {
 		scan.Adapter = vulnscan.TrivyAdapter
 	}
@@ -1029,15 +1040,19 @@ func (m *Module) scanServer(ctx context.Context, in ScanRequest, verify *verifyS
 	if verify == nil {
 		fmt.Fprintf(out, "Scanning %s: %s.\n", env.Name, scope)
 	}
+	images := map[string][]imageUse{}
 	e, err := containers.NewEngine(ctx, env, credentials, m.Environments.AgentTransport)
-	if err != nil {
-		return outcome, err
+	if err == nil {
+		defer e.Close()
+		// Image archives outlast the usual request timeout; each image has its
+		// own limits (imageArtifact).
+		e.HTTP.Timeout = 0
+		images, err = inventory(ctx, e, settings.Scope)
 	}
-	defer e.Close()
-	// Image archives outlast the usual request timeout; each image has its
-	// own limits (imageArtifact).
-	e.HTTP.Timeout = 0
-	images, err := inventory(ctx, e, settings.Scope)
+	if err != nil && ctx.Err() == nil && m.onWindows(ctx, env.Endpoint) {
+		// Docker is rare there; Windows itself is scanned all the same.
+		images, err = map[string][]imageUse{}, nil
+	}
 	if err != nil {
 		return outcome, err
 	}
@@ -1362,6 +1377,10 @@ func (m *Module) executeRefresh(ctx context.Context, _ json.RawMessage, out io.W
 		return err
 	}
 	fmt.Fprintf(out, "Database updated %s.\n", describeDB(db))
+	// What could not be downloaded is said with the computers' results.
+	if err = m.refreshWindows(ctx, "", out); ctx.Err() != nil {
+		return err
+	}
 	return m.rescan(ctx, nil, out)
 }
 

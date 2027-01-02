@@ -308,6 +308,15 @@ func commands(p PackagePlan) []string {
 	for i, args := range list {
 		out[i] = strings.Join(args, " ")
 	}
+	if p.Family == agentprotocol.WindowsFamily {
+		switch p.Reboot {
+		case "always":
+			out = append(out, "Restart Windows")
+		case "if-required":
+			out = append(out, "Restart Windows (when it asks for a restart)")
+		}
+		return out
+	}
 	if p.Reboot == "always" {
 		out = append(out, "systemctl --no-block reboot")
 	} else if p.Reboot == "if-required" {
@@ -638,7 +647,17 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 		names[i] = u.Name
 	}
 	fmt.Fprintf(out, "Upgrading %d package(s): %s.\n", len(names), strings.Join(names, ", "))
-	if err = m.OSUpdate(ctx, agent, p.Family, names, out); err != nil {
+	ask := names
+	if p.Family == agentprotocol.WindowsFamily {
+		// With the identity that was reviewed, so that no other one that
+		// Microsoft published since is installed under the same number.
+		ask = make([]string, len(p.Packages))
+		for i, u := range p.Packages {
+			ask[i] = u.Name + "~" + u.Available
+			fmt.Fprintf(out, "%s: %s\n", u.Name, u.Title)
+		}
+	}
+	if err = m.OSUpdate(ctx, agent, p.Family, ask, out); err != nil {
 		return errors.New("The upgrade failed: " + err.Error())
 	}
 	ev.Upgraded = names
@@ -653,7 +672,7 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 			return err
 		}
 		ev.Rebooted, ev.BootAfter = true, &boot
-		if after, err = m.check(ctx, env.ID, agent); err != nil {
+		if after, err = m.checkAfterRestart(ctx, env.ID, agent, p.Family); err != nil {
 			return errors.New("The check after the restart failed: " + err.Error())
 		}
 	} else if after.RebootRequired {
@@ -661,6 +680,9 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 	}
 	ev.RebootRequiredAfter = after.RebootRequired
 	for _, u := range after.Updates {
+		if p.Family == agentprotocol.WindowsFamily && !slices.Contains(ask, u.Name+"~"+u.Available) {
+			continue
+		}
 		if slices.Contains(names, u.Name) {
 			ev.Remaining = append(ev.Remaining, u.Name+" "+u.Available)
 		}
@@ -680,6 +702,30 @@ func (m *Module) runPackages(ctx context.Context, raw json.RawMessage, out io.Wr
 	ev.Verified = true
 	fmt.Fprintln(out, "Verified: the packages are upgraded"+map[bool]string{true: ", the server restarted", false: ""}[ev.Rebooted]+map[bool]string{true: " and the Procedure succeeded", false: ""}[p.ProcedureID != ""]+".")
 	return nil
+}
+
+// checkAfterRestart is check once a server is back. Windows can restart a
+// second time to finish its updates, so it is asked again for a while.
+func (m *Module) checkAfterRestart(ctx context.Context, env, agent, family string) (agentprotocol.OSUpdateCheck, error) {
+	tries := 1
+	if family == agentprotocol.WindowsFamily {
+		tries = 10
+	}
+	poll := m.RebootPoll
+	if poll == 0 {
+		poll = time.Minute
+	}
+	for {
+		c, err := m.check(ctx, env, agent)
+		if tries--; err == nil || tries <= 0 {
+			return c, err
+		}
+		select {
+		case <-ctx.Done():
+			return c, ctx.Err()
+		case <-time.After(poll):
+		}
+	}
 }
 
 // check runs a package update check and keeps it as the server's latest.
@@ -716,7 +762,14 @@ func (m *Module) restart(ctx context.Context, agent string, before time.Time, ou
 	case err != nil:
 		return time.Time{}, errors.New("The restart failed: " + err.Error())
 	}
-	return m.waitForBoot(ctx, agent, before, agentprotocol.WorkstationRestartNotice+time.Duration(s.RebootMinutes)*time.Minute, out)
+	wait := time.Duration(s.RebootMinutes) * time.Minute
+	var family string
+	_ = m.DB.QueryRow(ctx, `SELECT COALESCE(result->>'family','') FROM host_update_checks WHERE environment_id::text=$1`, agent).Scan(&family)
+	if family == agentprotocol.WindowsFamily {
+		// It installs part of its updates on the way down and up.
+		wait = max(wait, 60*time.Minute)
+	}
+	return m.waitForBoot(ctx, agent, before, agentprotocol.WorkstationRestartNotice+wait, out)
 }
 
 // Restart restarts a server through its agent and returns its boot times

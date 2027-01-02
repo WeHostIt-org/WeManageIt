@@ -72,6 +72,8 @@ export type TemplateView = {
   needsSources: boolean;
   needsPorts: boolean;
   ruleset: Ruleset | null;
+  /** The same template for Windows Firewall. */
+  windows: Ruleset | null;
   problem?: string;
 };
 
@@ -217,6 +219,7 @@ export const hostEngines: Record<string, string> = {
   iptables: "iptables",
   csf: "CSF",
   apf: "APF",
+  windows: "Windows Firewall",
 };
 
 export function engineName(id: string, kinds: DeviceKind[] = []): string {
@@ -231,6 +234,14 @@ export function engineAbility(
 ): RuleAbility {
   const kind = kinds.find((k) => k.id === engine);
   if (kind) return kind;
+  if (engine === "windows")
+    return {
+      actions: ["accept", "drop"],
+      directions: ["in", "out"],
+      interfaces: false,
+      local: false,
+      log: false,
+    };
   return {
     actions: ["accept", "drop", "reject"],
     directions:

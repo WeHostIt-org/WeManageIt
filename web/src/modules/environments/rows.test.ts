@@ -43,3 +43,26 @@ test("a remembered sort is read, and nonsense is name order", () => {
   assert(parseSort("-seen").key === "seen" && parseSort("-seen").down);
   assert(parseSort("size").key === "name" && !parseSort("").down);
 });
+
+test("Windows without Docker is online, not unreachable", () => {
+  const at = (seen: Date, windows = true) =>
+    environmentRow(
+      env("pc", {
+        connection: {
+          mode: "standard",
+          checkinSeconds: 0,
+          snapshotAt: null,
+          lastSeen: seen.toISOString(),
+          asleep: false,
+          windows,
+        },
+      }),
+      undefined,
+      "Cannot connect to Docker: no pipe",
+      undefined,
+    );
+  assert(at(new Date()).state === "Online");
+  assert(at(new Date()).engine === "None");
+  assert(at(new Date(0)).state === "Unreachable");
+  assert(at(new Date(), false).state === "Unreachable");
+});

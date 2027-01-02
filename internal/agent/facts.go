@@ -105,6 +105,9 @@ func (c *Client) needHost() error {
 
 // facts answers a "facts" task.
 func (c *Client) facts(ctx context.Context, task agentprotocol.Task) agentprotocol.Facts {
+	if c.windows() {
+		return c.windowsFacts(ctx, task)
+	}
 	res := agentprotocol.Facts{Facts: map[string]any{}, Errors: map[string]string{}, AgentVersion: version.Version, Families: factFamilies}
 	var in agentprotocol.FactsRequest
 	if err := json.Unmarshal(task.Body, &in); err != nil {

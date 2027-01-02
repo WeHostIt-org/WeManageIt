@@ -70,7 +70,7 @@ func (o *observer) eventLogs(ctx context.Context, src observeSource, redact bool
 	failed, empty := map[string]string{}, map[string]int{}
 	for ctx.Err() == nil {
 		for _, ch := range channels {
-			n, err := o.eventLog(ctx, ch, src.Mode, redact, empty[ch]%eventCheck == eventCheck-1)
+			n, err := o.eventLog(ctx, ch, src.Mode, src.Kind == signInSource, redact, empty[ch]%eventCheck == eventCheck-1)
 			if empty[ch]++; n > 0 {
 				empty[ch] = 0
 			}
@@ -93,7 +93,7 @@ func (o *observer) eventLogs(ctx context.Context, src observeSource, redact bool
 
 // eventLog keeps a channel's events since the last one, and returns how
 // many there were. A channel not read before starts from now.
-func (o *observer) eventLog(ctx context.Context, channel, mode string, redact, check bool) (int, error) {
+func (o *observer) eventLog(ctx context.Context, channel, mode string, signIns, redact, check bool) (int, error) {
 	o.pos.mu.Lock()
 	last, known := o.pos.Events[channel]
 	o.pos.mu.Unlock()
@@ -129,7 +129,11 @@ func (o *observer) eventLog(ctx context.Context, channel, mode string, redact, c
 	}
 	total := 0
 	for ctx.Err() == nil {
-		raw, err := eventTool(ctx, eventArgs(channel, eventQuery(last, mode), eventBatch, false)...)
+		query := eventQuery(last, mode)
+		if signIns {
+			query = signInQuery(last)
+		}
+		raw, err := eventTool(ctx, eventArgs(channel, query, eventBatch, false)...)
 		if err != nil {
 			return total, err
 		}
@@ -140,6 +144,14 @@ func (o *observer) eventLog(ctx context.Context, channel, mode string, redact, c
 			}
 			last = e.record
 			total++
+			if signIns {
+				if e.signIn == "" {
+					continue
+				}
+				e.entry.Body = e.signIn
+			} else if e.signIn != "" {
+				e.entry.Body = e.signIn + "\n" + e.entry.Body
+			}
 			e.entry.Labels["channel"] = channel
 			o.keepLog(mode, redact, e.entry, "", e.priority)
 		}
@@ -176,6 +188,9 @@ type event struct {
 	record   int64
 	priority int
 	entry    agentprotocol.LogEntry
+	// signIn is the event as one line that is the same in every language of
+	// Windows, for those about sign-ins and accounts (windowssignins.go).
+	signIn string
 }
 
 // parseEvents reads wevtutil's rendered XML: Event elements one after
@@ -204,6 +219,9 @@ func parseEvents(raw []byte) ([]event, error) {
 		}
 		EventData struct {
 			Data []named
+		}
+		UserData struct {
+			LogFileCleared struct{ SubjectUserName, SubjectDomainName string }
 		}
 		RenderingInfo struct {
 			Message string
@@ -257,6 +275,16 @@ func parseEvents(raw []byte) ([]event, error) {
 			}
 			e.entry.Body = strings.TrimSpace("Event " + strings.TrimSpace(s.EventID) + " " + strings.Join(parts, " "))
 		}
+		data := map[string]string{}
+		for _, d := range x.EventData.Data {
+			if v := strings.TrimSpace(d.Text); d.Name != "" && v != "" && v != "-" {
+				data[d.Name] = v
+			}
+		}
+		if c := x.UserData.LogFileCleared; c.SubjectUserName != "" {
+			data["SubjectUserName"], data["SubjectDomainName"] = c.SubjectUserName, c.SubjectDomainName
+		}
+		e.signIn = signInLine(s.Provider.Name, strings.TrimSpace(s.EventID), data)
 		out = append(out, e)
 	}
 }

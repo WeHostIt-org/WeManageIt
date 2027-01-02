@@ -77,8 +77,27 @@ const laptop = device(1, "laptop-07", {
   violations: 1,
   diskEncryption: "off",
 });
+const files = device(5, "win-files-01", {
+  profile: "server",
+  form: "server",
+  osFamily: "windows",
+  system: "Microsoft Windows Server 2019 Standard",
+  vendor: "Example Corp",
+  model: "Rack 2",
+  diskEncryption: "off",
+  restartNeeded: true,
+  groups: [pilot],
+  support: { ends: "2029-01-09", state: "supported", extended: false },
+});
+const front = device(6, "front-desk", {
+  osFamily: "windows",
+  system: "Microsoft Windows 10 Pro",
+  support: { ends: "2025-10-14", state: "ended", extended: false },
+});
 const devices = [
   laptop,
+  files,
+  front,
   device(2, "laptop-08", {
     state: "away",
     lastSeen: ago(80),
@@ -188,6 +207,326 @@ const detail = {
   ],
   assistProblem: "",
 };
+const windows = {
+  ...files,
+  inventory: {
+    ...detail.inventory,
+    system: {
+      name: files.system,
+      kernel: "10.0.17763.8000",
+      architecture: "amd64",
+      bootTime: ago(500),
+      restartNeeded: true,
+      restartWhy: ["Windows Update"],
+    },
+    hardware: { ...detail.inventory.hardware, form: "server", battery: null },
+    packages: [
+      { name: "Example Backup", version: "4.2", publisher: "Example Corp" },
+      { name: "Microsoft Edge", version: "143.0", publisher: "Microsoft" },
+    ],
+    services: [
+      {
+        name: "Spooler",
+        title: "Print Spooler",
+        account: "LocalSystem",
+        active: true,
+        enabled: true,
+      },
+    ],
+    withheld: [],
+    windows: {
+      edition: "ServerStandard",
+      release: "1809",
+      build: 17763,
+      revision: 8000,
+      server: true,
+      core: false,
+      domainController: false,
+      domain: "corp.example.com",
+      extendedUpdates: false,
+      volumes: [
+        {
+          drive: "C:",
+          label: "System",
+          fileSystem: "NTFS",
+          sizeBytes: 128849018880,
+          freeBytes: 41875931136,
+        },
+      ],
+      bitlocker: [{ drive: "C:", state: "off", recoveryKey: false }],
+      tpm: { present: true, ready: true, version: "2.0" },
+      defender: {
+        enabled: true,
+        realTime: true,
+        tamper: false,
+        mode: "Normal",
+        definitions: "1.421.3",
+        definitionsAt: ago(5),
+        lastScanAt: "",
+      },
+      antivirus: [],
+      firewall: {
+        domain: { enabled: true, inbound: "Block" },
+        private: { enabled: true, inbound: "Block" },
+        public: { enabled: false, inbound: "Allow" },
+      },
+      administrators: ["CORP\\Domain Admins", "WIN-FILES-01\\Administrator"],
+      accountControl: true,
+      remoteDesktop: true,
+      remoteDesktopNla: true,
+      smb1: null,
+      roles: ["File and Storage Services"],
+    },
+  },
+  capabilities: { packaging: "Windows Update", shares: [], commands: [] },
+  policies: [],
+  assists: [],
+  assistProblem: "",
+};
+const lives = {
+  services: {
+    services: [
+      {
+        name: "Spooler",
+        title: "Print Spooler",
+        description: "Prints",
+        state: "running",
+        start: "automatic",
+        account: "LocalSystem",
+        pid: 1204,
+      },
+      {
+        name: "RemoteRegistry",
+        title: "Remote Registry",
+        description: "",
+        state: "stopped",
+        start: "disabled",
+        account: "NT AUTHORITY\\LocalService",
+        pid: 0,
+      },
+    ],
+  },
+  tasks: {
+    tasks: [
+      {
+        path: "\\Example\\Nightly Export",
+        description: "",
+        state: "ready",
+        account: "SYSTEM",
+        highest: true,
+        does: ["C:\\Jobs\\export.cmd /all"],
+        when: ["Daily"],
+        lastRun: ago(9),
+        result: 2147942402,
+        nextRun: ago(-15),
+      },
+    ],
+  },
+  processes: {
+    processes: [
+      {
+        pid: 4120,
+        parent: 800,
+        name: "sqlservr.exe",
+        path: "C:\\Program Files\\SQL\\sqlservr.exe",
+        account: "NT SERVICE\\MSSQLSERVER",
+        started: ago(400),
+        cpu: 12.25,
+        memoryBytes: 4294967296,
+        session: 0,
+      },
+    ],
+  },
+  events: {
+    events: [
+      {
+        record: 90,
+        at: ago(2),
+        level: "error",
+        source: "Service Control Manager",
+        id: 7034,
+        text: "The Print Spooler service terminated unexpectedly.\r\nIt has done this 1 time(s).",
+      },
+    ],
+    logs: ["System", "Microsoft-Windows-TaskScheduler/Operational"],
+  },
+  users: {
+    users: [
+      {
+        name: "Administrator",
+        fullName: "",
+        description: "Built-in account for administering the computer",
+        enabled: true,
+        locked: false,
+        builtIn: true,
+        lastSignIn: ago(30),
+        groups: ["Administrators"],
+      },
+      {
+        name: "scanner",
+        fullName: "Office Scanner",
+        description: "",
+        enabled: true,
+        locked: true,
+        builtIn: false,
+        lastSignIn: "",
+        groups: ["Users"],
+      },
+    ],
+    groups: [
+      { name: "Administrators", description: "", members: ["Administrator"] },
+      { name: "Users", description: "", members: ["scanner"] },
+    ],
+  },
+  programs: {
+    managers: ["winget"],
+    programs: [
+      {
+        id: "7zip.7zip",
+        name: "7-Zip 23.01 (x64)",
+        version: "23.01",
+        newer: "24.09",
+        from: "winget",
+        pinned: false,
+      },
+    ],
+    work: {
+      what: "programs",
+      action: "upgrade",
+      name: "winget:Git.Git",
+      state: "done",
+      text: "",
+      started: ago(1),
+      ended: ago(1),
+    },
+  },
+  roles: {
+    has: ["iis", "hyperv", "ad", "sql"],
+    roles: [
+      {
+        name: "DNS",
+        title: "DNS Server",
+        description: "",
+        kind: "role",
+        installed: false,
+        pending: false,
+      },
+      {
+        name: "Web-Server",
+        title: "Web Server (IIS)",
+        description: "",
+        kind: "role",
+        installed: true,
+        pending: false,
+      },
+      {
+        name: "Telnet-Client",
+        title: "Telnet Client",
+        description: "",
+        kind: "feature",
+        installed: false,
+        pending: false,
+      },
+    ],
+  },
+  iis: {
+    sites: [
+      {
+        name: "Shop",
+        running: true,
+        path: "D:\\Sites\\Shop",
+        pool: "Shop",
+        bindings: [
+          {
+            address: "https://shop.example.com",
+            certificate: "shop.example.com",
+            until: ago(-24 * 12 - 1),
+          },
+        ],
+      },
+    ],
+    pools: [
+      {
+        name: "Shop",
+        running: true,
+        runtime: ".NET CLR v4.0",
+        account: "ApplicationPoolIdentity",
+      },
+    ],
+  },
+  hyperv: {
+    vms: [
+      {
+        id: "11111111-2222-3333-4444-555555555555",
+        name: "db-01",
+        state: "running",
+        cpu: 12,
+        processors: 4,
+        memoryBytes: 4294967296,
+        started: ago(50),
+        checkpoints: 2,
+        addresses: ["192.0.2.9"],
+        switches: ["LAN"],
+        replication: "",
+      },
+    ],
+  },
+  ad: {
+    domain: {
+      name: "corp.example.com",
+      forest: "corp.example.com",
+      level: "Windows Server 2016",
+      controllers: [
+        {
+          name: "dc1.corp.example.com",
+          system: "Windows Server 2022 Standard",
+          site: "Main",
+          jobs: ["PDC", "RID"],
+        },
+      ],
+      partners: [{ name: "DC2", lastSuccess: ago(30), failures: 3 }],
+      locked: 1,
+      inactive: 4,
+      users: [
+        {
+          name: "eve",
+          fullName: "Eve Example",
+          path: "OU=Sales,DC=corp,DC=example,DC=com",
+          enabled: true,
+          locked: true,
+          passwordExpired: false,
+          protected: false,
+          lastSignIn: ago(3),
+          groups: ["Sales"],
+        },
+      ],
+      more: true,
+    },
+  },
+  sql: {
+    instances: [
+      {
+        name: "MSSQLSERVER",
+        version: "16.0.4165.4",
+        edition: "Standard Edition (64-bit)",
+        running: true,
+        problem: "",
+        history: true,
+        databases: [
+          {
+            name: "Shop",
+            state: "ONLINE",
+            recovery: "FULL",
+            sizeBytes: 8589934592,
+            lastBackup: ago(20),
+            lastLog: "",
+          },
+        ],
+      },
+    ],
+  },
+};
+const asked = [];
 const settings = {
   selfService: false,
   codeHours: 24,
@@ -364,6 +703,65 @@ const answers = {
   ],
   "/procedures": [],
   "/environments": [],
+  [`/environments/${files.id}/host`]: { management: { enabled: true } },
+  [`/environments/${files.id}/host/updates`]: {
+    distribution: "Microsoft Windows Server 2019 Standard",
+    manager: "Windows Update",
+    family: "windows",
+    updates: [
+      {
+        name: "KB5091234",
+        title: "2026-12 Cumulative Update for Windows Server 2019",
+        current: "",
+        available: "aaaaaaaa-0000-4000-8000-000000000001.201",
+        repository: "Security Updates",
+        security: true,
+        severity: "Critical",
+        sizeBytes: 734003200,
+        restart: "always",
+        cves: ["CVE-2026-90111", "CVE-2026-90112"],
+        published: "2026-12-08T00:00:00Z",
+      },
+    ],
+    leftOut: ["2026-12 Cumulative Update Preview"],
+    security: 1,
+    rebootRequired: true,
+    rebootReasons: ["Windows Update"],
+    metadataAt: ago(1),
+    checkedAt: ago(1),
+    command: "Microsoft.Update.Searcher",
+    evidence: "Searched Windows Update",
+  },
+  [`/environments/${files.id}/host/update-plans`]: [],
+  "/host-updates/settings": {
+    windows: [],
+    requireWindow: false,
+    rebootMinutes: 15,
+    version: 1,
+    open: false,
+    nextWindow: null,
+  },
+  [`/devices/windows/${files.id}/updates`]: {
+    policy: { decides: "core", managers: [], server: "" },
+    history: [
+      {
+        title: "2026-11 Cumulative Update for Windows Server 2019",
+        at: ago(700),
+        state: "installed",
+        removed: false,
+        why: "",
+      },
+      {
+        title: "Malicious Software Removal Tool",
+        at: ago(710),
+        state: "failed",
+        removed: false,
+        why: "There is not enough space on the disk (0x80070070)",
+      },
+    ],
+    wanted: "core",
+    problem: "",
+  },
   "/stacks": [],
   "/auth/status": { setupRequired: false },
   "/settings": { instanceName: "Example", refreshSeconds: 600 },
@@ -449,7 +847,19 @@ async function start(width, height, over = {}) {
         });
       return route.fulfill({ json: {} });
     }
+    const live = p.split(`/devices/windows/${files.id}/live/`)[1];
+    if (live === "events") {
+      asked.push(url.search);
+      return route.fulfill({
+        json: {
+          ...lives.events,
+          older: url.search.includes("before") ? 0 : 77,
+        },
+      });
+    }
+    if (live) return route.fulfill({ json: lives[live] });
     const manages = role !== "viewer";
+    if (p === `/devices/${files.id}`) return route.fulfill({ json: windows });
     if (p === `/devices/${laptop.id}`)
       return route.fulfill({
         json: {
@@ -505,6 +915,21 @@ const tab = async (page, title) => {
   await page.getByRole("tab", { name: new RegExp("^" + title) }).click();
   await page.getByRole("tabpanel").waitFor();
 };
+// part opens one part of a device's page.
+const until = async (done) => {
+  for (let i = 0; i < 100; i++) {
+    if (done()) return;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  assert.fail("waited for " + done);
+};
+const part = async (page, title) => {
+  await page
+    .getByRole("navigation", { name: /^(laptop|win)-/ })
+    .getByRole("button", { name: new RegExp("^" + title) })
+    .click();
+  await page.getByRole("region", { name: title }).first().waitFor();
+};
 const row = (page, table, text) =>
   page
     .getByRole("table", { name: table })
@@ -524,6 +949,12 @@ try {
     .getByRole("button", { name: "Clear Filters", exact: true })
     .click();
   await row(page, "All devices", "laptop-07").waitFor();
+  await page.getByLabel("Show systems").selectOption("windows");
+  assert.equal(await row(page, "All devices", "laptop-").count(), 0);
+  await row(page, "All devices", "front-desk")
+    .getByText("Support Ended")
+    .waitFor();
+  await page.getByLabel("Show systems").selectOption("all");
 
   // A personal device is offered nothing that runs on it, and does not send
   // what Core never keeps.
@@ -555,19 +986,19 @@ try {
     .click();
   await page.getByText("Hardware and System").waitFor();
   await shoot(page, "device");
-  await tab(page, "Policies");
+  await part(page, "Policies");
   await page.getByText("Disk encryption").waitFor();
-  await tab(page, "Software");
+  await part(page, "Software");
   await page
     .getByRole("searchbox", { name: "Search installed software" })
     .fill("ssl");
   await page.getByText("1 packages.").waitFor();
-  await tab(page, "Services and Network");
+  await part(page, "Network");
   await page.getByText("this device does not report it").waitFor();
   await shoot(page, "withheld");
 
   // Asking, waiting for the person, and opening the screen after the yes.
-  await tab(page, "Remote Assistance");
+  await part(page, "Remote Assistance");
   await page.getByRole("button", { name: "Ask to Help", exact: true }).click();
   form = page.getByRole("dialog", { name: "Ask to Help on laptop-07" });
   await field(form, "Reason").fill("The printer");
@@ -611,6 +1042,119 @@ try {
     .waitFor();
   assert.equal(await page.locator(".device-screen").count(), 0);
   sent.length = 0;
+
+  // A Windows computer says more, in parts of its own.
+  await page.goto("http://wmi.test/#Devices?device=" + files.id);
+  await page.getByText("1/9/2029").waitFor();
+  await shoot(page, "windows");
+  await part(page, "Security");
+  await page.getByText("CORP\\Domain Admins").waitFor();
+  await shoot(page, "windows-security");
+  assert.ok(page.url().endsWith("&part=security"));
+  await part(page, "Updates");
+  await page.getByText("KB5091234", { exact: false }).first().waitFor();
+  await page.getByText("WeManageIt, through patch runs").waitFor();
+  await page.getByText("There is not enough space on the disk").waitFor();
+  await shoot(page, "windows-updates");
+  await part(page, "Event Logs");
+  await page.getByText("terminated unexpectedly").click();
+  await page.getByText("It has done this 1 time(s).").waitFor();
+  await shoot(page, "windows-events");
+  await page.getByRole("button", { name: "Older Events", exact: true }).click();
+  await until(() => asked.at(-1).includes("before=77"));
+  await field(page, "Level").selectOption("");
+  await until(
+    () => !asked.at(-1).includes("before") && !asked.at(-1).includes("levels"),
+  );
+  await part(page, "Scheduled Tasks");
+  await page.getByText("Result 0x80070002").waitFor();
+  await shoot(page, "windows-tasks");
+  await page.getByRole("button", { name: "Run Now Nightly Export" }).click();
+  await page.getByText("Nightly Export: started.").waitFor();
+  assert.deepEqual(sent.pop(), [
+    "POST",
+    `/devices/windows/${files.id}/live/tasks`,
+    { name: "\\Example\\Nightly Export", action: "run", started: "" },
+  ]);
+  await part(page, "Processes");
+  await page
+    .getByRole("button", { name: "More actions for sqlservr.exe 4120" })
+    .click();
+  await page.getByRole("menuitem", { name: "End Process" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "End Process", exact: true })
+    .click();
+  await page.getByText("sqlservr.exe: ended.").waitFor();
+  assert.deepEqual(sent.pop()[2], {
+    name: "4120",
+    action: "end",
+    started: lives.processes.processes[0].started,
+  });
+  await shoot(page, "windows-processes");
+  await part(page, "Roles");
+  await page.getByText("Copying changes from DC2 failed 3 times").waitFor();
+  await page.getByText(/Ends in 1[12] Days/).waitFor();
+  assert.equal(await page.getByText("Telnet Client").count(), 0);
+  await page.getByText("Show every part and feature").click();
+  await page.getByText("Telnet Client").waitFor();
+  await shoot(page, "windows-roles");
+  await page.getByRole("button", { name: "Add DNS Server" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Add Role", exact: true })
+    .click();
+  await page.getByText("DNS Server: the installation started.").waitFor();
+  assert.deepEqual(sent.pop(), [
+    "POST",
+    `/devices/windows/${files.id}/live/roles`,
+    { name: "DNS", action: "install", started: "" },
+  ]);
+  await page.getByRole("button", { name: "Back Up Now Shop" }).click();
+  await page.getByText("Shop: the backup started.").waitFor();
+  assert.equal(sent.pop()[2].name, "MSSQLSERVER/Shop");
+  await part(page, "Accounts");
+  await page.getByText("Office Scanner").waitFor();
+  await page.getByRole("button", { name: "More actions for scanner" }).click();
+  await page.getByRole("menuitem", { name: "Set Password" }).click();
+  await field(page, "Password").fill("a new one");
+  await shoot(page, "windows-password");
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Set Password", exact: true })
+    .click();
+  await page.getByText("scanner: password changed.").waitFor();
+  assert.deepEqual(sent.pop()[2], {
+    name: "scanner",
+    action: "password",
+    started: "",
+    secret: "a new one",
+  });
+  await shoot(page, "windows-accounts");
+  await part(page, "Software");
+  await page.getByText("Updated: Git.Git").waitFor();
+  await page.getByText("7zip.7zip").waitFor();
+  await shoot(page, "windows-programs");
+  await part(page, "Terminal");
+  await page.getByText("as SYSTEM, which").waitFor();
+  await shoot(page, "windows-terminal");
+  await part(page, "Files");
+  await page.getByText("Loading files…").waitFor({ state: "detached" });
+  await shoot(page, "windows-files");
+  await part(page, "Services");
+  await page.getByText("Print Spooler").waitFor();
+  await page
+    .getByRole("button", { name: "Restart Print Spooler", exact: true })
+    .click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Restart Service", exact: true })
+    .click();
+  await page.getByText("Print Spooler: restarted.").waitFor();
+  assert.equal(sent.pop()[2].action, "restart");
+  await shoot(page, "windows-services");
+  await part(page, "Software");
+  await page.getByRole("columnheader", { name: "Publisher" }).waitFor();
 
   await page
     .getByRole("navigation", { name: "Breadcrumb" })
@@ -736,7 +1280,7 @@ try {
   await viewer.page.getByText("Hardware and System").waitFor();
   assert.equal(
     await viewer.page
-      .getByRole("tab", { name: "Remote Assistance", exact: true })
+      .getByRole("button", { name: "Remote Assistance", exact: true })
       .count(),
     0,
   );
@@ -761,8 +1305,8 @@ try {
 
   const phone = await start(320, 700);
   await shoot(phone.page, "phone");
-  const narrow = async (title) => {
-    await tab(phone.page, title);
+  const narrow = async (title, go = tab) => {
+    await go(phone.page, title);
     await phone.page.waitForTimeout(300);
     assert.ok(
       (await over(phone.page)) <= 0,
@@ -784,10 +1328,11 @@ try {
     "Overview",
     "Policies",
     "Software",
-    "Services and Network",
+    "Network",
+    "Services",
     "Remote Assistance",
   ])
-    await narrow(title);
+    await narrow(title, part);
   await phone.context.close();
   assert.deepEqual(errors, []);
   console.log("ok  devices");

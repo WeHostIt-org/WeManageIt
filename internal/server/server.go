@@ -1463,6 +1463,9 @@ func newWithOptions(db *pgxpool.Pool, vault *platform.Vault, setupToken, webDir 
 			}
 			return map[string]string{"agent.install": command}, nil
 		}}
+	proxmoxModule.WindowsInstall = func(ctx context.Context, actor platform.User, name string) (string, error) {
+		return agentModule.InstallCommand(ctx, actor, agents.InstallRequest{Name: name, Method: "windows", Hours: 24, HostManagement: true, HostScripts: true, Terminal: true, OSUpdates: true, EnableHost: true})
+	}
 	proxmoxModule.Reachable = func(ctx context.Context, id string) bool {
 		agent, err := agentOf(ctx, id)
 		return err == nil && agentModule.Online(ctx, agent)

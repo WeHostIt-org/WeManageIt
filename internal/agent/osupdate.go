@@ -39,6 +39,9 @@ func (c *Client) osUpdate(ctx context.Context, task agentprotocol.Task, out io.W
 			return fmt.Errorf("%q is not a package version", p+" "+v)
 		}
 	}
+	if c.windows() {
+		return c.windowsUpdate(ctx, spec, out)
+	}
 	commands, err := agentprotocol.UpgradeCommands(spec.Family, spec.Packages)
 	if len(spec.Versions) > 0 || spec.Simulate {
 		commands, err = agentprotocol.InstallCommands(spec.Family, spec.Packages, spec.Versions, spec.Simulate)
@@ -83,6 +86,9 @@ func (c *Client) osReboot(ctx context.Context, out io.Writer) error {
 		return errors.New("Restarts are not enabled on this server. Restart the agent with -host-root and -os-updates")
 	}
 	args := []string{"systemctl", "--no-block", "reboot"}
+	if c.windows() {
+		return c.windowsRestart(ctx, out)
+	}
 	if c.workstation() {
 		// Somebody may be working on it: they are told, and get the time to
 		// save (agentprotocol.WorkstationRestartNotice).

@@ -104,6 +104,7 @@ export const helpTopics = {
   inventory: { file: "INVENTORY.md" },
   network: { file: "NETWORK-INVENTORY.md" },
   devices: { file: "DEVICES.md" },
+  windows: { file: "WINDOWS.md" },
   jobs: { file: "JOBS.md" },
   kubernetes: { file: "KUBERNETES.md" },
   "kubernetes.protection": { file: "KUBERNETES-PROTECTION.md" },

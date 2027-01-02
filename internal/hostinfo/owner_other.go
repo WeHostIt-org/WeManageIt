@@ -1,4 +1,4 @@
-//go:build !unix
+//go:build !unix && !windows
 
 package hostinfo
 
@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-func keepOwner(*os.File, fs.FileInfo) {}
+func keepOwner(*os.Root, *os.File, string, fs.FileInfo) error { return nil }
 
 func soleOwn(fs.FileInfo) bool { return true }
 

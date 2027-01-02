@@ -69,7 +69,7 @@ func Snapshot(facts map[string]any) map[string][]string {
 		}
 	}
 	if groups, ok := facts["groups"].(map[string]any); ok {
-		for _, g := range []string{"sudo", "wheel", "admin", "docker", "root", "adm"} {
+		for _, g := range []string{"sudo", "wheel", "admin", "docker", "root", "adm", "Administrators", "Backup Operators", "Remote Desktop Users", "Hyper-V Administrators", "Remote Management Users"} {
 			for _, member := range asStrings(groups[g]) {
 				out["privileged"] = append(out["privileged"], g+":"+member)
 			}

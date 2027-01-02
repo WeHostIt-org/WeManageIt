@@ -4,7 +4,14 @@ import { api, message } from "../../lib/api";
 import { ErrorBox, Field } from "../../components/ui";
 import { useFormErrors } from "../../lib/formErrors";
 import { AgentOptionList } from "./AgentOptionList";
-import { agentOptions, available, presetOf, presets } from "./agentOptions";
+import {
+  agentOptions,
+  available,
+  presetOf,
+  presets,
+  windowsPresets,
+} from "./agentOptions";
+import WindowsInstall, { type AgentInstaller } from "./WindowsInstall";
 import {
   ReviewStep,
   StepHeading,
@@ -19,24 +26,21 @@ import { HelpTip } from "../../components/HelpTip";
 // installOptions are the options a new Server can start with.
 const installOptions = agentOptions.filter((o) => o.install);
 
-type Install = {
-  command: string;
-  expiresAt: string;
-  pinnedAuthority?: boolean;
-};
 type Host = { id: string; name: string; online: boolean };
 
 // AgentInstall generates the one-line command that installs and enrols an
-// agent on a Linux server, then waits for that server to connect. It is the
+// agent on a Linux server or a Windows computer, then waits for that server to connect. It is the
 // Connection, Capabilities and Review steps (1 to 3) of Connect an
 // Environment, which keeps the step.
 export default function AgentInstall({
+  windows = false,
   step,
   onStep,
   onClose,
   onSaved,
   onGenerated,
 }: {
+  windows?: boolean;
   step: number;
   onStep: (step: number) => void;
   onClose: () => void;
@@ -44,16 +48,18 @@ export default function AgentInstall({
   // onGenerated runs once the command is shown, which happens only once.
   onGenerated?: () => void;
 }) {
-  const [method, setMethod] = useState<"systemd" | "docker">("systemd"),
-    [install, setInstall] = useState<Install | null>(null),
+  const [linux, setLinux] = useState<"systemd" | "docker">("systemd"),
+    [profile, setProfile] = useState("server"),
+    [install, setInstall] = useState<AgentInstaller | null>(null),
     [connected, setConnected] = useState<Host | null>(null),
     [copied, setCopied] = useState(false),
     [busy, setBusy] = useState(false),
     // New installs restrict Docker unless unticked (Security 18); nothing
-    // else is on by default.
+    // else is on by default, except that a Windows computer shows itself.
     [ticked, setTicked] = useState<Set<string>>(
-      () => new Set(["docker-restricted"]),
+      () => new Set(windows ? ["host-root"] : ["docker-restricted"]),
     );
+  const method = windows ? "windows" : linux;
   // Errors from Core show under the field they name.
   const errs = useFormErrors({
       name: ["name", "server name"],
@@ -106,6 +112,7 @@ export default function AgentInstall({
           core: window.location.origin,
           method,
           hours: Number(f.get("hours")),
+          ...(windows ? { profile } : {}),
           ...Object.fromEntries(
             installOptions.map((o) => [
               o.install!,
@@ -129,7 +136,7 @@ export default function AgentInstall({
     try {
       known.current = new Set((await api<Host[]>("/agents")).map((h) => h.id));
       setInstall(
-        await api<Install>("/agents/install", "POST", review.step.body),
+        await api<AgentInstaller>("/agents/install", "POST", review.step.body),
       );
       onGenerated?.();
     } catch (e) {
@@ -152,36 +159,42 @@ export default function AgentInstall({
     return (
       <div className="agent-install">
         <ErrorBox error={error} />
-        <p>
-          Run this on the Linux Server as a user who can use sudo.{" "}
-          <HelpTip as="span" doc="agents">
-            It installs the agent{" "}
-            {method === "docker"
-              ? "as a Docker container"
-              : "as a system service"}
-            , enrols it and connects it here.
-          </HelpTip>
-        </p>
-        <Field
-          label="Install command"
-          keepHint
-          hint={`Contains a single-use onboarding key, valid until ${formatDateTime(install.expiresAt)}. It is shown once.`}
-        >
-          <textarea
-            readOnly
-            rows={5}
-            spellCheck={false}
-            className="actions-arguments"
-            value={install.command}
-            onFocus={(e) => e.currentTarget.select()}
-          />
-        </Field>
-        <div className="button-row">
-          <button type="button" onClick={() => void copy()}>
-            {copied ? <Check size={16} /> : <Copy size={16} />}
-            {copied ? "Copied" : "Copy Command"}
-          </button>
-        </div>
+        {windows ? (
+          <WindowsInstall install={install} onError={setError} />
+        ) : (
+          <>
+            <p>
+              Run this on the Linux Server as a user who can use sudo.{" "}
+              <HelpTip as="span" doc="agents">
+                It installs the agent{" "}
+                {method === "docker"
+                  ? "as a Docker container"
+                  : "as a system service"}
+                , enrols it and connects it here.
+              </HelpTip>
+            </p>
+            <Field
+              label="Install command"
+              keepHint
+              hint={`Contains a single-use onboarding key, valid until ${formatDateTime(install.expiresAt)}. It is shown once.`}
+            >
+              <textarea
+                readOnly
+                rows={5}
+                spellCheck={false}
+                className="actions-arguments"
+                value={install.command}
+                onFocus={(e) => e.currentTarget.select()}
+              />
+            </Field>
+            <div className="button-row">
+              <button type="button" onClick={() => void copy()}>
+                {copied ? <Check size={16} /> : <Copy size={16} />}
+                {copied ? "Copied" : "Copy Command"}
+              </button>
+            </div>
+          </>
+        )}
         {install.pinnedAuthority && (
           <HelpTip doc="agents" className="muted">
             Core uses its own certificate authority, so the command first
@@ -210,7 +223,8 @@ export default function AgentInstall({
         </div>
       </div>
     );
-  const preset = presetOf(ticked);
+  const list = windows ? windowsPresets : presets;
+  const preset = presetOf(ticked, list);
   return (
     <>
       {review.step && step === 3 && (
@@ -242,12 +256,18 @@ export default function AgentInstall({
               <strong>{location.origin}</strong> over HTTPS; no port is opened
               on the Server.
             </li>
-            <li>You need Linux and a user who can use sudo.</li>
             <li>
-              {method === "docker"
-                ? "Docker must be running on the Server."
-                : "The Server must use systemd."}
+              {windows
+                ? "You need Windows 10 (version 1809), 11, or Server 2019 or newer, and an administrator of the computer."
+                : "You need Linux and a user who can use sudo."}
             </li>
+            {!windows && (
+              <li>
+                {method === "docker"
+                  ? "Docker must be running on the Server."
+                  : "The Server must use systemd."}
+              </li>
+            )}
           </ul>
           <Field
             label="Server name"
@@ -257,7 +277,7 @@ export default function AgentInstall({
           >
             <input
               name="name"
-              placeholder="production-toronto-01"
+              placeholder={windows ? "win-app-02" : "production-toronto-01"}
               maxLength={80}
             />
           </Field>
@@ -268,25 +288,41 @@ export default function AgentInstall({
           >
             <input name="tags" placeholder="production, toronto" />
           </Field>
-          <fieldset className="terminal-choice">
-            <legend>Install as</legend>
-            <label>
-              <input
-                type="radio"
-                checked={method === "systemd"}
-                onChange={() => setMethod("systemd")}
-              />
-              System service (systemd)
-            </label>
-            <label>
-              <input
-                type="radio"
-                checked={method === "docker"}
-                onChange={() => setMethod("docker")}
-              />
-              Docker container
-            </label>
-          </fieldset>
+          {windows && (
+            <Field
+              label="Profile"
+              hint="A workstation reports less, and its files are never open from here."
+            >
+              <select
+                value={profile}
+                onChange={(e) => setProfile(e.target.value)}
+              >
+                <option value="server">Server</option>
+                <option value="workstation">Workstation</option>
+              </select>
+            </Field>
+          )}
+          {!windows && (
+            <fieldset className="terminal-choice">
+              <legend>Install as</legend>
+              <label>
+                <input
+                  type="radio"
+                  checked={method === "systemd"}
+                  onChange={() => setLinux("systemd")}
+                />
+                System service (systemd)
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  checked={method === "docker"}
+                  onChange={() => setLinux("docker")}
+                />
+                Docker container
+              </label>
+            </fieldset>
+          )}
           <Field label="Command valid for" {...errs.field("hours")}>
             <select name="hours" defaultValue={24}>
               <option value={1}>1 hour</option>
@@ -309,7 +345,7 @@ export default function AgentInstall({
           </HelpTip>
           <fieldset className="choice-list">
             <legend>What Should This Server Allow?</legend>
-            {presets.map((p) => (
+            {list.map((p) => (
               <label key={p.id}>
                 <input
                   type="radio"
@@ -341,16 +377,22 @@ export default function AgentInstall({
               current={null}
               method={method}
               onboarding
-              options={installOptions}
+              options={
+                windows
+                  ? installOptions.filter((o) => available(o, method))
+                  : installOptions
+              }
               label="What should this Server allow"
             />
           </details>
-          {ticked.has("builds") && ticked.has("docker-restricted") && (
-            <small className="context-problem">
-              Image builds are refused while Docker is restricted; untick
-              Restrict Docker for a build server.
-            </small>
-          )}
+          {!windows &&
+            ticked.has("builds") &&
+            ticked.has("docker-restricted") && (
+              <small className="context-problem">
+                Image builds are refused while Docker is restricted; untick
+                Restrict Docker for a build server.
+              </small>
+            )}
         </section>
         <div className="form-actions">
           <button type="button" onClick={onClose} disabled={busy}>

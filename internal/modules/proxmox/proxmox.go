@@ -83,8 +83,11 @@ type Module struct {
 	// Core-side steps other modules offer, by key. HostRun runs a shell
 	// script as root through a Server's agent (Host Scripts) and HostAgent
 	// says whether a Server's agent can run them.
-	Hooks   map[string]StepHook
-	HostRun func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
+	Hooks map[string]StepHook
+	// WindowsInstall makes a one-use install command of the agent for a new
+	// Windows guest (windowsguest.go).
+	WindowsInstall func(ctx context.Context, actor platform.User, name string) (string, error)
+	HostRun        func(ctx context.Context, serverID, script string, timeoutSeconds int) (exit int, output string, err error)
 	// OpenTerminal makes a console a WeManageIt terminal session (the
 	// terminals module's Adopt); HostTerminal opens a command in a terminal
 	// through a Server's agent, as root on the host.

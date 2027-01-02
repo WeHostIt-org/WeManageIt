@@ -253,7 +253,8 @@ func (m *Module) refreshIntel(w http.ResponseWriter, r *http.Request) {
 }
 
 // uploadIntel loads a feed file for offline installations: feed=kev (the
-// CISA JSON catalog) or feed=epss (the EPSS CSV, gzip compressed or not).
+// CISA JSON catalog) or feed=epss (the EPSS CSV, gzip compressed or not), and
+// feed=msrc (a month's security update document of Microsoft, as JSON).
 func (m *Module) uploadIntel(w http.ResponseWriter, r *http.Request) {
 	if !platform.RequireRole(w, r, "admin") {
 		return
@@ -270,15 +271,17 @@ func (m *Module) uploadIntel(w http.ResponseWriter, r *http.Request) {
 		summary, err = m.loadKEV(r.Context(), b)
 	case "epss":
 		summary, err = m.loadEPSS(r.Context(), b)
+	case "msrc":
+		summary, err = m.loadMSRC(r.Context(), bytes.NewReader(b))
 	default:
-		platform.Error(w, 400, "feed is kev or epss")
+		platform.Error(w, 400, "feed is kev, epss or msrc")
 		return
 	}
 	if err != nil {
 		platform.Error(w, 400, err.Error())
 		return
 	}
-	if _, err = m.DB.Exec(r.Context(), `UPDATE vuln_settings SET intel_origin=$1`, "Uploaded by "+platform.CurrentUser(r).Username); err != nil {
+	if _, err = m.DB.Exec(r.Context(), `UPDATE vuln_settings SET intel_origin=CASE WHEN $2='msrc' THEN intel_origin ELSE $1 END`, "Uploaded by "+platform.CurrentUser(r).Username, r.URL.Query().Get("feed")); err != nil {
 		platform.Error(w, 500, "Could not record the upload")
 		return
 	}

@@ -1,14 +1,11 @@
 package hostinfo
 
 import (
-	"errors"
-	"io/fs"
-	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 )
 
 // Host changes never touch the places a write would turn into root command
@@ -58,6 +55,12 @@ func Protect(list ...string) {
 	protectMu.Lock()
 	defer protectMu.Unlock()
 	for _, p := range list {
+		if runtime.GOOS == "windows" {
+			if p = drivePath(p); p != "" {
+				protectExtra = append(protectExtra, p)
+			}
+			continue
+		}
 		p = strings.TrimSpace(filepath.ToSlash(p))
 		if strings.HasPrefix(p, "/") {
 			protectExtra = append(protectExtra, path.Clean(p))
@@ -88,6 +91,9 @@ func protectedBy(p string) string {
 // when it, or where its links lead inside root, is protected. A path that
 // cannot be resolved is refused too, unless it simply does not exist yet.
 func checkProtected(root, clean string) error {
+	if runtime.GOOS == "windows" {
+		return checkWindows(root, clean)
+	}
 	check := []string{clean}
 	r, err := open(root)
 	if err != nil {
@@ -111,50 +117,6 @@ func checkProtected(root, clean string) error {
 		}
 	}
 	return nil
-}
-
-// resolveIn follows symbolic links in the host path p inside r, as the
-// host would see them with r as its root: absolute targets start at r. A
-// name that does not exist ends the walk; the rest is kept as given.
-func resolveIn(r *os.Root, p string) (string, error) {
-	pending := strings.Split(strings.TrimPrefix(path.Clean(p), "/"), "/")
-	done := "/"
-	for hops := 0; len(pending) > 0; {
-		name := pending[0]
-		pending = pending[1:]
-		switch name {
-		case "", ".":
-			continue
-		case "..":
-			done = path.Dir(done)
-			continue
-		}
-		next := path.Join(done, name)
-		info, err := r.Lstat(strings.TrimPrefix(next, "/"))
-		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
-			return path.Join(append([]string{next}, pending...)...), nil
-		}
-		if err != nil {
-			return "", err
-		}
-		if info.Mode()&fs.ModeSymlink == 0 {
-			done = next
-			continue
-		}
-		if hops++; hops > 40 {
-			return "", errors.New("too many links")
-		}
-		target, err := r.Readlink(strings.TrimPrefix(next, "/"))
-		if err != nil {
-			return "", err
-		}
-		target = filepath.ToSlash(target)
-		if strings.HasPrefix(target, "/") {
-			done = "/"
-		}
-		pending = append(strings.Split(target, "/"), pending...)
-	}
-	return done, nil
 }
 
 // Resolve follows the symbolic links in the host path p inside the host

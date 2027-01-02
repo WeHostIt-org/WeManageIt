@@ -491,6 +491,8 @@ allow  /api/devices/patch-runs/{id}
 allow  /api/devices/policies
 allow  /api/devices/policies/{id}
 refuse /api/devices/settings
+refuse /api/devices/windows/{id}/live/{what}
+refuse /api/devices/windows/{id}/updates
 allow  /api/devices/{id}
 allow  /api/docs/attachments/{id}
 allow  /api/docs/imports
@@ -1542,6 +1544,7 @@ allow  /api/work/customers
 allow  /api/work/dashboards
 allow  /api/work/dashboards/{id}
 allow  /api/work/dashboards/{id}/gadgets/{gadget}
+allow  /api/work/duplicates
 allow  /api/work/fields
 allow  /api/work/filters
 allow  /api/work/filters/{id}

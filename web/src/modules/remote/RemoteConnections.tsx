@@ -874,8 +874,12 @@ function ConnectionDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [through, setThrough] = useState<"server" | "host">(
-      connection?.host ? "host" : "server",
+  const [through, setThrough] = useState<"server" | "desktop" | "host">(
+      connection?.host
+        ? "host"
+        : connection?.protocol === "rdp"
+          ? "desktop"
+          : "server",
     ),
     [protocol, setProtocol] = useState<Protocol>(connection?.protocol ?? "ssh"),
     [certificate, setCertificate] = useState<CertificateCheck>(
@@ -898,7 +902,7 @@ function ConnectionDialog({
     kindLabel = desktop ? "Remote Desktop Credential" : "SSH Credential",
     optional = protocol === "vnc";
   const needsCredential =
-    through === "host" && protocol !== "telnet" && protocol !== "tcp";
+    through !== "server" && protocol !== "telnet" && protocol !== "tcp";
   useEffect(() => {
     if (!needsCredential || workspaces.length) return;
     api<Workspace[]>("/workspaces")
@@ -941,18 +945,19 @@ function ConnectionDialog({
         {
           name: String(f.get("name") || "").trim(),
           folderId: String(f.get("folder") || ""),
-          protocol: host ? protocol : "ssh",
+          protocol: through === "server" ? "ssh" : protocol,
           environmentId: String(f.get("server") || ""),
           host: host ? String(f.get("host") || "").trim() : "",
-          port: host ? Number(f.get("port") || 0) : 0,
-          login: host ? "" : String(f.get("login") || "").trim(),
+          port: through === "server" ? 0 : Number(f.get("port") || 0),
+          login:
+            through !== "server" ? "" : String(f.get("login") || "").trim(),
           workspace: needsCredential && credential ? workspace : "",
           credential: needsCredential ? credential : "",
           tags: parseTags(String(f.get("tags") || "")),
           description: String(f.get("description") || "").trim(),
           recording: f.get("recording") === "required" ? "required" : "",
           wakeMac: host ? String(f.get("wakeMac") || "").trim() : "",
-          ...(host && protocol === "rdp"
+          ...(through !== "server" && protocol === "rdp"
             ? {
                 rdpSecurity: f.get("rdpSecurity") === "tls" ? "tls" : "nla",
                 certificate: certificate,
@@ -1040,6 +1045,18 @@ function ConnectionDialog({
             <input
               type="radio"
               name="through"
+              checked={through === "desktop"}
+              onChange={() => {
+                setThrough("desktop");
+                setProtocol("rdp");
+              }}
+            />
+            The Server&rsquo;s Own Desktop (RDP)
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="through"
               checked={through === "host"}
               onChange={() => setThrough("host")}
             />
@@ -1062,58 +1079,72 @@ function ConnectionDialog({
           </Field>
         ) : (
           <>
-            <Field label="Protocol">
-              <select
-                value={protocol}
-                onChange={(e) => setProtocol(e.target.value as Protocol)}
-              >
-                {protocols.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                    {p.id === "telnet" ? " (Catalogue Only)" : ""}
-                  </option>
-                ))}
-              </select>
-            </Field>
-            {protocol === "tcp" && (
+            {through === "desktop" && (
               <p className="help-text">
-                A port forward lets the person who opens it reach this host and
-                port from their own computer, through the CLI or the desktop
-                app. Every forward needs an approved access request, and is
-                refused where recording is required.
+                Opens the Windows computer&rsquo;s own desktop through its
+                agent, with no port open to the network. Its agent needs the
+                Remote Desktop option, and Windows must allow Remote Desktop
+                connections.
               </p>
             )}
-            {protocol === "sftp" && (
-              <p className="help-text">
-                SFTP opens a file browser. Moving files needs File Transfer in
-                an access policy; every transfer is audited with its size and
-                SHA-256.
-              </p>
-            )}
-            <Field
-              label="Host"
-              hint="A host name or address the Server can reach, without a user or port. The Server's agent must allow Jump Connections."
-              helpDoc="remote-access"
-            >
-              <input
-                name="host"
-                required
-                maxLength={253}
-                defaultValue={connection?.host}
-                placeholder="db-01.internal"
-                spellCheck={false}
-                autoComplete="off"
-              />
-            </Field>
-            {chosen && (
-              <p
-                className={chosen.jump === "allowed" ? "help-text" : "notice"}
-                role="status"
-              >
-                {chosen.jump === "allowed"
-                  ? `${chosen.name}'s agent allows jumps. Its jump ports and networks still apply.`
-                  : jumpNote(chosen.name, chosen.jump)}
-              </p>
+            {through === "host" && (
+              <>
+                <Field label="Protocol">
+                  <select
+                    value={protocol}
+                    onChange={(e) => setProtocol(e.target.value as Protocol)}
+                  >
+                    {protocols.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.label}
+                        {p.id === "telnet" ? " (Catalogue Only)" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                {protocol === "tcp" && (
+                  <p className="help-text">
+                    A port forward lets the person who opens it reach this host
+                    and port from their own computer, through the CLI or the
+                    desktop app. Every forward needs an approved access request,
+                    and is refused where recording is required.
+                  </p>
+                )}
+                {protocol === "sftp" && (
+                  <p className="help-text">
+                    SFTP opens a file browser. Moving files needs File Transfer
+                    in an access policy; every transfer is audited with its size
+                    and SHA-256.
+                  </p>
+                )}
+                <Field
+                  label="Host"
+                  hint="A host name or address the Server can reach, without a user or port. The Server's agent must allow Jump Connections."
+                  helpDoc="remote-access"
+                >
+                  <input
+                    name="host"
+                    required
+                    maxLength={253}
+                    defaultValue={connection?.host}
+                    placeholder="db-01.internal"
+                    spellCheck={false}
+                    autoComplete="off"
+                  />
+                </Field>
+                {chosen && (
+                  <p
+                    className={
+                      chosen.jump === "allowed" ? "help-text" : "notice"
+                    }
+                    role="status"
+                  >
+                    {chosen.jump === "allowed"
+                      ? `${chosen.name}'s agent allows jumps. Its jump ports and networks still apply.`
+                      : jumpNote(chosen.name, chosen.jump)}
+                  </p>
+                )}
+              </>
             )}
             <Field label="Port">
               <input
@@ -1124,7 +1155,7 @@ function ConnectionDialog({
                 max={65535}
                 required
                 defaultValue={
-                  connection?.host && connection.protocol === protocol
+                  connection && connection.protocol === protocol
                     ? connection.port
                     : protocols.find((p) => p.id === protocol)?.port ||
                       undefined
@@ -1213,7 +1244,7 @@ function ConnectionDialog({
             />
           </Field>
         )}
-        {through === "host" && protocol === "rdp" && (
+        {through !== "server" && protocol === "rdp" && (
           <>
             <Field
               label="RDP Security"

@@ -43,6 +43,8 @@ export type Environment = {
     snapshotAt: string | null;
     lastSeen: string;
     asleep: boolean;
+    /** The agent runs as a Windows service. */
+    windows: boolean;
   };
 };
 // Security restricts what may run on a Docker environment.

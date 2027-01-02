@@ -307,7 +307,7 @@ func (m *Module) overview(w http.ResponseWriter, r *http.Request) {
 
 // engineOrder is the order engines are listed in.
 var engineOrder = []string{agentprotocol.EngineNftables, agentprotocol.EngineUFW, agentprotocol.EngineIptables, agentprotocol.EngineIp6tables,
-	agentprotocol.EngineFirewalld, fwrules.CSF, fwrules.APF, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec, agentprotocol.EngineProxmox}
+	agentprotocol.EngineFirewalld, fwrules.CSF, fwrules.APF, fwrules.Windows, agentprotocol.EngineDocker, agentprotocol.EngineFail2ban, agentprotocol.EngineCrowdSec, agentprotocol.EngineProxmox}
 
 // hourly is blocked and allowed events per hour over 24 hours.
 func (m *Module) hourly(ctx context.Context, envs []string, all bool) []HourPoint {

@@ -2827,6 +2827,50 @@
     "Status": 200
   },
   {
+    "Name": "readWindowsDeviceSUpdateHistory",
+    "Method": "GET",
+    "Path": "/api/devices/windows/{id}/updates",
+    "Title": "Read a Windows device's update history",
+    "Note": "Needs write on the device, which must be connected. What Windows Update installed or failed to, other managers of its updates, and who decides when they install: policy.decides is what the device does, wanted what its groups ask, and problem why it has not taken that on.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceWindowsUpdates",
+    "Params": [
+      "id"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "readWhatRunsOnWindowsDeviceNow",
+    "Method": "GET",
+    "Path": "/api/devices/windows/{id}/live/{what}",
+    "Title": "Read what runs on a Windows device now",
+    "Note": "Needs write on the device, which must be connected and not personal. what is services, tasks (scheduled tasks), processes, events, users (local accounts and groups), roles (of Windows Server; has names what it runs that has a list of its own), programs (those with a newer version in winget or Chocolatey), iis, hyperv, ad (administrators only; text finds people in the domain, at most 200) or sql. work is the last install, program update or database backup the device was asked for. Events take log (default System), levels (critical, error, warning, information, by comma), source, id, hours (how far back), text (searched in the newest 3,000 that match the rest) and before (older from the last answer); at most 100 are returned, newest first. A workstation shows services and tasks when it shares its services, users when it shares its sessions, programs when it shares its packages, and never the rest. Nothing is stored.",
+    "Access": "user",
+    "Input": "",
+    "Output": "DeviceLive",
+    "Params": [
+      "id",
+      "what"
+    ],
+    "Status": 200
+  },
+  {
+    "Name": "changeServiceTaskProcessAccountOrRoleOfWindowsDevice",
+    "Method": "POST",
+    "Path": "/api/devices/windows/{id}/live/{what}",
+    "Title": "Change a service, task, process, account or role of a Windows device",
+    "Note": "Needs write on the device, and Host Scripts or Host Terminal in its agent's options. services: start, stop, restart, or the start type automatic, delayed, manual or disabled, by name; tasks: run, stop, enable or disable, by path; processes: end, by ID as name, with started as it was read; users: create (secret is the password, value the full name), delete, enable, disable, unlock, password (secret), join or leave (value is the group); roles: install or remove, by name; programs: upgrade, with winget:\u003cid\u003e or chocolatey:\u003cid\u003e as name (Install Updates in the agent's options is enough); iis: start, stop or recycle, with site:\u003cname\u003e or pool:\u003cname\u003e; hyperv: start, shutdown, off, restart, save, pause, resume or checkpoint, by ID; ad: enable, disable, unlock, password, join or leave, by sign-in name; sql: backup, with \u003cinstance\u003e/\u003cdatabase\u003e. Changes to users, roles, ad and sql are for administrators. roles, programs and sql start the work and answer at once; read the list for how it gets on. Passwords are neither stored nor audited. The agent's own service and processes Windows cannot run without are refused. Audited as device.\u003cwhat\u003e.\u003caction\u003e.",
+    "Access": "user",
+    "Input": "DeviceLiveChangeInput",
+    "Output": "OK",
+    "Params": [
+      "id",
+      "what"
+    ],
+    "Status": 200
+  },
+  {
     "Name": "readDeviceSettings",
     "Method": "GET",
     "Path": "/api/devices/settings",
@@ -2867,7 +2911,7 @@
     "Method": "POST",
     "Path": "/api/devices/codes",
     "Title": "Make a device's install code",
-    "Note": "A command that enrols one device once, within the hours of the settings. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.",
+    "Note": "A command that enrols one device once, within the hours of the settings. system is linux (the default) or windows, which also answers a code and the addresses of the installers (MSI) that ask for it. The device waits for an administrator's approval before it receives work. With self-service on, other people make codes for their own workstation, without scripts and terminals; at most 5 unused ones. The command is shown once.",
     "Access": "user",
     "Input": "DeviceCodeInput",
     "Output": "DeviceInstall",
@@ -23271,7 +23315,7 @@
     "Method": "POST",
     "Path": "/api/agents/{id}/options-command",
     "Title": "Write the command that changes a server's agent options",
-    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, docker, kubernetes or unknown, from what it reports). For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
+    "Note": "Agent options are switched on from the server, never by Core, so a compromised account cannot give itself more access. options are the options the agent should run with, by flag name: host-root, backups, backup-commands, machine-backups, builds, projects, terminal, os-updates, host-scripts, compliance-tools, uptime, network-probes, tunnel (SSH Logins), file-connector, plugin-relay, jump (Remote Access jumps), system-roots and docker-restricted; other flags the agent runs with are kept. With jump, jumpPorts and jumpNetworks (comma-separated ports, and networks or addresses; empty for the agent's defaults) become --jump-ports and --jump-networks; 400 when they are not ports or networks. With network-probes, networkEchoPort becomes --network-echo-port (0 leaves it as it is). method says how the agent is installed (systemd, windows, docker, kubernetes or unknown, from what it reports). On Windows command is for PowerShell, and unavailable are the options its agent does not have. For systemd (and unknown) command is the one-line command to run on the server as root: install.sh --update-options naming the options; options --update-options keeps when not given (projects, backup-commands, compliance-tools, plugin-relay, docker-restricted) are turned off by name only when the agent reports them on. It carries no key: --update-options needs none on an enrolled agent. flags are the agent flags (for docker, the compose.yaml command lines; unavailable are options that need the systemd service). Core is the public URL from Settings, else core, and must be HTTPS; with Core's own authority the command checks its digest first (pinnedAuthority). Changes nothing; audited (agent.options.command). The agent's options as it reports them are options on GET /api/agents (null for agents that do not report them).",
     "Access": "admin",
     "Input": "AgentOptionsCommandInput",
     "Output": "AgentOptionsCommand",
@@ -23337,7 +23381,7 @@
     "Method": "POST",
     "Path": "/api/agents/install",
     "Title": "Create an agent install command",
-    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
+    "Note": "Creates a single-use onboarding key (expiry hours 1–168, default 24) and returns the curl | sudo sh command that installs and enrols an agent on a Linux host with it. method is systemd (the binary is downloaded from Core), docker, windows (a PowerShell command for Windows 10, 11 and Server 2019 and newer, which makes a Windows service; code is for the MSIs in installers, by processor, instead of the command, and holds the same key) or recovery: the agent runs in the foreground of a live system booted on a machine to restore bare-metal, tagged recovery, with a key valid 1–24 hours (default 4), and ipxe is a netboot script for a Debian live system (kernel and initrd addresses) that starts it. machineBackups adds -machine-backups (implies backups). uptime adds -uptime (the agent runs uptime checks for Status). networkProbes adds -network-probes (the agent measures the network for Network Quality) and networkEchoPort -network-echo-port. backupCommands adds -backup-commands and pluginRelay -plugin-relay; projects, complianceTools and fileConnector (-file-connector nfs) need systemd. terminal needs systemd. hostScripts adds -host-scripts (Host Scripts, run as root unless the server is set up with --host-script-users) and needs systemd. New installs run with -docker-restricted (the agent refuses privileged containers, host paths and namespaces, devices, added capabilities, Docker plugins and image builds); dockerRestricted=false adds --no-docker-restricted to leave it off, as a build server or a container that mounts the Docker socket needs. It does not apply to recovery. Core is the public URL from Settings, else core, and must be HTTPS. The key is in the command, which is returned once. When public authorities do not trust Core's certificate, the command first fetches Core's authority from /agent/v1/ca.pem, accepts it only with its SHA-256 digest, and verifies the script, the agent download and the agent's connection against it (pinnedAuthority).",
     "Access": "admin",
     "Input": "AgentInstallInput",
     "Output": "AgentInstall",
@@ -36281,6 +36325,54 @@
     "Status": 200
   },
   {
+    "Name": "findDuplicateIssues",
+    "Method": "GET",
+    "Path": "/api/work/duplicates",
+    "Title": "Find duplicate issues",
+    "Note": "Groups of issues that look like the same one, among those the caller may browse in projects that are not archived; project (ID or key) keeps the groups with an issue of that project. kind is source (imported from the same issue), title (open issues with the same title) or text (open issues with close titles or descriptions); no AI model is used. keepId is the copy suggested to keep. At most 300 groups of a kind, and 20,000 issues compared by text (truncated). 20 a minute per person (429).",
+    "Access": "user",
+    "Input": "",
+    "Output": "WorkDuplicates",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "cleanUpDuplicatesOfIssue",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/clean",
+    "Title": "Clean up duplicates of an issue",
+    "Note": "Keeps keepId and takes up to 19 extraIds away: how is trash (Delete Issues; they can be restored) or close (through the workflow to a done status, with the resolution Duplicate and a Duplicates link). Their child issues move to the kept one. copy first brings over comments (as internal), files, links, related items and watchers that only the extra copy has. Each copy is cleaned up whole or not at all, as the caller, and failures are listed. ids undo it. Not for AI clients.",
+    "Access": "user",
+    "Input": "WorkCleanDuplicatesInput",
+    "Output": "WorkCleanedDuplicates",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "undoCleanUpOfDuplicates",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/undo",
+    "Title": "Undo a clean-up of duplicates",
+    "Note": "ids are clean-ups the caller made, at most 19. The extra copies come back, with their child issues, and what was brought over leaves the kept issue; problems says what could not be undone. Not for AI clients.",
+    "Access": "user",
+    "Input": "WorkUndoCleanupInput",
+    "Output": "WorkUndoneCleanup",
+    "Params": [],
+    "Status": 200
+  },
+  {
+    "Name": "sayThatIssuesAreNotDuplicates",
+    "Method": "POST",
+    "Path": "/api/work/duplicates/not",
+    "Title": "Say that issues are not duplicates",
+    "Note": "Edit Issues permission on each of the 2 to 20 issueIds. They are no longer grouped with each other, for anyone; undo takes it back.",
+    "Access": "user",
+    "Input": "WorkNotDuplicatesInput",
+    "Output": "",
+    "Params": [],
+    "Status": 204
+  },
+  {
     "Name": "listAIHelpersAllowedOnIssue",
     "Method": "GET",
     "Path": "/api/work/issues/{issue}/ai",
@@ -38210,7 +38302,7 @@
     "Method": "POST",
     "Path": "/api/work/imports/{id}/check",
     "Title": "Check an import (dry run)",
-    "Note": "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers and attachments), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Creates nothing.",
+    "Note": "Work administrators. Saves the mapping (people, statuses, types, fields, milestones as version, sprint, label or ignore, keepNumbers, attachments and again), filling in suggestions for statuses, types and fields it leaves out, and reports counts, a sample of keys and problems. People are only suggested (by matching email) in the report and mapped only when the mapping names them. 409 once the stored source data was dropped. Items another import made that are still in Work are counted (existing) and skipped, unless again is set. Creates nothing.",
     "Access": "user",
     "Input": "WorkImportMapping",
     "Output": "WorkImportJob",

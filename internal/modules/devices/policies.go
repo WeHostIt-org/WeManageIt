@@ -51,6 +51,12 @@ type Spec struct {
 	SecurityUpdates bool `json:"securityUpdates,omitempty"`
 	// Restarted allows no restart waiting.
 	Restarted bool `json:"restarted,omitempty"`
+	// What only Windows reports: an antivirus that is on and up to date, a
+	// firewall on every kind of network, and a version Microsoft still
+	// gives security updates.
+	Antivirus bool `json:"antivirus,omitempty"`
+	Firewall  bool `json:"firewall,omitempty"`
+	Supported bool `json:"supported,omitempty"`
 	// ReportDays is how old a device's report may be before the policy
 	// says it does not know; 7 when empty.
 	ReportDays int `json:"reportDays,omitempty"`
@@ -131,10 +137,11 @@ func (s *Spec) check(kind string) error {
 		}
 		keep.Required, keep.Forbidden = s.Required, s.Forbidden
 	case "security":
-		if !s.DiskEncryption && !s.SecureBoot && !s.SecurityUpdates && !s.Restarted {
+		if !s.DiskEncryption && !s.SecureBoot && !s.SecurityUpdates && !s.Restarted && !s.Antivirus && !s.Firewall && !s.Supported {
 			return bad("Choose what the devices must have")
 		}
 		keep.DiskEncryption, keep.SecureBoot, keep.SecurityUpdates, keep.Restarted = s.DiskEncryption, s.SecureBoot, s.SecurityUpdates, s.Restarted
+		keep.Antivirus, keep.Firewall, keep.Supported = s.Antivirus, s.Firewall, s.Supported
 	case "baseline":
 	case "script":
 		if !uuidPattern.MatchString(s.ActionID) {
@@ -221,6 +228,43 @@ func judge(kind string, s Spec, f facts, now time.Time) (string, []Finding) {
 			}
 		}
 	case "security":
+		if s.Antivirus || s.Firewall || s.Supported {
+			switch {
+			case f.inventory != nil && f.inventory.OSFamily != "windows":
+				if !s.DiskEncryption && !s.SecureBoot && !s.SecurityUpdates && !s.Restarted {
+					return notApplicable, []Finding{{What: "Windows security", Want: "The device does not run Windows"}}
+				}
+			case f.inventory == nil || old(f.inventoryAt):
+				lost("Windows security", "The device has not reported lately")
+			case f.inventory.Windows == nil:
+				lost("Windows security", "The device could not tell")
+			default:
+				w := f.inventory.Windows
+				if s.Antivirus {
+					switch state, have := protection(w, now); state {
+					case agentprotocol.SecurityOff:
+						note(&wrong, "Antivirus", have, "On and up to date")
+					case agentprotocol.SecurityUnknown:
+						lost("Antivirus", "The device could not tell")
+					}
+				}
+				if s.Firewall {
+					if off, known := firewallOff(w); !known {
+						lost("Firewall", "The device could not tell")
+					} else if len(off) > 0 {
+						note(&wrong, "Firewall", "Off for "+strings.Join(off, ", ")+" networks", "On")
+					}
+				}
+				if s.Supported {
+					switch up := supportOf(w, now); up.State {
+					case "ended":
+						note(&wrong, "Windows version", "No more security updates", "A version Microsoft supports")
+					case "unknown":
+						lost("Windows version", "Core does not know this version")
+					}
+				}
+			}
+		}
 		if s.DiskEncryption || s.SecureBoot {
 			if f.inventory == nil || old(f.inventoryAt) {
 				lost("Security state", "The device has not reported lately")

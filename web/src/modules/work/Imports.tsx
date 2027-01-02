@@ -521,6 +521,49 @@ function ImportDetail({ id, onBack }: { id: string; onBack: () => void }) {
             issue&apos;s text. Imported comments are internal and carry your
             name with the source author&apos;s.
           </p>
+          {!!r.existing && (
+            <div className="work-import-again">
+              <p className="warn">
+                <strong>
+                  {r.existing === 1
+                    ? "1 of these issues is already in Work."
+                    : `${r.existing} of these issues are already in Work.`}
+                </strong>{" "}
+                An earlier import made {r.existing === 1 ? "it" : "them"} in{" "}
+                {(r.existingIn ?? []).join(", ")}.
+              </p>
+              <fieldset className="work-dup-options">
+                <legend>Issues Already in Work</legend>
+                <label className="work-dup-option">
+                  <input
+                    type="radio"
+                    name="import-again"
+                    checked={!mapping.again}
+                    onChange={() => setMapping({ ...mapping, again: false })}
+                  />
+                  <span>
+                    <strong>Skip Them</strong>
+                    {r.issues > r.existing
+                      ? `Only the other ${r.issues - r.existing} are made.`
+                      : "Nothing new is made."}{" "}
+                    What is in Work stays as it is.
+                  </span>
+                </label>
+                <label className="work-dup-option">
+                  <input
+                    type="radio"
+                    name="import-again"
+                    checked={!!mapping.again}
+                    onChange={() => setMapping({ ...mapping, again: true })}
+                  />
+                  <span>
+                    <strong>Import Them Again</strong>
+                    Makes a second copy of each.
+                  </span>
+                </label>
+              </fieldset>
+            </div>
+          )}
           <fieldset className="work-fieldset work-form">
             <legend>Options</legend>
             <Field label="Milestones Become">

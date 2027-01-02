@@ -729,7 +729,7 @@ func (m *Module) matchArtifact(ctx context.Context, id string) (vulnscan.Report,
 	if err = os.WriteFile(file, sbom, 0600); err != nil {
 		return vulnscan.Report{}, false, err
 	}
-	report, err := m.Scanner.Scan(ctx, file)
+	report, err := m.matchSBOM(ctx, sbom, file)
 	if err != nil {
 		return report, false, err
 	}

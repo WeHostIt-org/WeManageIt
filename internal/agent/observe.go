@@ -283,6 +283,11 @@ func (o *observer) apply(body []byte) (string, error) {
 				// A server without settings of its own is sent the journal;
 				// this is what Windows has.
 				run(func(ctx context.Context) { o.eventLogs(ctx, s, cfg.Redact) })
+				if o.signInsToo(cfg) {
+					run(func(ctx context.Context) {
+						o.eventLogs(ctx, observeSource{Kind: signInSource, Channels: []string{"Security"}, Mode: "all"}, cfg.Redact)
+					})
+				}
 				continue
 			}
 			run(func(ctx context.Context) { o.journal(ctx, s, cfg.Redact) })
