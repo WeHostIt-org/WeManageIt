@@ -4,19 +4,18 @@ Where WeManageIt is going, in short. There are no dates: things ship when they a
 
 ## Now
 
-- Finishing what the [feature checklist](FEATURE-CHECKLIST.md) still lists, area by area, starting with the small things people meet every day.
+- Trying what is built on real systems: Windows computers, cloud accounts, game panels, billing, AI providers and ad accounts. Until then the documentation says what was only tested with stand-ins.
 - Fewer clicks for common work, and pages that explain themselves.
 
 ## Next
 
-- More in Observe, security and the firewall, Cloud, and tenants.
 - The Ansible collection, the Terraform provider and the GitLab CI components in their public registries.
-- Game panel and billing plugins that work together.
+- More pages open inside tenants.
 
 ## Later
 
-- More for AI agents, a builder for internal apps, and tools for data pipelines.
-- The desktop app following the web app.
+- The desktop app following the web app: most of what the [feature checklist](FEATURE-CHECKLIST.md#remaining) still lists.
+- Several monitors for one Remote Desktop session.
 - Public package repositories for the agent.
 
 ## Not planned

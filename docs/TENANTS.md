@@ -4,7 +4,7 @@ Tenants let one WeManageIt installation serve several customers or teams, each w
 
 Tenancy is off until you turn it on. Until then, and until you create a tenant, nothing changes: everyone signs in and works as before, as the platform's people.
 
-A tenant's members see their tenant's overview, members, invitations, activity and security policy, their own notifications and API keys for the tenant, and the sections their owners chose for them. Pages update themselves when something in the tenant changes; they never hear about changes in another tenant or on the platform. Servers, stacks and the rest of WeManageIt become available inside tenants as each part is made tenant-aware in later releases; until then they do not exist for a tenant's members, in the pages or the API. The engineering record is [TENANCY.md](TENANCY.md).
+A tenant's members see their tenant's overview, members, invitations, activity and security policy, their own notifications and API keys for the tenant, and the sections their owners chose for them: servers, stacks, secrets, Flows, plugins, logs, web analytics, errors, network, docs, on-call, a status page, runbooks and more. Pages update themselves when something in the tenant changes; they never hear about changes in another tenant or on the platform. What is not open inside tenants, such as Work, Remote Access, Terminals and Recovery, does not exist for a tenant's members, in the pages or the API. The engineering record is [TENANCY.md](TENANCY.md).
 
 ## Who Can Do What
 

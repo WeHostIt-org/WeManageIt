@@ -30,6 +30,7 @@ There is no fixed calendar. A release is made each time tested changes are merge
 | Valkey | 9; Redis 7 and later work | The Compose files bring it |
 | Agents | Core's version, and older ones | Agents newer than Core are not supported |
 | Agent hosts | Linux with systemd on x86_64, arm64 and armv7 | Other [platforms](AGENT-SETUP.md#platforms) do backups |
+| Windows agent hosts | Windows 10 (version 1809 and later), 11, Server 2019, 2022 and 2025 on amd64 and arm64 | See [Windows computers](WINDOWS.md). New, and not tried on real Windows computers yet |
 | Kubernetes | The versions Kubernetes itself still supports | |
 | Browsers | The newest two versions of Firefox, Chrome, Edge and Safari | |
 

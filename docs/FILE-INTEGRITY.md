@@ -90,7 +90,7 @@ deleted.
 
 1. The Server must be managed through its agent, with host management on.
 2. Open **Servers**, choose the Server, then **Change**.
-3. Turn on **Watch This Server's Files**, adjust the paths, exclusions, sensors and budgets, and choose **Review and
+3. Turn on **Watch Files**, adjust the paths, exclusions, sensors and budgets, and choose **Review and
    Save**. The confirmation lists what changes.
 
 Changing the paths or exclusions, or turning it off, forgets the baseline: the next scan takes a new one, so files that

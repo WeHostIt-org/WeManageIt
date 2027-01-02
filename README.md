@@ -31,7 +31,7 @@
 > - **Primarily:** Claude Code
 > - **Minor Usage:** ChatGPT Codex and Google Gemini
 
-WeManageIt runs your servers, containers, Compose stacks, clusters, automation, backups, security and monitoring from one self-hosted tool: one Core server, and outbound agents on the hosts it manages. It is built with Go, React/TypeScript and PostgreSQL, licensed AGPL-3.0, and has no paid feature tiers. It aims to replace Komodo and Portainer; what is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md).
+WeManageIt runs your servers, containers, Compose stacks, clusters, automation, backups, security and monitoring from one self-hosted tool: one Core server, and outbound agents on the Linux and Windows hosts it manages. It is built with Go, React/TypeScript and PostgreSQL, licensed AGPL-3.0, and has no paid feature tiers. It aims to replace Komodo and Portainer; what is implemented, what remains and what is not planned is tracked in the [feature checklist](docs/FEATURE-CHECKLIST.md).
 
 ## Live Demo
 
@@ -61,9 +61,7 @@ The [live demo](https://demo.wemanageit.dev) runs an invented online shop on fiv
 
 | Feature Modules | API Operations | Guides | Workspace Areas | Standalone Apps | Image Platforms |
 |:---:|:---:|:---:|:---:|:---:|:---:|
-| **83** | **1,860** | **115** | **14** | **4** | **amd64, arm64** |
-
-Counted at release 1.31.0.
+| **110+** | **4,200+** | **210+** | **21** | **4** | **amd64, arm64** |
 
 ```mermaid
 flowchart LR
@@ -151,14 +149,14 @@ GitLab CI publishes versioned images of the server, the agent, the runner and ea
 
 ## Features
 
-The header's area switcher groups the pages into workspace areas. Settings and your account stay global, and **Ctrl+K** searches everything you may open. Open an area below for what it includes.
+The workspace button in the header opens every workspace you may use. A link to something that lives in another workspace opens where you are, with a way to move there ([Header and workspace switcher](docs/WORKSPACE-SWITCHER.md)). Settings and your account stay global, and **Ctrl+K** searches everything you may open. Open an area below for what it includes.
 
 <details>
 <summary><b>Everywhere</b>: The Wiki, search and settings, on every page</summary>
 
 - Wiki: the book button beside the notifications bell opens this documentation inside the app, built from `docs/` with each release: a card for each section, full-text search, page outlines and links between pages, and the page about where you are one click away. Notes for the people building WeManageIt (the feature checklist, verification log, design plans and SAST triage) stay in the repository.
 - Search everything: one index of servers, containers, stacks and their services, workspace items, websites, monitors, people, plugins and settings, plus the audit trail, alerts, incidents, execution output and logs, with a query language, saved searches and commands. Every result is limited to what you may open. See [Search](docs/SEARCH.md).
-- Settings in eight categories (General, Your Account, People & Access, Security, Notifications, Observability, Search, and Updates & Platform), each with its own link, a filter that finds any setting, and links to the settings that live on other pages; reading preferences, dark and high-contrast themes.
+- Settings in ten categories (General, Your Account, People & Access, Security, Notifications, Flows, Observability, Search, Updates & Platform, and About), each with its own link, a filter that finds any setting, and links to the settings that live on other pages; reading preferences, dark and high-contrast themes.
 
 </details>
 
@@ -170,15 +168,17 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 </details>
 
 <details>
-<summary><b>Overview</b>: What needs attention, activity, service logs and alerts</summary>
+<summary><b>Overview</b>: What needs attention, the Start page, activity, alerts and cost</summary>
 
 - **Overview**: counts of environments, workloads and backups, and one queue of what needs attention, critical first. **Search** is the full search page. **Activity** is the history of configuration changes and recorded engine and Compose operations; **Service Logs** are Core's and its workers' searchable logs; **Alerts** lists open and past alerts.
+- Start page: a launcher of your apps and links with live widgets, also as a wall screen, and a first-run checklist and tours. See [Start page](docs/START-PAGE.md) and [Onboarding](docs/ONBOARDING.md).
+- Cost: what Servers, Stacks, providers, tags and Environments cost, from provider plugins and manual costs, with a forecast, a 13-month trend, budgets that alert through Alerters, and each Server's cost split over its Stacks by what they use. See [Cost](docs/COST.md).
 - Resource organization: tags, descriptions and quick links on every resource, server-side paging and sorting for large installations, and dark and high-contrast themes. See [Resource organization](docs/RESOURCES.md).
 
 </details>
 
 <details>
-<summary><b>Infrastructure</b>: Servers, containers, stacks, Swarm, Kubernetes, Proxmox, images, volumes and networks</summary>
+<summary><b>Infrastructure</b>: Servers, Windows computers, containers, stacks, Swarm, Kubernetes, Proxmox, cloud and databases</summary>
 
 - Infrastructure Overview: every Server with live CPU, memory and disk against its thresholds (sampled every 10 seconds while the page is open), agent state, and what needs attention across servers, containers, stacks, Swarms, image updates and deployments. See [Monitoring](docs/MONITORING.md#infrastructure-overview).
 - Inventory, Service Map and Hardware: one inventory of every asset WeManageIt knows (servers, clusters, Proxmox guests, stacks, containers, volumes, websites, endpoints, certificates, backups, monitors, automation items, plugin assets and assets added by hand), with typed relationships, owners, projects, criticality and stage, change history, the impact of a disruptive action before you confirm it, a service map, hardware lifecycle and warranties, and Backstage catalog import. Inventory replaces the former Resources page. See [Inventory and service map](docs/INVENTORY.md).
@@ -199,9 +199,13 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Docker image management: per-environment image inventory with usage, sizes and dangling images, layers and inspection, removal and untagging, pruning as executions, and on-demand registry checks for newer images. See [Images](docs/IMAGES.md).
 - [Update proposals](docs/UPDATE-PROPOSALS.md): newer image versions as merge or pull requests in GitLab, GitHub, Gitea and Forgejo, or as changes to review for Stacks and containers, with known vulnerabilities before and after, freeze windows and rollback
 - [Network Inventory](docs/NETWORK-INVENTORY.md): prefixes and addresses with the next free one, VLANs, sites, racks, devices, cables and a map, compared with what agents see and with your DNS records
-- [Devices](docs/DEVICES.md): servers and workstations with their inventory, policies, patch runs in groups, remote assistance the person at the device agrees to, and warranties
-- [Windows computers](docs/WINDOWS.md): Windows 10, 11 and Windows Server 2019, 2022 and 2025 through an agent that runs as a Windows service
+- [Devices](docs/DEVICES.md): servers and workstations with their inventory, policies, patch runs in groups and warranties, and remote assistance on Linux that the person at the device agrees to
+- [Windows computers](docs/WINDOWS.md): Windows 10, 11 and Windows Server 2019, 2022 and 2025 through an agent that runs as a Windows service: updates, services, tasks, event logs, PowerShell, files, Remote Desktop, backups, Windows Firewall, a security baseline, server roles and Docker
 - [Supply Chain](docs/SUPPLY-CHAIN.md): search for a component across everything that runs, component lists from build pipelines, image signatures and build provenance with deployment rules, licence rules, VEX statements and base images that no longer get updates
+- App catalog: self-hosted apps installed as Stacks, with their domain, monitor, backup policy and Start page tile set up and kept in order. See [App catalog](docs/APP-CATALOG.md).
+- Databases: PostgreSQL, Valkey and Redis servers live, with sessions, locks, slow statements and memory, read only. See [Databases](docs/DATABASES.md).
+- Cloud: Hetzner Cloud, DigitalOcean and OVHcloud accounts next to the Servers WeManageIt manages: creating, resizing and snapshotting servers, pools that scale within spending caps, costs, and a kill switch. See [Cloud](docs/CLOUD.md).
+- Readiness and right-sizing: a production scorecard for each service, and advice on memory and CPU limits from what containers really use. See [Readiness](docs/READINESS.md) and [Rightsizing](docs/RIGHT-SIZING.md).
 - Image updates: a scheduled check (on by default) of the images containers run against their registries, a notification webhook, automatic container and Compose stack redeploys with excluded services, update now and a Procedure step. See [Image updates](docs/IMAGE-UPDATES.md).
 - Docker volumes: list with the containers using them and sizes, inspect, create (driver options such as NFS, labels), remove and prune volumes, attach them to containers, and browse their files when host management is on. See [Volumes](docs/VOLUMES.md).
 - Docker networks: list, inspect, create (driver, subnets, options, labels), remove and prune networks, and connect or disconnect containers with aliases and fixed addresses. See [Networks](docs/NETWORKS.md).
@@ -214,7 +218,7 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 </details>
 
 <details>
-<summary><b>Automation</b>: Scripts, Flows, Procedures, schedules, triggers, apps, builds and GitOps</summary>
+<summary><b>Automation</b>: Scripts, Flows, Procedures, schedules, apps, CI pipelines, builds and GitOps</summary>
 
 - Persistent Jobs & Executions: queued Compose operations and image pulls, encrypted live output, history, cancellation, resource locks, restart recovery, and browser-managed worker settings. See [Jobs & Executions](docs/JOBS.md).
 - Actions (shown as **Scripts** in the sidebar): TypeScript automation run with Deno through Jobs & Executions, a browser editor with autocomplete and inline API docs, an API client authenticated per run without embedded keys, command execution with captured output, and cancellation. See [Actions](docs/ACTIONS.md).
@@ -241,30 +245,41 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 - Image builds: Docker images from Git (branch or pinned commit), a Dockerfile written in the UI or a context on a server, with Buildx or `docker build`, build arguments, write-only secrets, labels, flags, pre-build commands, tag templates and registry pushes; run manually, from Procedures or by Git webhooks that cancel superseded builds. See [Image builds](docs/BUILDS.md).
 - Builders: run builds and checkouts on a pool of servers, spread by load, or on temporary AWS EC2 instances (on-demand or Spot) that are terminated after each run. See [Builders](docs/BUILDERS.md).
 - Checkouts: Git repositories kept on agent-managed servers, with on-clone and on-pull scripts, saved and ad-hoc commands and Procedure steps; Core fetches each commit so servers need neither Git nor credentials. See [Checkouts](docs/CHECKOUTS.md).
+- AI Sessions, the Agent Library and the Component Catalog: scripts, Flows and apps written with AI beside a live preview, saved agents with versions, and ready-made parts to start from. See [AI Sessions](docs/AI-SESSIONS.md), [Agent Library](docs/AGENT-LIBRARY.md) and [Component Catalog](docs/COMPONENT-CATALOG.md).
+- CI Pipelines: the pipelines of every connected GitLab, GitHub, Gitea and Forgejo project in one live view, to retry, cancel and approve. See [CI Pipelines](docs/CI-PIPELINES.md).
+- Recent Changes and Delivery Metrics: what changed, where and by whom, and how often and how well you deploy. See [Recent Changes](docs/CHANGE-TIMELINE.md) and [Delivery Metrics](docs/DELIVERY-METRICS.md).
 - Resource syncs (declarative configuration / GitOps): repositories, Compose stacks and container deployments defined in TOML in Git, a reviewed plan with per-resource diffs, ordered cross-server apply using `after`, source repositories synced before dependent stacks, deploy-on-change, ownership and optional pruning, TOML export and a JSON Schema for editors. See [Resource syncs](docs/GITOPS.md).
 - GitOps automation: polling Git repositories and Resource Syncs for new commits, scheduled reconciliation that corrects drift, optional automatic apply, change windows that also hold webhook deployments, and Git-only locks on managed stacks, containers and repositories. See [GitOps automation](docs/GITOPS-AUTOMATION.md).
 
 </details>
 
 <details>
-<summary><b>Backup &amp; Recovery</b>: Encrypted restic backups, database snapshots and restores</summary>
+<summary><b>Backup &amp; Recovery</b>: Encrypted restic backups, database snapshots, recovery plans and drills</summary>
 
 - Backup policies: servers' files, Docker volumes (including volumes added later) and streamed database dumps backed up by the agent with restic. Snapshots are deduplicated, incremental and encrypted on the server, restorable with restic alone. Policies have hooks, exclusions, write-only variables with redaction, prioritized repositories with per-repository results, and cron schedules through Procedures. See [Backup policies](docs/BACKUP-POLICIES.md). Deploying and administering backups with systemd, Compose or Helm, from the UI, API or CLI: [Backup administration](docs/BACKUP-ADMINISTRATION.md).
 - Database backups: scheduled gzip SQL snapshots of Core's database with retention, a default daily Procedure, downloads, a Procedure step, and CLI backup, restore and copy. See [Backups](docs/BACKUPS.md) and the tested [disaster-recovery runbook](docs/DISASTER-RECOVERY.md).
+- Recovery: how ready each service is to come back after a failure, targets for it, plans that bring it back step by step, and drills that prove them. See [Recovery](docs/RECOVERY.md).
 - Kubernetes volume snapshots, restore drills and restores: [Kubernetes volume protection](docs/KUBERNETES-PROTECTION.md). Proxmox Backup Server is an official plugin: [Proxmox Backup Server](docs/PBS.md).
 
 </details>
 
 <details>
-<summary><b>Security &amp; Access</b>: Sign-in, permissions, vulnerabilities, compliance and the audit trail</summary>
+<summary><b>Security &amp; Access</b>: Sign-in, permissions, tenants, firewall, vulnerabilities, detections, compliance and secrets</summary>
 
 - **Security** (also **Account & Security** in the account menu): your own sign-in: authenticator app, passkeys, recovery codes, linked login methods, local password, API keys and signed-in sessions.
 - Vulnerabilities: CycloneDX SBOMs of every image (by image ID and platform) and of agent servers' packages, matched with Trivy against advisory data with distribution backports. Findings carry aliases, evidence and history, uncertainty flags and disputes, with automatic scans when images change, offline database uploads and SBOM import/export (CycloneDX and SPDX). Priorities combine CVSS, CISA KEV, EPSS, exposure and server criticality, with their rationale. Findings have owners, due dates and workflow states, and risk acceptances, suppressions and gate exceptions with approval and automatic re-evaluation. Deployment and build gates and reviewed remediation plans complete it. Reviewed plans run in maintenance windows with backup gates, canary batches, health checks, rollback and verification by rescanning; compensating mitigations record their residual risk. Reports go out through the UI, API, CLI and Alerters, with optional reviewed AI drafts, server-scoped access and retention. See [Vulnerabilities](docs/VULNERABILITIES.md).
 - Software inventory: every package found by scans, on each Server's and Stack's **Software** tab and across the fleet on the **Software** page, searchable by name, version, ecosystem and license, with CycloneDX and SPDX exports. See [Software inventory](docs/VULNERABILITIES.md#software-inventory).
+- Supply chain and Deploy Policies: component lists, signatures, provenance and licences of what runs, and rules that warn, ask or block before a deployment. See [Supply Chain](docs/SUPPLY-CHAIN.md) and [Deploy Policies](docs/DEPLOY-POLICIES.md).
+- Firewall: the host firewall of every Server, blocked addresses, attacks and exposed ports in one place, and rule sets that are previewed, confirmed and rolled back by themselves when a change cuts a Server off. See [Firewall](docs/FIREWALL.md) and [CrowdSec](docs/CROWDSEC.md).
+- Detections, Hunt and Cases: rules over security events, sign-ins, file changes and logs, searches for what no rule asks yet, and investigations with a timeline. See [Detections](docs/DETECTIONS.md), [Hunt](docs/HUNTING.md) and [Cases](docs/CASES.md).
+- File Integrity and Assessments: what changed on your Servers, and how they are set up against hardening packs, with a score and a trend. See [File Integrity](docs/FILE-INTEGRITY.md) and [Assessments](docs/ASSESSMENTS.md).
+- Secrets: every password, key and token WeManageIt keeps or refers to, what uses it, what is old or about to expire, and a scanner for secrets that end up in logs. See [Secrets](docs/SECRETS.md) and [Secret Scanning](docs/SECRET-SCANNING.md).
+- Tenants: several customers or teams on one installation, each with its own people, sign-in, roles, limits, branding and audit trail. Off until you turn it on. See [Tenants](docs/TENANTS.md).
+- Kill Switches: stop AI, automations and agent jobs, one by one or all at once. See [Kill Switches](docs/KILL-SWITCHES.md).
 - Fail2ban: each agent-managed Server's jails, banned addresses and ban history, **Ban** and **Unban** on one Server or across the fleet, and alerts when bans spike or a protected address is banned. See [Fail2ban](docs/FAIL2BAN.md).
 - Teleport (optional): Server terminals through Teleport's proxy as the signed-in person's own Teleport user, Teleport nodes, sessions and recordings on Servers, access requests answered in Approvals, and Teleport's audit log in Audit and Observe. See [Teleport](docs/TELEPORT.md).
 - Compliance and drift: servers, containers, clusters and TLS endpoints scored against hardening benchmarks (with Lynis, OpenSCAP and kube-bench through agents) and policies written in CEL; configuration drift detection; admission policies that warn, require approval or block a change; waivers with owners and expiry dates; reviewed remediation plans; and reports for auditors. See [Compliance and drift](docs/COMPLIANCE.md).
-- Authentication: local accounts, OAuth/OIDC, SAML 2.0, LDAP/Active Directory with scheduled synchronization, SCIM 2.0 provisioning of accounts and groups, TOTP/passkey second factors, linked identities, API keys and registration approval. See [Authentication setup](docs/AUTHENTICATION.md).
+- Authentication: local accounts, OAuth/OIDC, SAML 2.0, LDAP/Active Directory with scheduled synchronization, SCIM 2.0 provisioning of accounts and groups, TOTP/passkey second factors, linked identities, API keys and registration approval. See [Authentication setup](docs/AUTHENTICATION.md). Other programs can sign people in with WeManageIt: [Connected Apps](docs/CONNECTED-APPS.md).
 - One-time protected setup, local login/logout, 12-hour sessions, password changes and session revocation.
 - Administrators, operators, viewers; UI-based user creation and server-enforced role checks.
 - Permissions and roles (**Identity & Access → Groups & Permissions**): groups with provenance, managers and instance roles, per-resource, type-wide and name-pattern permissions (read, execute, write, plus logs, inspect, terminal, attach and processes), Everyone defaults, an optional resource mode with transparent reads, feature rights with separation of duties, reusable role templates, super administrators and DevOps; workspace developer and operator roles with folder and item permissions; service accounts with key rotation, trusted JWT issuers and GitHub Actions and GitLab CI token exchange. See [Permissions](docs/PERMISSIONS.md).
@@ -276,8 +291,8 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 <details>
 <summary><b>Integrations</b>: Plugins, add-ons, the API, the CLI, registries and Git</summary>
 
-- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from the wemanageit-plugins repository, installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugin API 6 lets plugins take part in Core itself: automation workspaces, approvals, search, Inventory and compliance. See [Plugins](docs/PLUGINS.md).
-- Core add-ons: optional services WeManageIt deploys and uses itself, listed apart from plugins in the Marketplace: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, Alloy Gateway, Pyroscope and Alloy Profiler for Observe; ntfy and Apprise API for Alerters and on-call; OpenBao for secrets read by `bao://` reference; step-ca for agent certificates and SSH Logins; and Garage, PgBouncer, guacd, Ollama, CrowdSec and Meilisearch. Each is pinned by digest and shows its footprint, its status and the Core features that use it. The Valkey add-on is retired, since Valkey is built into Core. See [Core add-ons](docs/ADDONS.md).
+- Plugins and the Marketplace: integrations that add their own Integrations page, such as the official Pangolin, Mailcow, Cloudflare and Proxmox Backup Server plugins from the wemanageit-plugins repository, installed after a review from the official catalog, other signed catalogs or uploaded bundles, with handlers sandboxed to the hosts they declare. Plugins can take part in Core itself: automation workspaces, approvals, search, Inventory, compliance, notifications and Work, and a plugin of a whole product can have a workspace of its own. See [Plugins](docs/PLUGINS.md).
+- Core add-ons: optional services WeManageIt deploys and uses itself, listed apart from plugins in the Marketplace: VictoriaMetrics, VictoriaLogs, VictoriaTraces, Jaeger, Alloy Gateway, Pyroscope and Alloy Profiler for Observe; ntfy and Apprise API for Alerters and on-call; OpenBao for secrets read by `bao://` reference; step-ca for agent certificates and SSH Logins; and Garage, PgBouncer, guacd, Ollama, CrowdSec, Meilisearch, Suricata, Zeek, a page renderer and a private container registry. Each is pinned by digest and shows its footprint, its status and the Core features that use it. The Valkey add-on is retired, since Valkey is built into Core. See [Core add-ons](docs/ADDONS.md).
 - Pangolin: the Pangolin plugin links a Pangolin organization's routing and access to the containers, services and servers WeManageIt manages, and WeManageIt runs behind Pangolin without a plugin. See [Pangolin](docs/PANGOLIN.md).
 - Traefik: the Traefik plugin shows where requests go and which workload answers, and changes middlewares, routers and services through plans that are checked and taken back when Traefik does not run them. See [Traefik](docs/TRAEFIK.md).
 - API: complete OpenAPI 3.1 management contract, interactive explorer, role-limited bearer-key integrations, WebSocket resource requests and live job snapshots. See [API integration](docs/API-INTEGRATION.md).
@@ -313,19 +328,88 @@ The header's area switcher groups the pages into workspace areas. Settings and y
 </details>
 
 <details>
-<summary><b>Incidents</b>: Incidents, on-call, alerting and cost</summary>
+<summary><b>Incidents</b>: Incidents, on-call and paging</summary>
 
 - Incidents and on-call: alerts, failed executions, vulnerability and compliance findings and inbound events (PagerDuty Events v2, Alertmanager and Grafana webhooks) become incidents a person owns, through ordered rules with deduplication, grouping and auto-resolve. On-call schedules with layers and overrides, escalation policies, personal contact methods and notification rules decide who is paged; reviews with action items, reports of MTTA and MTTR, and scoped keys for automated responders whose proposals wait for approval. See [Incidents and on-call](docs/INCIDENTS.md).
-- Alerting: server usage, offline servers, stopped or unhealthy containers, unhealthy stacks and image updates. Alerters deliver to Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email or signed webhooks, each with its own types, levels, allowlists and blocklists. See [Alerts](docs/ALERTS.md).
-- Cost: what Servers, Stacks, providers, tags and Environments cost, from provider plugins and manual costs, with a forecast, a 13-month trend, budgets that alert through Alerters, and each Server's cost split over its Stacks by what they use. See [Cost](docs/COST.md).
-- Cloud: Hetzner Cloud and DigitalOcean accounts next to the Servers WeManageIt manages, with each server's kind and estimated cost, the providers' catalogs, budget rails per connection and a kill switch. See [Cloud](docs/CLOUD.md).
 
 </details>
 
 <details>
-<summary><b>Observe</b>: Metrics, logs, traces and profiles</summary>
+<summary><b>Notifications</b>: Alerts to people, channels and team chat</summary>
+
+- Alerting: server usage, offline servers, stopped or unhealthy containers, unhealthy stacks, image updates, backups, certificates, security findings and more. Channels deliver to Slack, Mattermost, Discord, Telegram, ntfy, Gotify, Apprise, email, signed webhooks and many other services, each with its own types, levels, allowlists and blocklists. See [Alerts](docs/ALERTS.md).
+- Routes, templates, subscribers and quiet hours for events of any source, an inbox for everyone, and push notifications to browsers and phones. See [Notifications](docs/NOTIFICATIONS.md).
+- ChatOps: status, alerts, approvals, incidents, restarts, deployments and your own commands from Discord, Slack, Microsoft Teams, Google Chat, Telegram, Matrix and Mattermost, always with the rights of the person who asks. See [ChatOps](docs/CHATOPS.md).
+
+</details>
+
+<details>
+<summary><b>Observe</b>: Metrics, logs, traces, errors, web analytics and network quality</summary>
 
 - Observability: WeManageIt keeps its own metrics, logs and traces (in PostgreSQL, or in the VictoriaMetrics, VictoriaLogs and VictoriaTraces add-ons), reads the monitoring systems you already run as data sources, and imports Grafana dashboards. **Explore**, **Metrics Browser**, **Logs Browser** and **Traces** query them; **Alert Rules** and **Silences** raise WeManageIt alerts; **Profiles** shows flame graphs from the Pyroscope add-on; **SLOs**, **Correlations** and **Snapshots** complete it; **Data Sources**, **Ingestion** (agents, OpenTelemetry, Prometheus scrape and remote write) and **Telemetry Storage** configure it. See [Observability](docs/OBSERVABILITY.md), [Metrics](docs/METRICS.md) and [Tracing](docs/TRACING.md).
+- Errors: the errors your applications report, grouped by cause, with the release they started in. See [Errors](docs/ERROR-TRACKING.md).
+- Web Analytics: visits to your own websites, without cookies and without anything that says who someone is. See [Web Analytics](docs/WEB-ANALYTICS.md).
+- Network Quality: latency, packet loss and jitter between your Servers, measured by their agents. See [Network Quality](docs/NETWORK-QUALITY.md).
+
+</details>
+
+<details>
+<summary><b>Remote Access</b>: Terminals and desktops in the browser</summary>
+
+- Remote Access: one catalogue of the servers and hosts you connect to, with SSH terminals, RDP and VNC desktops, port forwards from the command line, access policies, approvals and session recordings. See [Remote access](docs/REMOTE-ACCESS.md).
+
+</details>
+
+<details>
+<summary><b>File Sharing</b>: Folders, disks and volumes for chosen people</summary>
+
+- File sharing: folders, disks and Docker volumes on your servers shared with people and groups, in the browser and over SFTP, FTPS, WebDAV and NFS, with public links, quotas, remote locations and transfer jobs. See [File sharing](docs/FILE-SHARING.md).
+
+</details>
+
+<details>
+<summary><b>Work</b>: Issues, boards, sprints and a service desk</summary>
+
+- Work: projects with issues, boards, backlogs, sprints, timelines, calendars, custom fields and workflows, forms, automation rules, reports and a service desk with SLAs. See [Work](docs/WORK.md).
+- Boards for initiatives and epics beside a project's board, and Find Duplicates to clean up issues that were imported twice.
+- Issues link to the servers, stacks, alerts and incidents they are about. Jira and GitLab issues can be imported. See [Moving from Jira](docs/MIGRATING-FROM-JIRA.md).
+
+</details>
+
+<details>
+<summary><b>Docs</b>: Pages your team writes</summary>
+
+- Docs: spaces of Markdown pages with rights, comments, templates, versions and a trash, and public documentation sites on your own domain. See [Docs workspace](docs/DOCS-WORKSPACE.md).
+
+</details>
+
+<details>
+<summary><b>Artificial Intelligence</b>: Providers, permissions and the assistant</summary>
+
+- Artificial Intelligence: which model providers may be used, by whom and with whose key, what AI may read or do on each page, with budgets, evaluations and local models. Nothing reaches a cloud provider until an administrator allows it. See [Artificial Intelligence](docs/AI.md).
+- The assistant answers about the page you are on, proposes changes for review and acts only through Approvals, or for a limited time in [YOLO Mode](docs/YOLO-MODE.md) where an administrator allows it. See [AI assistant](docs/AI-ASSISTANT.md) and [Instructions and Memory](docs/AI-MEMORY.md).
+- AI clients such as Claude, Cursor and VS Code connect over MCP. See [MCP](docs/MCP.md).
+
+</details>
+
+<details>
+<summary><b>Infrastructure As Code</b>: OpenTofu, Terraform and Ansible runs</summary>
+
+- Infrastructure as code: plans of OpenTofu and Terraform configuration from Git in isolated containers, applies of exactly the plan that was approved, drift, policies, cost estimates, and Ansible playbooks. See [Infrastructure as code](docs/IAC.md).
+
+</details>
+
+<details>
+<summary><b>Advertising</b>: Ads at Meta, Google and TikTok (hidden until you show it)</summary>
+
+- Advertising: make, publish and measure ads at Meta, Google Ads and TikTok. Everything is published paused, behind spending limits and approvals. See [Advertising](docs/ADVERTISING.md).
+
+</details>
+
+<details>
+<summary><b>Business</b>: Customers, people, purchasing and invoices (hidden until you show it)</summary>
+
+- Business: companies, contacts and deals, quotes and contracts, purchases and spare parts, leave, time sheets and documents, and invoices handed to QuickBooks or Xero, next to the servers and requests they belong to. See [Business](docs/BUSINESS.md).
 
 </details>
 
@@ -424,12 +508,12 @@ Modules register their own routes. Shared platform code does not know individual
 
 ## Documentation
 
-- **Install and run:** [Deploying Core](docs/DEPLOYMENT.md), [Native installation](docs/NATIVE.md), [Upgrades](docs/UPGRADES.md), [Releases and images](docs/RELEASES.md), [TLS and encryption](docs/TLS.md), [Configuration](docs/CONFIGURATION.md), [High availability](docs/HIGH-AVAILABILITY.md), [Agent setup](docs/AGENT-SETUP.md), [Backups](docs/BACKUPS.md), [Disaster recovery](docs/DISASTER-RECOVERY.md).
-- **Infrastructure:** [Monitoring](docs/MONITORING.md), [Inventory and service map](docs/INVENTORY.md), [Readiness](docs/READINESS.md), [Connection methods](docs/CONNECTIONS.md), [Hosts](docs/HOSTS.md), [Host health](docs/HOST-HEALTH.md), [Rightsizing](docs/RIGHT-SIZING.md), [Files](docs/FILES.md), [File sharing](docs/FILE-SHARING.md), [Containers](docs/CONTAINERS.md), [Stacks](docs/STACKS.md), [Deploy Policies](docs/DEPLOY-POLICIES.md), [Images](docs/IMAGES.md), [Volumes](docs/VOLUMES.md), [Networks](docs/NETWORKS.md), [Docker Swarm](docs/SWARM.md), [Kubernetes](docs/KUBERNETES.md), [Proxmox](docs/PROXMOX.md), [Fleets](docs/FLEETS.md), [Templates](docs/TEMPLATES.md), [Terminals](docs/TERMINALS.md).
-- **Automation:** [Jobs & Executions](docs/JOBS.md), [Actions](docs/ACTIONS.md), [Flows](docs/FLOWS.md) ([Getting Started with the Builder](docs/FLOWS-BUILDER.md)), [Procedures](docs/PROCEDURES.md), [Runbooks](docs/RUNBOOKS.md), [Change Calendar](docs/CHANGE-CALENDAR.md), [Recent Changes](docs/CHANGE-TIMELINE.md), [Schedules](docs/SCHEDULES.md), [AI Sessions](docs/AI-SESSIONS.md), [Agent Library](docs/AGENT-LIBRARY.md), [Component Catalog](docs/COMPONENT-CATALOG.md), [Workspaces](docs/WORKSPACES.md), [Workers](docs/WORKERS.md), [Delivery](docs/DELIVERY.md), [GitOps](docs/GITOPS.md).
-- **Security & Access:** [Authentication](docs/AUTHENTICATION.md), [Permissions](docs/PERMISSIONS.md), [Audit trail](docs/AUDIT.md), [Vulnerabilities](docs/VULNERABILITIES.md), [Compliance and drift](docs/COMPLIANCE.md), [Fail2ban](docs/FAIL2BAN.md), [Teleport](docs/TELEPORT.md), [Security reviews](docs/security/README.md).
+- **Install and run:** [Deploying Core](docs/DEPLOYMENT.md), [Native installation](docs/NATIVE.md), [Upgrades](docs/UPGRADES.md), [Releases and images](docs/RELEASES.md), [TLS and encryption](docs/TLS.md), [Configuration](docs/CONFIGURATION.md), [High availability](docs/HIGH-AVAILABILITY.md), [Agent setup](docs/AGENT-SETUP.md), [Backups](docs/BACKUPS.md), [Recovery](docs/RECOVERY.md), [Disaster recovery](docs/DISASTER-RECOVERY.md).
+- **Infrastructure:** [Monitoring](docs/MONITORING.md), [Inventory and service map](docs/INVENTORY.md), [Readiness](docs/READINESS.md), [Connection methods](docs/CONNECTIONS.md), [Hosts](docs/HOSTS.md), [Devices](docs/DEVICES.md), [Windows computers](docs/WINDOWS.md), [Host health](docs/HOST-HEALTH.md), [Rightsizing](docs/RIGHT-SIZING.md), [Files](docs/FILES.md), [File sharing](docs/FILE-SHARING.md), [Containers](docs/CONTAINERS.md), [Stacks](docs/STACKS.md), [Deploy Policies](docs/DEPLOY-POLICIES.md), [Images](docs/IMAGES.md), [Volumes](docs/VOLUMES.md), [Networks](docs/NETWORKS.md), [Docker Swarm](docs/SWARM.md), [Kubernetes](docs/KUBERNETES.md), [Proxmox](docs/PROXMOX.md), [Fleets](docs/FLEETS.md), [App catalog](docs/APP-CATALOG.md), [Templates](docs/TEMPLATES.md), [Cloud](docs/CLOUD.md), [Databases](docs/DATABASES.md), [Terminals](docs/TERMINALS.md), [Remote access](docs/REMOTE-ACCESS.md).
+- **Automation:** [Jobs & Executions](docs/JOBS.md), [Actions](docs/ACTIONS.md), [Flows](docs/FLOWS.md) ([Getting Started with the Builder](docs/FLOWS-BUILDER.md)), [Procedures](docs/PROCEDURES.md), [Runbooks](docs/RUNBOOKS.md), [Change Calendar](docs/CHANGE-CALENDAR.md), [Recent Changes](docs/CHANGE-TIMELINE.md), [Schedules](docs/SCHEDULES.md), [AI Sessions](docs/AI-SESSIONS.md), [Agent Library](docs/AGENT-LIBRARY.md), [Component Catalog](docs/COMPONENT-CATALOG.md), [Workspaces](docs/WORKSPACES.md), [Workers](docs/WORKERS.md), [CI Pipelines](docs/CI-PIPELINES.md), [Delivery](docs/DELIVERY.md), [GitOps](docs/GITOPS.md).
+- **Security & Access:** [Authentication](docs/AUTHENTICATION.md), [Permissions](docs/PERMISSIONS.md), [Audit trail](docs/AUDIT.md), [Vulnerabilities](docs/VULNERABILITIES.md), [Supply Chain](docs/SUPPLY-CHAIN.md), [Compliance and drift](docs/COMPLIANCE.md), [Firewall](docs/FIREWALL.md), [Detections](docs/DETECTIONS.md), [Secrets](docs/SECRETS.md), [Tenants](docs/TENANTS.md), [Kill Switches](docs/KILL-SWITCHES.md), [Fail2ban](docs/FAIL2BAN.md), [Teleport](docs/TELEPORT.md), [Security reviews](docs/security/README.md).
 - **Integrations:** [Plugins](docs/PLUGINS.md), [Core add-ons](docs/ADDONS.md), [API integration](docs/API-INTEGRATION.md), [API reference](docs/API.md), [CLI](docs/CLI.md), [MCP](docs/MCP.md), [Client libraries](docs/CLIENTS.md), [Manage from code](docs/MANAGE-FROM-CODE.md), [Import](docs/IMPORT.md).
-- **Other areas:** [Dashboards](docs/DASHBOARDS.md), [Search](docs/SEARCH.md), [Websites](docs/WEBSITES.md), [Web views](docs/WEB-VIEWS.md), [Status](docs/STATUS.md), [Journeys](docs/JOURNEYS.md), [Status pages](docs/STATUS-PAGES.md), [Incidents and on-call](docs/INCIDENTS.md), [Alerts](docs/ALERTS.md), [Notifications](docs/NOTIFICATIONS.md), [ChatOps](docs/CHATOPS.md), [Cost](docs/COST.md), [Cloud](docs/CLOUD.md), [Observability](docs/OBSERVABILITY.md).
+- **Other areas:** [Dashboards](docs/DASHBOARDS.md), [Search](docs/SEARCH.md), [Websites](docs/WEBSITES.md), [Web views](docs/WEB-VIEWS.md), [Status](docs/STATUS.md), [Journeys](docs/JOURNEYS.md), [Status pages](docs/STATUS-PAGES.md), [Incidents and on-call](docs/INCIDENTS.md), [Alerts](docs/ALERTS.md), [Notifications](docs/NOTIFICATIONS.md), [ChatOps](docs/CHATOPS.md), [Cost](docs/COST.md), [Observability](docs/OBSERVABILITY.md), [Errors](docs/ERROR-TRACKING.md), [Web Analytics](docs/WEB-ANALYTICS.md), [Work](docs/WORK.md), [Docs workspace](docs/DOCS-WORKSPACE.md), [Artificial Intelligence](docs/AI.md), [Infrastructure as code](docs/IAC.md), [Advertising](docs/ADVERTISING.md), [Business](docs/BUSINESS.md).
 - **For contributors:** [Contributing](CONTRIBUTING.md), [Changelog](CHANGELOG.md), [Architecture](docs/ARCHITECTURE.md), [Feature checklist](docs/FEATURE-CHECKLIST.md), [Verification](docs/VERIFICATION.md), [design library](docs/design/README.md).
 
 ## License

@@ -11,9 +11,9 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | Design | Status | User docs |
 |---|---|---|
 | [Graphite evolution](graphite-evolution/README.md) | Built (v1.10.1) | [DESIGN.md](../../DESIGN.md) |
-| [Automation design notes](automation/README.md) | Partly built: resources, storage, data tables and pipelines (v1.19.0); low-code apps, AI and the component catalog not built | [Automation workspaces](../WORKSPACES.md) |
+| [Automation design notes](automation/README.md) | Built: resources, storage, data tables and pipelines (v1.19.0); apps, AI and the component catalog by v1.50.0 | [Automation workspaces](../WORKSPACES.md) |
 | [Websites editor](websites/README.md) | Built (v1.10.0, extended in v1.19.0) | [Websites](../WEBSITES.md) |
-| [Status monitoring](status-monitoring.md) | Built (v1.18.0 to v1.18.5), except Web Push | [Status](../STATUS.md) |
+| [Status monitoring](status-monitoring.md) | Built (v1.18.0 to v1.18.5); Web Push came later with [push notifications](../NOTIFICATIONS.md#push-notifications) | [Status](../STATUS.md) |
 | [Dashboard workspace](dashboard-workspace.md) | Built (v1.19.0) | [Dashboards](../DASHBOARDS.md) |
 | [Vulnerability remediation](vulnerability-remediation.md) | Built (v1.18.0 and v1.18.1) | [Vulnerabilities](../VULNERABILITIES.md#fixes-for-findings) |
 | [Platform](platform.md) | Built (v1.19.0) | [Deploying Core](../DEPLOYMENT.md) |
@@ -23,18 +23,18 @@ Download or clone the repository and open the HTML prototypes directly in a brow
 | [Plugin API 4](plugin-api-4.md) | Built (v1.15.0) | [Plugins](../PLUGINS.md#large-integrations-api-4) |
 | [Plugin API 5](plugin-api-5.md) | Built (v1.17.2) | [Plugins](../PLUGINS.md#richer-forms-and-large-directories-api-5) |
 | [Plugin API 6](plugin-api-6.md) | Partly built (v1.20.0); items marked *later* are not | [Plugins](../PLUGINS.md#plugins-inside-core-api-6) |
-| [Plugin API 7](plugin-api-7.md) | Built (Automation v2 MR 12), not yet released | [Plugins](../PLUGINS.md#flow-builder-nodes-api-7) |
+| [Plugin API 7](plugin-api-7.md) | Built (v1.27.1) | [Plugins](../PLUGINS.md#flow-builder-nodes-api-7) |
 | [Incidents and on-call](incidents-oncall.md) | Built (v1.20.0) | [Incidents](../INCIDENTS.md) |
 | [Service map and inventory](service-map-inventory.md) | Built (v1.20.0) | [Inventory](../INVENTORY.md) |
 | [Search](search.md) | Built (v1.20.0) | [Search](../SEARCH.md) |
 | [Compliance and drift](compliance-drift.md) | Built (v1.20.0) | [Compliance](../COMPLIANCE.md) |
 | [Git Stack drift](git-stack-drift.md) | Built (v1.22.0) | [Compliance](../COMPLIANCE.md#git-stacks) |
 | [Observability](observability-workspace.md) | Built (v1.20.0) | [Observability](../OBSERVABILITY.md) |
-| [Observe collectors and Grafana parity](observe-collectors.md) | C1, C6 (Pyroscope) and F1–F3 built (v1.22.0); C2–C5, C7, C8 and G1–G11 planned | [Observability](../OBSERVABILITY.md#collectors) |
+| [Observe collectors and Grafana parity](observe-collectors.md) | C1, C6 (Pyroscope) and F1–F3 built (v1.22.0); what came later is in the [feature checklist](../FEATURE-CHECKLIST.md) and [Grafana parity](../GRAFANA-PARITY.md) | [Observability](../OBSERVABILITY.md#collectors) |
 | [OpenBao](openbao.md) | Built (v1.22.0, parts a to c); phase (d) not built | [Core add-ons › OpenBao](../ADDONS.md#openbao) |
 | [step-ca](step-ca.md) | Built (v1.22.0) | [Core add-ons › step-ca](../ADDONS.md#step-ca) |
 | [Teleport](teleport.md) | Built (v1.22.0), except T5 | [Teleport](../TELEPORT.md) |
-| [File Sharing](file-sharing.md) | Approved (2026-11-17); F1 (streaming file channel) built, not yet released; F2 onward built on `claude/file-sharing-f2-11`, not yet released; [mockups](file-sharing/index.html) approved | [Files](../FILES.md#via-agent) (F1), [File sharing](../FILE-SHARING.md) |
+| [File Sharing](file-sharing.md) | Built (v1.27.0); [mockups](file-sharing/index.html) approved | [Files](../FILES.md#via-agent) (F1), [File sharing](../FILE-SHARING.md) |
 
 ## Approved Graphite evolution
 

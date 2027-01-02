@@ -308,7 +308,7 @@ A computer somebody works on gets the **Workstation** profile: **Devices > Add D
 - `-share LIST` (`--share LIST`): what it also shows, of `packages`, `services`, `sessions`, `network`, `compliance` and `containers`, or `none`. The default is `packages,services`.
 - `-remote-assistance` (`--remote-assistance`): Core may ask the person at the computer to share their screen. They are asked every time and see it while it lasts. It needs systemd, tasks signed by Core, `x11vnc`, `zenity` or `kdialog`, and an X11 session. A server's agent can have it too.
 
-`--update-options` keeps the profile and the shares unless they are given; `--profile server` turns a workstation back into a server.
+The agent also reads them from its environment: `WMI_PROFILE`, `WMI_SHARE` and `WMI_REMOTE_ASSISTANCE=true`. `--update-options` keeps the profile and the shares unless they are given; `--profile server` turns a workstation back into a server.
 
 ## LAN connectors for File Sharing
 

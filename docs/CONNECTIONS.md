@@ -7,6 +7,7 @@ WeManageIt reaches environments in several ways. Source product names identify r
 | Local socket | Docker on the Core host, when Core was given its socket (`compose.docker.yaml`) | `unix:///var/run/docker.sock` |
 | Docker over TLS | A remote Docker API secured with client certificates | **Infrastructure → Environments → Connect Environment → Docker engine** |
 | Standard agent | Linux servers; the agent connects out to Core and stays connected | **Connect Environment → Linux server (install script)**, or [AGENT-SETUP.md](AGENT-SETUP.md) |
+| **Windows agent** | Windows 10, 11 and Windows Server 2019 and newer; it connects out in the same way | **Connect Environment → Windows Server or PC**; see [WINDOWS.md](WINDOWS.md) |
 | **Async agent** (Edge Async) | Servers on intermittent, metered or outbound-only links | Agent with `-async -checkin 5m` |
 | **Kubernetes API** | A cluster reachable from Core | **Connect Environment → Kubernetes API** (address, CA, token or client certificate) |
 | **Kubeconfig import** | The same, from an existing kubeconfig | **Connect Environment → Import Kubeconfig** |

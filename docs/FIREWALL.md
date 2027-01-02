@@ -102,7 +102,7 @@ Reading the host firewall, its log, the proxies' access logs and the security ev
 | External scans | Settings: **External Scans** and a **Vantage Point** whose agent runs with `-exposure-scanner` (see [External scan](#external-scan)) | Administrators turn it on; the **External Exposure Scans** right starts scans |
 | Rule changes | Settings: **Rule Changes**, and the agent started with `-firewall-manage` (see [Rule Sets and Changes](#rule-sets-and-changes)) | Administrators turn it on; the **Firewall Rule Changes** right applies |
 | Changes on appliances and cloud firewalls | Settings: **Rule Changes**, and **Allow Changes** on the device (see [Appliances and Cloud Firewalls](#appliances-and-cloud-firewalls)) | Administrators |
-| Log inputs | **Add Log Input** (see [Log Inputs](#log-inputs)) | Administrators |
+| Log inputs | **New Log Input** (see [Log Inputs](#log-inputs)) | Administrators |
 | Active response bans | Settings: **Active Response** (rules start in **Dry Run**; see [Active Response](#active-response)) | Administrators turn it on; the **Firewall Active Response** right enforces rules |
 | Cloudflare changes | Settings: **Cloudflare Changes**, and **Allow Changes** on a connection (see [Cloudflare changes](#cloudflare-changes)) | Administrators |
 | Threat intel feeds | **Add Feed**, then turn the feed on (see [Threat Intel](#threat-intel)) | Administrators |
@@ -143,7 +143,7 @@ address, the addresses of the machine Core runs on, the public addresses your Se
 the addresses administrators and operators signed in from in the last day, and Cloudflare's edge ranges.
 
 Nothing in Investigate, Logs, Reports, Alerts, the command line or the MCP tools can change a Server or an outside
-service. **Block in Cloudflare** on an address page opens the same guarded Cloudflare dialog as the Cloudflare tab.
+service. **Block in** with the name of a Cloudflare connection, on an address page, opens the same guarded Cloudflare dialog as the Cloudflare tab.
 
 [Detections](DETECTIONS.md) runs detection rules over the events and traffic described here, and keeps its hits for as
 long as, and with addresses truncated like, the events.
@@ -690,7 +690,7 @@ reach another way first.
 ## Log Inputs
 
 **Log Inputs** (a tab, for administrators) turns the logs of firewalls that only send logs into security events. The
-lines come through [Observe](OBSERVABILITY.md): send the firewall's syslog there, then choose **Add Log Input**:
+lines come through [Observe](OBSERVABILITY.md): send the firewall's syslog there, then choose **New Log Input**:
 
 - **Product**: FortiGate, Sophos Firewall, Palo Alto Networks, OPNsense and pfSense, UniFi, OpenWrt and other Linux
   firewalls, or any product that sends CEF, `name=value` or JSON. Under **Field Names** you say which field holds what
@@ -842,7 +842,7 @@ that never attacked you:
 | Cloudflare | No | Cloudflare records the address that connected to it. |
 
 The preview warns when forgeable sources alone can meet a rule's condition. Ask for a second source that needs a
-connection (**Minimum Sources** 2) or a threat intel feed.
+connection (**Seen by at Least (Sources)** 2) or a threat intel feed.
 
 ## Intrusion Detection
 
@@ -955,8 +955,8 @@ Type an address or a range (at most an IPv4 /16 or an IPv6 /32). The page shows,
 Events older than the full-address period hold only the address's network; the page says how many of those there are
 and leaves them out of the totals. **Open in Logs** opens the [Logs](#logs) tab filtered to the address.
 
-**Block in Cloudflare** (administrators, with [Cloudflare changes](#cloudflare-changes) on) opens the usual block
-dialog with the address filled in: its preview, typed confirmation, sign-in, change calendar, approval and never-ban
+**Block in** with the name of a Cloudflare connection (administrators, with
+[Cloudflare changes](#cloudflare-changes) on) opens the usual block dialog with the address filled in: its preview, typed confirmation, sign-in, change calendar, approval and never-ban
 protection all apply. Bans through CrowdSec and Fail2ban stay with their modules and [Active Response](#active-response).
 
 **Notes.** Holders of the **Firewall Investigations** right and administrators see and add notes on an address (at
@@ -1331,7 +1331,7 @@ What you might expect from a firewall manager but will not find in this version:
 
 - **Reapplying WeManageIt's own table at boot.** After a restart it is **Missing** until a rule set is applied again.
   The rules in UFW, firewalld, CSF and APF are loaded again with those engines.
-- **sshguard, pf and Windows Defender Firewall.** See [Firewall Engines](FIREWALL-ENGINES.md#tiers).
+- **sshguard and pf.** See [Firewall Engines](FIREWALL-ENGINES.md#tiers).
 - **External scan results in the Exposure report.** The report lists findings, which include ports found open from
   outside, but not each scan's table of results; see them on the Exposure tab.
 - **A map of where attacks come from.**

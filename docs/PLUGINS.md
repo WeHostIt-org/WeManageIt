@@ -1892,7 +1892,6 @@ See [openapi.json](openapi.json).
 
 ## Not yet supported
 
-- **Alert channels.** Plugins raise alerts but cannot add destinations for Alerters.
 - **Job handlers as Flow steps.** Flow steps run read and write handlers (up to 2 minutes); a job handler, with its Execution and log, is a Procedure step only.
 - **A warm worker pool.** Each handler call starts a Deno process (see [Handler start-up](#handler-start-up)).
 - **No review service.** Catalogs carry their publisher's trust; the WeManageIt project does not review community plugins.

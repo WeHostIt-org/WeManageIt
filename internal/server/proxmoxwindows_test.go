@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -47,6 +48,9 @@ function Get-Service($Name) { if (Test-Path 'DIR/service') { [pscustomobject]@{ 
 // TestProxmoxWindowsGuest makes a guest from a Windows template on a
 // simulated Proxmox VE, whose guest agent runs the setup in PowerShell.
 func TestProxmoxWindowsGuest(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the scripts would change this computer")
+	}
 	shell := os.Getenv("WMI_PWSH")
 	if shell == "" {
 		var err error

@@ -20,6 +20,7 @@ import (
 	"wemanageit/internal/agentprotocol"
 	"wemanageit/internal/hostinfo"
 	"wemanageit/internal/platform"
+	"wemanageit/internal/winps"
 )
 
 // limited keeps up to its limit of what is written, and drops the rest.
@@ -44,6 +45,9 @@ func (c *Client) hostRun(ctx context.Context, timeout time.Duration, args ...str
 	}
 	run := c.osCommand
 	if run == nil {
+		if winps.UnderTest() {
+			return "", 0, winps.ErrTest
+		}
 		run = exec.CommandContext
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
