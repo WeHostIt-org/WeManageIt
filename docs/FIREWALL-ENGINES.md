@@ -8,8 +8,7 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | Tier | Engines | In this version |
 | --- | --- | --- |
 | 1 | nftables, UFW, iptables and ip6tables, firewalld, CSF/LFD, APF/BFD, Windows Firewall | Read and changed (WeManageIt's own rules only) |
-| 1 | Windows Firewall | `windows` | `detect`, `read_state`, `read_logs` (when Windows logs what it drops), `diff`, `apply`, `rollback` |
-| Docker's chains | Read; published ports are filtered through a rule set's rules for containers |
+| 1 | Docker's chains | Read; published ports are filtered through a rule set's rules for containers |
 | 1 | Proxmox VE firewall | Read here, changed from the Proxmox page |
 | 1 | Fail2ban, CrowdSec | Bans read, and made or lifted through their own modules |
 | 1 | sshguard | Not yet |
@@ -43,6 +42,7 @@ Firewall Management reads firewall engines through adapters. Each engine has a s
 | UFW | `ufw` | As nftables, without `validate` |
 | firewalld | `firewalld` | As nftables, without `validate` and `read_logs` |
 | CSF, APF | `csf`, `apf` | `detect`, `stream`, `diff`, `validate`, `apply`, `rollback`; their rules are read as iptables |
+| Windows Firewall | `windows` | `detect`, `read_state`, `read_logs` (when Windows logs what it drops), `diff`, `apply`, `rollback` |
 | Docker's chains | `docker` | `detect`, `read_state`, `stream` |
 | Fail2ban, CrowdSec | `fail2ban`, `crowdsec` | `detect`, `read_bans`, `ban`, `unban` |
 | Cloudflare | `cloudflare` | `read_state`, `read_logs`, `ban`, `unban` |

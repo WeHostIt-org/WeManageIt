@@ -133,7 +133,7 @@ Besides the destinations above, Alerters reach every service Uptime Kuma support
 
 A **Template webhook** sends any HTTP request: method, address, headers and body are Go templates over the alert (`{{.Title}}`, `{{.Body}}`, `{{.Level}}`, `{{.Event}}`, `{{.Details}}`…, with `json`, `urlquery`, `truncate`, `upper`, `lower` and `default`). **Presets** fill it in for: 360messenger, 46elks, AlertNow, Amoot SMS, BearSMS, Bitrix24, CallMeBot, Cellsynt, ClickSend SMS, EgoSMS, Evolution API, FlashDuty, Flowtriq, Fluxer, Free Mobile, Google Sheets (an Apps Script web app), GTX Messaging, HaloPSA, Heii On-Call, Indigo, LunaSea, Max, Milky, Notifery, NotifyApp, Octopush, OneBot, OneChat, Onesender, Ooredoo, OpenWA, PagerTree, Pinglet, Plivo, PromoSMS, PushDeer, PushPlus, Pushy, ServerChan, SerwerSMS, seven.io, Signalgrid, SMSC, SMSEagle, SMS Gateway for Android, SMS.ir, SMS Manager, SMS Partner, SMSPlanet, Spug Push, Techulus Push, Telnyx, turboSMTP, VK, VK Teams, WAHA, Whapi, Wpush, WxPusher and YZJ. Presets were checked against each provider's published API, not against live accounts (NOTIFY-LIVE).
 
-**Nostr** is reached through Apprise (`nostr://` URLs). **Web Push** to people's own browsers is not built yet.
+**Nostr** is reached through Apprise (`nostr://` URLs). **Web Push** reaches people's own browsers and phones: see [Push notifications](NOTIFICATIONS.md#push-notifications).
 
 `GET /api/alerters/kinds` lists every destination with its settings.
 

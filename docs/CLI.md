@@ -293,6 +293,22 @@ pages.
 - `slo list`, `slo show ID` and `slo breaches` read [Service Level Objectives](OBSERVABILITY.md#slos): their target, result, error budget left and when it was spent. `slo report` prints a report for `--month` or `--from` and `--to` as JSON or, with `--format`, CSV or PDF (which needs `--out FILE`).
 - `changes ical-token create` prints your private [Change Calendar](CHANGE-CALENDAR.md#subscribe-in-a-calendar-app) address for calendar apps, once, and revokes the one you had; `--kinds`, `--classes`, `--servers` and `--stacks` add filters. `changes ical-token show` says whether you have one and when it was last used; `revoke` stops it. The address is a secret: anyone who has it can read the calendar as you.
 
+### Work
+
+Projects, issues, boards and sprints (see [Work](WORK.md)).
+
+```sh
+wmi work projects
+wmi work issues --project OPS --assignee me --open
+wmi work search 'project = OPS and priority = High'
+wmi work issue OPS-12
+wmi work create --project OPS --type Task --summary "Renew the certificate"
+wmi work comment OPS-12 --body "Done on web-01"     # --public for the customer of a request
+wmi work move OPS-12 --status Done
+wmi work boards --project OPS
+wmi work sprints 3f6c… --state active
+```
+
 ## Terminals
 
 ```sh

@@ -69,7 +69,7 @@ A volume is a named folder that persists between runs of TypeScript (Deno) Actio
 - Runs that mount volumes need workspace storage, and a user who may write files (operators and above).
 - The run's output says how many files were restored and saved.
 
-Volumes are not yet available for container runtimes or runs on workers.
+Volumes are not available for runs on workers. Container runtimes keep folders through the [Agent Library](AGENT-LIBRARY.md#volumes).
 
 ## Files as assets
 

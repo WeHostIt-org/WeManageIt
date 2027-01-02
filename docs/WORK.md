@@ -450,10 +450,10 @@ A project's **Reports** tab charts a board's work. Each counts only issues you m
 | Workload by Assignee | Open work by assignee |
 | Release Burndown | Work left in a release (a version), day by day |
 | Epic Report, Version Report | Work done against all the work in an epic or version, with a forecast |
-
-A forecast takes the pace of the last six weeks: the likely day, the days at the best and slowest pace, and a warning when the likely day is past the version's release date or the epic's due date. Issues without an estimate count for nothing, and the report says how many there are.
 | Time Logged | A timesheet: time logged by person and day, by project, and by issue against its estimate |
 | Delivery | Deployments a week, lead time for changes, change failure rate and time to restore |
+
+A forecast takes the pace of the last six weeks: the likely day, the days at the best and slowest pace, and a warning when the likely day is past the version's release date or the epic's due date. Issues without an estimate count for nothing, and the report says how many there are.
 
 **Time Logged** covers this project or all you may browse, one person or everyone, for a week, a month or dates you choose; **Export CSV** downloads the entries. **Delivery** reads the deployments the project's Git [webhooks](#webhooks) reported. Both belong to the project and need no board.
 

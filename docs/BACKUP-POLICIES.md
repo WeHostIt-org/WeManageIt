@@ -80,7 +80,7 @@ Each piece of data passes when it has a successful copy within *Copy within (hou
 
 ## Prepare the server
 
-Policies run on Linux servers with the WeManageIt agent. Backups are off until the agent allows them. WeManageIt cannot switch these on itself: when a run or a source check is refused because one is off, it says which (*Backups are not enabled on storage-01. This is switched on from the server, not from WeManageIt.*) with a **Change Agent Options** button. The button, also on each Server in **Servers**, writes the command to run on the server as root with **Backups**, **Backup Commands** or **Machine Images** ticked, and shows when the agent reconnects with them ([Change Agent Options](AGENT-SETUP.md#change-agent-options-in-wemanageit)). The flags behind them:
+Policies run on Linux servers and [Windows computers](WINDOWS.md#backups) with the WeManageIt agent. This section is about Linux. Backups are off until the agent allows them. WeManageIt cannot switch these on itself: when a run or a source check is refused because one is off, it says which (*Backups are not enabled on storage-01. This is switched on from the server, not from WeManageIt.*) with a **Change Agent Options** button. The button, also on each Server in **Servers**, writes the command to run on the server as root with **Backups**, **Backup Commands** or **Machine Images** ticked, and shows when the agent reconnects with them ([Change Agent Options](AGENT-SETUP.md#change-agent-options-in-wemanageit)). The flags behind them:
 
 | Agent flag | Allows |
 |---|---|
